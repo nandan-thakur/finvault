@@ -1,0 +1,15 @@
+# Toolchain (JDK/SDK) — project-local, never committed
+toolchain/
+# Gradle
+.gradle/
+app-src/.gradle/
+**/build/
+# Android Studio / IntelliJ
+.idea/
+*.iml
+# Local config
+app-src/local.properties
+# Keystores and secrets — NEVER commit
+*.jks
+*.keystore
+google-services.json
