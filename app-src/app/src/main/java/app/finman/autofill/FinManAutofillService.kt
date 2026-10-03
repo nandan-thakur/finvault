@@ -1,0 +1,196 @@
+package app.finman.autofill
+
+import android.app.assist.AssistStructure
+import android.content.Intent
+import android.os.CancellationSignal
+import android.service.autofill.AutofillService
+import android.service.autofill.Dataset
+import android.service.autofill.FillCallback
+import android.service.autofill.FillRequest
+import android.service.autofill.FillResponse
+import android.service.autofill.SaveCallback
+import android.service.autofill.SaveRequest
+import android.text.InputType
+import android.view.View
+import android.view.autofill.AutofillId
+import android.view.autofill.AutofillValue
+import android.widget.RemoteViews
+import app.finman.MainActivity
+import app.finman.R
+import app.finman.data.CardEntry
+import app.finman.data.FinManDatabase
+import app.finman.data.PasswordEntry
+import kotlinx.coroutines.runBlocking
+
+/**
+ * System autofill for logins and payment cards from the FinMan vault.
+ *
+ * Field detection: explicit autofill hints first (USERNAME/PASSWORD,
+ * EMAIL_ADDRESS, CREDIT_CARD_*), falling back to inputType for password
+ * fields and "field right before the password field" for usernames.
+ */
+class FinManAutofillService : AutofillService() {
+
+    override fun onFillRequest(
+        request: FillRequest,
+        cancellationSignal: CancellationSignal,
+        callback: FillCallback,
+    ) {
+        val context = applicationContext
+        val structure = request.fillContexts.lastOrNull()?.structure
+        if (structure == null) {
+            callback.onFailure("No assist structure")
+            return
+        }
+        val fields = mutableListOf<DetectedField>()
+        for (i in 0 until structure.windowNodeCount) {
+            collectFields(structure.getWindowNodeAt(i).rootViewNode, fields)
+        }
+        val pkg = structure.activityComponent.packageName
+
+        if (!AutofillSession.isActive(context)) {
+            callback.onSuccess(lockedResponse(context, fields))
+            return
+        }
+
+        val passwordField = fields.firstOrNull { it.isPassword }
+        val usernameField = fields.firstOrNull { it.isUsername }
+            ?: passwordField?.let { pw ->
+                fields.filter { it.isText && !it.isPassword }
+                    .lastOrNull { fields.indexOf(it) < fields.indexOf(pw) }
+            }
+        val cardNumberField = fields.firstOrNull { it.isCardNumber }
+        val cardExpiryField = fields.firstOrNull { it.isCardExpiry }
+        val cardCvvField = fields.firstOrNull { it.isCardCvv }
+        val cardNameField = fields.firstOrNull { it.isCardName }
+
+        if (passwordField == null && cardNumberField == null) {
+            callback.onFailure("No fillable fields")
+            return
+        }
+
+        val response = FillResponse.Builder()
+        runBlocking {
+            val db = FinManDatabase.get(context)
+            if (passwordField != null) {
+                val entries = db.vaultDao().getAllPasswords()
+                val matches = entries.filter { matchesApp(it, pkg) }.ifEmpty { entries }
+                for (e in matches.take(10)) {
+                    dataset(context, e.title, usernameField?.id?.let { mapOf(it to AutofillValue.forText(e.username)) }.orEmpty()
+                        + mapOf(passwordField.id to AutofillValue.forText(e.password)))
+                        ?.let(response::addDataset)
+                }
+            }
+            if (cardNumberField != null) {
+                val cards = db.vaultDao().getAllCards()
+                for (c in cards.take(10)) {
+                    val values = mutableMapOf<AutofillId, AutofillValue>()
+                    values[cardNumberField.id] = AutofillValue.forText(c.number)
+                    cardNameField?.let { values[it.id] = AutofillValue.forText(c.holderName) }
+                    cardExpiryField?.let {
+                        values[it.id] = AutofillValue.forText(expiryForAutofill(c.expiryMonth, c.expiryYear))
+                    }
+                    cardCvvField?.let { values[it.id] = AutofillValue.forText(c.cvv) }
+                    dataset(context, c.label, values)?.let(response::addDataset)
+                }
+            }
+        }
+        callback.onSuccess(response.build())
+    }
+
+    override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
+        // MVP: no save UI; user adds entries in the app.
+        callback.onFailure("Save not supported")
+    }
+
+    // ---- helpers ----
+
+    private fun dataset(
+        context: android.content.Context,
+        title: String,
+        values: Map<AutofillId, AutofillValue>,
+    ): Dataset? {
+        if (values.isEmpty()) return null
+        val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
+            setTextViewText(R.id.text, title)
+        }
+        val builder = Dataset.Builder(presentation)
+        for ((id, value) in values) builder.setValue(id, value)
+        return builder.build()
+    }
+
+    /** Shown when the vault is locked: tapping it opens FinMan to unlock. */
+    private fun lockedResponse(
+        context: android.content.Context,
+        fields: List<DetectedField>,
+    ): FillResponse {
+        val response = FillResponse.Builder()
+        val target = fields.firstOrNull { it.isPassword || it.isCardNumber } ?: return response.build()
+        val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
+            setTextViewText(R.id.text, "Unlock FinMan to autofill")
+        }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val sender = android.app.PendingIntent.getActivity(
+            context, 0, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        response.addDataset(
+            Dataset.Builder(presentation)
+                .setValue(target.id, AutofillValue.forText(""))
+                .setAuthentication(sender.intentSender)
+                .build(),
+        )
+        return response.build()
+    }
+}
+
+private data class DetectedField(
+    val id: AutofillId,
+    val hints: List<String>,
+    val inputType: Int,
+) {
+    val isPassword: Boolean
+        get() = View.AUTOFILL_HINT_PASSWORD in hints ||
+            (inputType and InputType.TYPE_TEXT_VARIATION_PASSWORD) == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            (inputType and InputType.TYPE_NUMBER_VARIATION_PASSWORD) == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+    val isUsername: Boolean
+        get() = View.AUTOFILL_HINT_USERNAME in hints ||
+            View.AUTOFILL_HINT_EMAIL_ADDRESS in hints
+    val isText: Boolean
+        get() = (inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+    val isCardNumber: Boolean get() = View.AUTOFILL_HINT_CREDIT_CARD_NUMBER in hints
+    val isCardExpiry: Boolean
+        get() = View.AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DATE in hints ||
+            View.AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_MONTH in hints ||
+            View.AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_YEAR in hints
+    val isCardCvv: Boolean get() = View.AUTOFILL_HINT_CREDIT_CARD_SECURITY_CODE in hints
+    val isCardName: Boolean get() = View.AUTOFILL_HINT_CREDIT_CARD_EXPIRATION_DATE !in hints &&
+        View.AUTOFILL_HINT_NAME in hints
+}
+
+private fun collectFields(node: AssistStructure.ViewNode, out: MutableList<DetectedField>) {
+    val id = node.autofillId
+    if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) {
+        out += DetectedField(id, node.autofillHints?.toList().orEmpty(), node.inputType)
+    }
+    for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out)
+}
+
+/** "amazon" matches com.amazon.mShop...; "hdfc" matches netbanking entries labelled HDFC. */
+private fun matchesApp(e: PasswordEntry, pkg: String): Boolean {
+    val hay = "${e.label} ${e.url}".lowercase()
+    val tokens = pkg.lowercase().split('.', '_', '-')
+        .filter { it.length >= 4 }
+        .filterNot { it in setOf("android", "google", "github") }
+    if (tokens.any { it in hay }) return true
+    val words = hay.split(' ', '/', '.', '-', '_').filter { it.length >= 4 }
+    return words.any { it in pkg.lowercase() }
+}
+
+/** MM/YY for sites expecting a single expiry field. */
+private fun expiryForAutofill(month: Int, year: Int): String {
+    val yy = if (year > 2000) year - 2000 else year
+    return "%02d/%02d".format(month, yy)
+}
