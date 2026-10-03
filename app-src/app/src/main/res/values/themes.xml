@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Base theme for the launcher activity; Compose takes over inside. -->
+    <style name="Theme.FinMan" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/finman_splash_bg</item>
+        <item name="android:statusBarColor">@color/finman_splash_bg</item>
+    </style>
+</resources>
