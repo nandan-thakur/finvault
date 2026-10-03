@@ -180,7 +180,7 @@ private fun collectFields(node: AssistStructure.ViewNode, out: MutableList<Detec
 
 /** "amazon" matches com.amazon.mShop...; "hdfc" matches netbanking entries labelled HDFC. */
 private fun matchesApp(e: PasswordEntry, pkg: String): Boolean {
-    val hay = "${e.label} ${e.url}".lowercase()
+    val hay = "${e.title} ${e.url}".lowercase()
     val tokens = pkg.lowercase().split('.', '_', '-')
         .filter { it.length >= 4 }
         .filterNot { it in setOf("android", "google", "github") }

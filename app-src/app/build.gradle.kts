@@ -87,6 +87,9 @@ dependencies {
     implementation("com.google.api-client:google-api-client-android:2.9.1") {
         exclude(group = "org.apache.httpcomponents")
     }
+    implementation("com.google.http-client:google-http-client-android:2.2.0") {
+        exclude(group = "org.apache.httpcomponents")
+    }
     implementation("com.google.http-client:google-http-client-gson:2.2.0") {
         exclude(group = "org.apache.httpcomponents")
     }
