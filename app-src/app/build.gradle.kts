@@ -72,6 +72,22 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 
+    // Statement PDF import (on-device text extraction)
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // Encrypted Drive backup: Google Sign-In + Drive API + Argon2id (BouncyCastle)
+    implementation("com.google.android.gms:play-services-auth:21.3.0")
+    implementation("com.google.apis:google-api-services-drive:v3-rev20260916-2.0.0") {
+        exclude(group = "org.apache.httpcomponents")
+    }
+    implementation("com.google.api-client:google-api-client-android:2.9.1") {
+        exclude(group = "org.apache.httpcomponents")
+    }
+    implementation("com.google.http-client:google-http-client-gson:2.2.0") {
+        exclude(group = "org.apache.httpcomponents")
+    }
+    implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }

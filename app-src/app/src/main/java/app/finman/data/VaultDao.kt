@@ -12,6 +12,9 @@ interface VaultDao {
     @Query("SELECT * FROM cards ORDER BY label COLLATE NOCASE")
     fun observeCards(): Flow<List<CardEntry>>
 
+    @Query("SELECT * FROM cards ORDER BY label COLLATE NOCASE")
+    suspend fun getAllCards(): List<CardEntry>
+
     @Query("SELECT * FROM cards WHERE id = :id")
     suspend fun getCard(id: Long): CardEntry?
 
@@ -27,6 +30,9 @@ interface VaultDao {
     // ---- Passwords ----
     @Query("SELECT * FROM passwords ORDER BY title COLLATE NOCASE")
     fun observePasswords(): Flow<List<PasswordEntry>>
+
+    @Query("SELECT * FROM passwords ORDER BY title COLLATE NOCASE")
+    suspend fun getAllPasswords(): List<PasswordEntry>
 
     @Query("SELECT * FROM passwords WHERE id = :id")
     suspend fun getPassword(id: Long): PasswordEntry?

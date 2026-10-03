@@ -1,0 +1,63 @@
+package app.finman.data
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+/** A statement PDF the user imported. */
+@Entity(tableName = "statements")
+data class ImportedStatement(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bankName: String,
+    val fileName: String,
+    val importedAt: Long,
+    val txnCount: Long,
+)
+
+/**
+ * One normalized transaction. [amountPaise] is signed: negative = money out
+ * (debit/spend), positive = money in (credit/income). [hash] dedupes re-imports.
+ */
+@Entity(
+    tableName = "txns",
+    indices = [Index(value = ["hash"], unique = true)],
+)
+data class Txn(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val statementId: Long,
+    val date: Long, // epoch millis at local midnight
+    val description: String,
+    val amountPaise: Long,
+    val category: String,
+    val hash: String,
+    val bankName: String,
+)
+
+@Dao
+interface FinanceDao {
+    @Insert
+    suspend fun insertStatement(s: ImportedStatement): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTxns(txns: List<Txn>): List<Long>
+
+    @Query("SELECT * FROM statements ORDER BY importedAt DESC")
+    fun observeStatements(): Flow<List<ImportedStatement>>
+
+    @Query("SELECT * FROM txns WHERE date >= :from AND date < :to ORDER BY date DESC")
+    fun observeTxnsInRange(from: Long, to: Long): Flow<List<Txn>>
+
+    @Query("SELECT COUNT(*) FROM txns WHERE hash = :hash")
+    suspend fun hashExists(hash: String): Int
+
+    @Query("DELETE FROM txns WHERE statementId = :statementId")
+    suspend fun deleteTxnsOf(statementId: Long)
+
+    @Query("DELETE FROM statements WHERE id = :id")
+    suspend fun deleteStatement(id: Long)
+}

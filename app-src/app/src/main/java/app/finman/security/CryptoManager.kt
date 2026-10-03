@@ -27,24 +27,27 @@ import javax.crypto.spec.GCMParameterSpec
 object CryptoManager {
     private const val ANDROID_KEYSTORE = "AndroidKeyStore"
     private const val KEY_ALIAS = "finman_db_key"
+    private const val FILE_KEY_ALIAS = "finman_file_key"
     private const val PREFS = "finman_crypto"
     private const val PREF_CIPHERTEXT = "db_passphrase_ct"
     private const val PREF_IV = "db_passphrase_iv"
+    private const val PREF_FILE_CT = "file_key_ct"
+    private const val PREF_FILE_IV = "file_key_iv"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val GCM_TAG_BITS = 128
 
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
-    private fun getOrCreateKey(): SecretKey {
+    private fun getOrCreateKey(alias: String = KEY_ALIAS): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        val existing = ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry
         if (existing != null) return existing.secretKey
 
         val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         keyGen.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                alias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -55,29 +58,40 @@ object CryptoManager {
         return keyGen.generateKey()
     }
 
-    /** Returns the raw SQLCipher passphrase, generating and storing it on first run. */
-    fun getDbPassphrase(context: Context): ByteArray {
+    private fun getOrCreateWrappedBytes(
+        context: Context,
+        ctPref: String,
+        ivPref: String,
+        keyAlias: String,
+    ): ByteArray {
         val p = prefs(context)
-        val ctB64 = p.getString(PREF_CIPHERTEXT, null)
-        val ivB64 = p.getString(PREF_IV, null)
+        val ctB64 = p.getString(ctPref, null)
+        val ivB64 = p.getString(ivPref, null)
         if (ctB64 != null && ivB64 != null) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(
                 Cipher.DECRYPT_MODE,
-                getOrCreateKey(),
+                getOrCreateKey(keyAlias),
                 GCMParameterSpec(GCM_TAG_BITS, Base64.decode(ivB64, Base64.DEFAULT)),
             )
             return cipher.doFinal(Base64.decode(ctB64, Base64.DEFAULT))
         }
-        // First run: generate, encrypt, store.
         val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(keyAlias))
         val ct = cipher.doFinal(raw)
         p.edit()
-            .putString(PREF_CIPHERTEXT, Base64.encodeToString(ct, Base64.NO_WRAP))
-            .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .putString(ctPref, Base64.encodeToString(ct, Base64.NO_WRAP))
+            .putString(ivPref, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .apply()
         return raw
     }
+
+    /** Returns the raw SQLCipher passphrase, generating and storing it on first run. */
+    fun getDbPassphrase(context: Context): ByteArray =
+        getOrCreateWrappedBytes(context, PREF_CIPHERTEXT, PREF_IV, KEY_ALIAS)
+
+    /** Data-encryption key for vault documents, wrapped by its own Keystore key. */
+    fun getFileKey(context: Context): ByteArray =
+        getOrCreateWrappedBytes(context, PREF_FILE_CT, PREF_FILE_IV, FILE_KEY_ALIAS)
 }
