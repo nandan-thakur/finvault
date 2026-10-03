@@ -1,7 +1,6 @@
 package app.finman
 
 import android.os.Bundle
-import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -21,14 +20,18 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.finman.data.FinManDatabase
 import app.finman.security.BiometricHelper
+import app.finman.util.ScreenshotPolicy
 import app.finman.ui.LockScreen
 import app.finman.ui.cards.CardDetailScreen
 import app.finman.ui.cards.CardEditScreen
 import app.finman.ui.home.HomeScreen
 import app.finman.ui.ids.IdDetailScreen
 import app.finman.ui.ids.IdEditScreen
+import app.finman.ui.nfc.NfcReadScreen
 import app.finman.ui.passwords.PasswordDetailScreen
 import app.finman.ui.passwords.PasswordEditScreen
+import app.finman.ui.scan.CardScanResult
+import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.theme.FinManTheme
 
 /**
@@ -41,13 +44,12 @@ class MainActivity : FragmentActivity() {
 
     private val lockedState = mutableStateOf(true)
     private val lockErrorState = mutableStateOf<String?>(null)
+    private val scanResultState = mutableStateOf<CardScanResult?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE,
-        )
+        // Screenshots blocked by default; user can allow via Settings (e.g. for feedback).
+        ScreenshotPolicy.applyTo(this)
 
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {
@@ -73,6 +75,7 @@ class MainActivity : FragmentActivity() {
                         LockScreen(error = lockError, onUnlock = { promptUnlock() })
                     } else {
                         val nav = rememberNavController()
+                        val scanResult by scanResultState
                         NavHost(navController = nav, startDestination = "home") {
                             composable("home") {
                                 HomeScreen(
@@ -110,6 +113,28 @@ class MainActivity : FragmentActivity() {
                                     cardId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
+                                    onScanClick = { nav.navigate("cardScan") },
+                                    onNfcClick = { nav.navigate("nfcRead") },
+                                    scanResult = scanResult,
+                                    onScanConsumed = { scanResultState.value = null },
+                                )
+                            }
+                            composable("cardScan") {
+                                CardScanScreen(
+                                    onResult = { result ->
+                                        scanResultState.value = result
+                                        nav.popBackStack()
+                                    },
+                                    onCancel = { nav.popBackStack() },
+                                )
+                            }
+                            composable("nfcRead") {
+                                NfcReadScreen(
+                                    onResult = { result ->
+                                        scanResultState.value = result
+                                        nav.popBackStack()
+                                    },
+                                    onCancel = { nav.popBackStack() },
                                 )
                             }
                             composable(

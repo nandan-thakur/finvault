@@ -39,6 +39,7 @@ import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.ScreenTitle
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.scan.CardScanResult
 import app.finman.util.formatPan
 import app.finman.util.maskPan
 import kotlinx.coroutines.launch
@@ -126,6 +127,10 @@ fun CardEditScreen(
     cardId: Long?, // null = new card
     onDone: () -> Unit,
     onBack: () -> Unit,
+    onScanClick: () -> Unit,
+    onNfcClick: () -> Unit,
+    scanResult: CardScanResult?,
+    onScanConsumed: () -> Unit,
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -141,6 +146,17 @@ fun CardEditScreen(
     var notes by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(cardId == null) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    // Apply a fresh scan/NFC result into the form, then clear it.
+    LaunchedEffect(scanResult) {
+        scanResult?.let { r ->
+            if (number.isEmpty()) number = r.pan
+            r.expiryMonth?.let { if (expiryMonth.isEmpty()) expiryMonth = it.toString() }
+            r.expiryYear?.let { if (expiryYear.isEmpty()) expiryYear = it.toString() }
+            if (holderName.isEmpty() && r.holderName.isNotEmpty()) holderName = r.holderName
+            onScanConsumed()
+        }
+    }
 
     LaunchedEffect(cardId) {
         if (cardId != null) {
@@ -173,6 +189,20 @@ fun CardEditScreen(
         if (!loaded) {
             Text("Loading…")
         } else {
+            if (cardId == null) {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = onScanClick,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Scan card") }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onNfcClick,
+                        modifier = Modifier.weight(1f),
+                    ) { Text("Tap NFC card") }
+                }
+                FieldSpacer()
+            }
             VaultTextField("Label (e.g. HDFC Regalia)", label, { label = it })
             FieldSpacer()
             VaultTextField("Card holder name", holderName, { holderName = it })
