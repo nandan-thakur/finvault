@@ -38,6 +38,7 @@ import app.finman.ui.components.CopyableField
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.ScreenTitle
 import app.finman.ui.components.SecretField
+import app.finman.ui.docs.AttachmentSection
 import app.finman.ui.components.VaultTextField
 import app.finman.ui.scan.CardScanResult
 import app.finman.util.formatPan
@@ -96,6 +97,8 @@ fun CardDetailScreen(
                 FieldSpacer()
                 CopyableField("Notes", c.notes)
             }
+            FieldSpacer()
+            AttachmentSection(ownerType = "CARD", ownerId = cardId)
         }
     }
 

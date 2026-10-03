@@ -20,6 +20,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
@@ -39,11 +40,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
+import app.finman.ui.backup.BackupSection
 import app.finman.ui.components.EmptyListHint
+import app.finman.ui.components.FieldSpacer
 import app.finman.util.ScreenshotPolicy
+import app.finman.ui.docs.DocumentsTab
+import app.finman.ui.finance.MoneyTab
 import app.finman.util.maskPan
 
-private enum class VaultTab(val title: String) { CARDS("Cards"), PASSWORDS("Passwords"), IDS("IDs") }
+private enum class VaultTab(val title: String) {
+    CARDS("Cards"), PASSWORDS("Passwords"), IDS("IDs"), DOCS("Docs"), MONEY("Money")
+}
 
 /** Main vault screen: tabs for cards / passwords / IDs, tap an item to open it. */
 @Composable
@@ -64,16 +71,20 @@ fun HomeScreen(
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    when (tabs[tab]) {
-                        VaultTab.CARDS -> onAddCard()
-                        VaultTab.PASSWORDS -> onAddPassword()
-                        VaultTab.IDS -> onAddId()
-                    }
-                },
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add")
+            if (tabs[tab] != VaultTab.DOCS && tabs[tab] != VaultTab.MONEY) {
+                FloatingActionButton(
+                    onClick = {
+                        when (tabs[tab]) {
+                            VaultTab.CARDS -> onAddCard()
+                            VaultTab.PASSWORDS -> onAddPassword()
+                            VaultTab.IDS -> onAddId()
+                            VaultTab.DOCS -> Unit
+                            VaultTab.MONEY -> Unit
+                        }
+                    },
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add")
+                }
             }
         },
     ) { padding ->
@@ -178,6 +189,12 @@ fun HomeScreen(
                         }
                     }
                 }
+                VaultTab.DOCS -> {
+                    DocumentsTab()
+                }
+                VaultTab.MONEY -> {
+                    MoneyTab()
+                }
             }
         }
     }
@@ -211,7 +228,7 @@ private fun VaultTopBar(title: String, onLock: () -> Unit, onSettings: () -> Uni
     }
 }
 
-/** Settings dialog: currently just the screenshot toggle. */
+/** Settings dialog: screenshot toggle, autofill enable, backup. */
 @Composable
 private fun SettingsDialog(onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -223,26 +240,47 @@ private fun SettingsDialog(onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         title = { Text("Settings") },
         text = {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Allow screenshots", fontWeight = FontWeight.Medium)
-                    Text(
-                        "For sharing UI feedback. Turn back off afterwards.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Allow screenshots", fontWeight = FontWeight.Medium)
+                        Text(
+                            "For sharing UI feedback. Turn back off afterwards.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = screenshotsAllowed,
+                        onCheckedChange = { checked ->
+                            screenshotsAllowed = checked
+                            ScreenshotPolicy.setAllowed(context, checked)
+                            activity?.let { ScreenshotPolicy.applyTo(it) }
+                        },
                     )
                 }
-                Switch(
-                    checked = screenshotsAllowed,
-                    onCheckedChange = { checked ->
-                        screenshotsAllowed = checked
-                        ScreenshotPolicy.setAllowed(context, checked)
-                        activity?.let { ScreenshotPolicy.applyTo(it) }
+                FieldSpacer()
+                OutlinedButton(
+                    onClick = {
+                        val intent = android.content.Intent(
+                            android.provider.Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
+                        ).setData(android.net.Uri.parse("package:${context.packageName}"))
+                        context.startActivity(intent)
                     },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Enable FinMan autofill")
+                }
+                Text(
+                    "Opens system settings to pick FinMan as your autofill service.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                FieldSpacer()
+                BackupSection()
             }
         },
         confirmButton = {

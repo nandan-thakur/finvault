@@ -41,6 +41,7 @@ import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.ScreenTitle
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.docs.AttachmentSection
 import kotlinx.coroutines.launch
 
 private val ID_TYPES = listOf(
@@ -105,6 +106,8 @@ fun IdDetailScreen(
                 FieldSpacer()
                 CopyableField("Notes", e.notes)
             }
+            FieldSpacer()
+            AttachmentSection(ownerType = "ID", ownerId = idEntryId)
         }
     }
 
