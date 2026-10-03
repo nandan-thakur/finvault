@@ -21,6 +21,8 @@ import androidx.navigation.navArgument
 import app.finman.data.FinManDatabase
 import app.finman.security.BiometricHelper
 import app.finman.util.ScreenshotPolicy
+import app.finman.autofill.AutofillSession
+import app.finman.security.FileVault
 import app.finman.ui.LockScreen
 import app.finman.ui.cards.CardDetailScreen
 import app.finman.ui.cards.CardEditScreen
@@ -205,6 +207,7 @@ class MainActivity : FragmentActivity() {
             onSuccess = {
                 lockedState.value = false
                 lockErrorState.value = null
+                AutofillSession.refresh(this)
             },
             onError = { msg ->
                 // "User canceled" style dismissals shouldn't look like errors.
@@ -217,5 +220,7 @@ class MainActivity : FragmentActivity() {
         if (lockedState.value) return
         lockedState.value = true
         FinManDatabase.close()
+        FileVault.wipeCache(this)
+        AutofillSession.invalidate(this)
     }
 }

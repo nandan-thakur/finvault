@@ -62,11 +62,11 @@ backup, on-device AI extraction only, private GitHub repo.
 | Phase | Scope | Size |
 |---|---|---|
 | 0 | Toolchain (JDK/SDK/Gradle) on build VM, project scaffold, private repo, CI APK builds | S |
-| 1 | Vault core: encrypted DB, biometric lock, CRUD for cards/passwords/IDs/files, camera scan, NFC read, view/copy, auto-lock | L |
-| 2 | AutofillService: logins + cards, inline suggestions, mismatch warnings | M |
-| 3 | Statement import: PDF pickers, HDFC + top card-issuer parsers, normalized transactions, dedupe, categorization | L |
-| 4 | Dashboards: category/card/account views, trends, top merchants | M |
-| 5 | Encrypted Drive backup/restore (backup-passphrase design) | M |
+| 1a | Vault core: encrypted DB (Room+SQLCipher, Keystore passphrase), biometric lock, CRUD for cards/passwords/IDs, view/copy with show-hide, auto-lock, FLAG_SECURE, clipboard auto-clear — DONE | L |
+| 1b | Vault capture: ML Kit on-device OCR scan for cards, NFC EMV tap-to-read for cards, encrypted documents vault (files + card/ID attachments) — DONE (device testing pending) | M |
+| 2 | AutofillService: logins + cards — DONE | M |
+| 3 | Statement import: PDF picker, HDFC/ICICI parsers (beta), normalized transactions, dedupe, categorization; dashboards: monthly spend, by-category — DONE (parser accuracy needs real-statement testing) | L |
+| 5 | Encrypted Drive backup/restore (Argon2id backup passphrase) — DONE (needs Google Cloud OAuth client setup by Nandan to run) | M |
 | 6 | Polish: Drive folder auto-import, search/tags, statement password handling (DOB/PAN combos) | M |
 
 ## 5. Collaboration loop (agreed)
