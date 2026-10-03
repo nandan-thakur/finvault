@@ -1,0 +1,161 @@
+package app.finman.nfc
+
+import android.nfc.tech.IsoDep
+
+/**
+ * Minimal EMV contactless reader.
+ *
+ * Flow: SELECT PPSE -> SELECT AID -> GET PROCESSING OPTIONS -> walk the AFL
+ * reading records -> extract Track 2 Equivalent Data (tag 0x57) -> PAN + expiry.
+ * Works with Visa / Mastercard / RuPay contactless cards.
+ *
+ * Note: contactless only ever exposes PAN + expiry — never the CVV. That's a
+ * property of EMV, not a limitation of this code.
+ */
+object EmvReader {
+
+    data class CardData(val pan: String, val expiryMonth: Int, val expiryYear: Int)
+
+    /** Reads the card. Throws on I/O failure; returns null when the card gives no PAN. */
+    fun readCard(isoDep: IsoDep): CardData? {
+        isoDep.connect()
+        try {
+            isoDep.timeout = 5_000
+
+            val ppse = transceive(isoDep, hex("00A404000E325041592E5359532E444446303100"))
+                ?: return null
+            val aid = findTag(stripSw(ppse), 0x4F) ?: return null
+
+            val selAid = transceive(isoDep, selectAid(aid)) ?: return null
+            if (!isOk(selAid)) return null
+
+            val gpo = transceive(isoDep, hex("80A8000002830000")) ?: return null
+            if (!isOk(gpo)) return null
+            val gpoData = stripSw(gpo)
+
+            // Some cards put track 2 straight in the GPO template.
+            findTag(gpoData, 0x57)?.let { return parseTrack2(it) }
+
+            val afl = getAfl(gpoData) ?: return null
+            return readAflForTrack2(isoDep, afl)
+        } finally {
+            runCatching { isoDep.close() }
+        }
+    }
+
+    // ---------- APDU plumbing ----------
+
+    private fun transceive(isoDep: IsoDep, cmd: ByteArray): ByteArray? =
+        runCatching { isoDep.transceive(cmd) }.getOrNull()
+
+    private fun isOk(resp: ByteArray): Boolean =
+        resp.size >= 2 &&
+            resp[resp.size - 2] == 0x90.toByte() &&
+            resp[resp.size - 1] == 0x00.toByte()
+
+    private fun stripSw(resp: ByteArray): ByteArray =
+        if (resp.size >= 2) resp.copyOf(resp.size - 2) else ByteArray(0)
+
+    private fun selectAid(aid: ByteArray): ByteArray {
+        val lc = byteArrayOf(aid.size.toByte())
+        return hex("00A40400") + lc + aid + hex("00")
+    }
+
+    // ---------- AFL / record reading ----------
+
+    private fun getAfl(gpoData: ByteArray): ByteArray? {
+        if (gpoData.isEmpty()) return null
+        return when (gpoData[0].toInt() and 0xFF) {
+            0x77 -> findTag(gpoData, 0x94) // template format
+            0x80 -> if (gpoData.size > 4) gpoData.copyOfRange(4, gpoData.size) else null // primitive
+            else -> null
+        }
+    }
+
+    private fun readAflForTrack2(isoDep: IsoDep, afl: ByteArray): CardData? {
+        var i = 0
+        while (i + 4 <= afl.size) {
+            val sfi = (afl[i].toInt() and 0xFF) shr 3
+            val firstRec = afl[i + 1].toInt() and 0xFF
+            val lastRec = afl[i + 2].toInt() and 0xFF
+            for (rec in firstRec..lastRec) {
+                if (sfi !in 1..30) continue
+                val p2 = ((sfi shl 3) or 0x04).toByte()
+                val cmd = byteArrayOf(0x00, 0xB2.toByte(), rec.toByte(), p2, 0x00)
+                val resp = transceive(isoDep, cmd) ?: continue
+                if (!isOk(resp)) continue
+                findTag(stripSw(resp), 0x57)?.let { return parseTrack2(it) }
+            }
+            i += 4
+        }
+        return null
+    }
+
+    // ---------- TLV ----------
+
+    /**
+     * Linear BER-TLV scan for the first occurrence of [want] (single-byte tags
+     * only here: 0x4F, 0x57, 0x94), recursing into constructed templates.
+     */
+    private fun findTag(data: ByteArray, want: Int): ByteArray? {
+        var i = 0
+        while (i < data.size) {
+            val b0 = data[i].toInt() and 0xFF
+            val (tag, tagLen) = if (b0 and 0x1F == 0x1F) {
+                if (i + 1 >= data.size) return null
+                Pair((b0 shl 8) or (data[i + 1].toInt() and 0xFF), 2)
+            } else {
+                Pair(b0, 1)
+            }
+            var j = i + tagLen
+            if (j >= data.size) return null
+            val lb0 = data[j].toInt() and 0xFF
+            val (len, lenLen) = if (lb0 and 0x80 == 0) {
+                Pair(lb0, 1)
+            } else {
+                val n = lb0 and 0x7F
+                if (n !in 1..2 || j + n >= data.size) return null
+                var v = 0
+                for (k in 1..n) v = (v shl 8) or (data[j + k].toInt() and 0xFF)
+                Pair(v, 1 + n)
+            }
+            val vStart = j + lenLen
+            val vEnd = (vStart + len).coerceAtMost(data.size)
+            if (vEnd <= vStart) return null
+            if (tag == want) return data.copyOfRange(vStart, vEnd)
+            // Recurse into constructed objects (bit 6 set).
+            if (b0 and 0x20 != 0) {
+                findTag(data.copyOfRange(vStart, vEnd), want)?.let { return it }
+            }
+            i = vEnd
+        }
+        return null
+    }
+
+    // ---------- Track 2 ----------
+
+    /** Track 2: PAN + 'D' + YYMM + ... (ASCII). */
+    private fun parseTrack2(t2: ByteArray): CardData? {
+        val s = t2.toString(Charsets.US_ASCII)
+        val sep = s.indexOfFirst { it == 'D' || it == '=' }
+        if (sep < 0) return null
+        val pan = s.substring(0, sep).filter(Char::isDigit)
+        if (pan.length !in 13..19) return null
+        val rest = s.substring(sep + 1)
+        if (rest.length < 4) return null
+        val yy = rest.substring(0, 2).toIntOrNull() ?: return null
+        val mm = rest.substring(2, 4).toIntOrNull() ?: return null
+        if (mm !in 1..12) return null
+        return CardData(pan = pan, expiryMonth = mm, expiryYear = 2000 + yy)
+    }
+
+    // ---------- hex helpers ----------
+
+    private fun hex(s: String): ByteArray {
+        val clean = s.replace(" ", "")
+        require(clean.length % 2 == 0)
+        return ByteArray(clean.length / 2) { i ->
+            clean.substring(i * 2, i * 2 + 2).toInt(16).toByte()
+        }
+    }
+}
