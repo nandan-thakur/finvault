@@ -1,0 +1,83 @@
+package app.finman.security
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Holds the SQLCipher database passphrase.
+ *
+ * The passphrase itself is 32 random bytes, AES/GCM-encrypted with a key that
+ * lives in the Android Keystore (hardware-backed where available; the key
+ * material can never be extracted). Only the ciphertext + IV touch disk, in
+ * private SharedPreferences.
+ *
+ * MVP trade-off (documented, to harden later): the Keystore key is not
+ * biometric-bound, so the *app-level* biometric gate in the UI is what keeps
+ * casual access out. At-rest encryption still holds: the .db file is useless
+ * without the Keystore.
+ */
+object CryptoManager {
+    private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+    private const val KEY_ALIAS = "finman_db_key"
+    private const val PREFS = "finman_crypto"
+    private const val PREF_CIPHERTEXT = "db_passphrase_ct"
+    private const val PREF_IV = "db_passphrase_iv"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+    private const val GCM_TAG_BITS = 128
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun getOrCreateKey(): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = ks.getEntry(KEY_ALIAS, null) as? KeyStore.SecretKeyEntry
+        if (existing != null) return existing.secretKey
+
+        val keyGen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        keyGen.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return keyGen.generateKey()
+    }
+
+    /** Returns the raw SQLCipher passphrase, generating and storing it on first run. */
+    fun getDbPassphrase(context: Context): ByteArray {
+        val p = prefs(context)
+        val ctB64 = p.getString(PREF_CIPHERTEXT, null)
+        val ivB64 = p.getString(PREF_IV, null)
+        if (ctB64 != null && ivB64 != null) {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                GCMParameterSpec(GCM_TAG_BITS, Base64.decode(ivB64, Base64.DEFAULT)),
+            )
+            return cipher.doFinal(Base64.decode(ctB64, Base64.DEFAULT))
+        }
+        // First run: generate, encrypt, store.
+        val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val ct = cipher.doFinal(raw)
+        p.edit()
+            .putString(PREF_CIPHERTEXT, Base64.encodeToString(ct, Base64.NO_WRAP))
+            .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+            .apply()
+        return raw
+    }
+}
