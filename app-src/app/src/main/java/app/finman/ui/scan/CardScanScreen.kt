@@ -81,7 +81,7 @@ fun CardScanScreen(
     var status by remember { mutableStateOf("Point the camera at your card") }
     var modelError by remember { mutableStateOf(false) }
     val delivered = remember { AtomicBoolean(false) }
-    val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT) }
+    val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
     LaunchedEffect(Unit) {
