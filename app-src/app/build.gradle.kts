@@ -47,6 +47,12 @@ android {
                 "META-INF/LICENSE.txt",
                 "META-INF/NOTICE",
                 "META-INF/NOTICE.txt",
+                "META-INF/*.SF",
+                "META-INF/*.DSA",
+                "META-INF/*.RSA",
+                // Multi-release jar versioned entries: Android dexes the base
+                // classes; versioned copies only cause duplicate-path conflicts.
+                "META-INF/versions/**",
             )
         }
     }
