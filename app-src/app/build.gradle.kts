@@ -72,8 +72,12 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 
-    // Statement PDF import (on-device text extraction)
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+    // Statement PDF import (on-device text extraction).
+    // Excludes pdfbox's older BouncyCastle: we use bcprov-jdk18on 1.78.1
+    // for both pdfbox (PDF passwords) and Argon2id (backup crypto).
+    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
+        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
+    }
 
     // Encrypted Drive backup: Google Sign-In + Drive API + Argon2id (BouncyCastle)
     implementation("com.google.android.gms:play-services-auth:21.3.0")
