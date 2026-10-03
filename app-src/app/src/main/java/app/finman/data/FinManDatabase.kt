@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.finman.security.CryptoManager
 import net.sqlcipher.database.SupportFactory
 
@@ -13,12 +15,62 @@ import net.sqlcipher.database.SupportFactory
  * prefs, or logs. Call [close] when the vault locks to drop decrypted pages
  * from memory.
  */
-@Database(entities = [CardEntry::class, PasswordEntry::class, IdEntry::class], version = 1)
+@Database(
+    entities = [
+        CardEntry::class, PasswordEntry::class, IdEntry::class,
+        DocumentEntry::class, ImportedStatement::class, Txn::class,
+    ],
+    version = 3,
+)
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
+    abstract fun documentDao(): DocumentDao
+    abstract fun financeDao(): FinanceDao
 
     companion object {
         private const val DB_NAME = "finman.db"
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `documents` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `storedName` TEXT NOT NULL,
+                        `ownerType` TEXT,
+                        `ownerId` INTEGER,
+                        `createdAt` INTEGER NOT NULL)""".trimIndent(),
+                )
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `statements` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `importedAt` INTEGER NOT NULL,
+                        `txnCount` INTEGER NOT NULL)""".trimIndent(),
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `txns` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `statementId` INTEGER NOT NULL,
+                        `date` INTEGER NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `amountPaise` INTEGER NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `hash` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL)""".trimIndent(),
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_txns_hash` ON `txns` (`hash`)")
+            }
+        }
 
         @Volatile
         private var instance: FinManDatabase? = null
@@ -34,6 +86,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
         }
 
