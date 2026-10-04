@@ -28,8 +28,12 @@ object EmvReader {
 
             val selAid = transceive(isoDep, selectAid(aid)) ?: return null
             if (!isOk(selAid)) return null
+            val fci = stripSw(selAid)
 
-            val gpo = transceive(isoDep, hex("80A8000002830000")) ?: return null
+            // Build GPO with the card's PDOL (tag 0x9F38 in the FCI). Many cards
+            // reject an empty PDOL, so we send zero-filled PDOL data of the
+            // requested length instead of the hard-coded empty command.
+            val gpo = transceive(isoDep, buildGpo(findTag(fci, 0x9F38))) ?: return null
             if (!isOk(gpo)) return null
             val gpoData = stripSw(gpo)
 
@@ -134,9 +138,36 @@ object EmvReader {
 
     // ---------- Track 2 ----------
 
-    /** Track 2: PAN + 'D' + YYMM + ... (ASCII). */
+    /**
+     * Track 2 Equivalent Data (tag 0x57) is BCD/nibble-encoded per EMV:
+     * each nibble is a digit, 0xD separates PAN from expiry (YYMM), 0xF pads.
+     * Falls back to raw ASCII for non-compliant cards.
+     */
     private fun parseTrack2(t2: ByteArray): CardData? {
+        parseBcdTrack2(t2)?.let { return it }
+        // Fallback: treat bytes as ASCII (old behaviour).
         val s = t2.toString(Charsets.US_ASCII)
+        return parseTrack2String(s)
+    }
+
+    private fun parseBcdTrack2(t2: ByteArray): CardData? {
+        val sb = StringBuilder(t2.size * 2)
+        for (b in t2) {
+            val hi = (b.toInt() ushr 4) and 0xF
+            val lo = b.toInt() and 0xF
+            for (n in intArrayOf(hi, lo)) {
+                when {
+                    n <= 9 -> sb.append('0' + n)
+                    n == 0xD -> sb.append('D')
+                    n == 0xF -> Unit // padding
+                    else -> return null
+                }
+            }
+        }
+        return parseTrack2String(sb.toString())
+    }
+
+    private fun parseTrack2String(s: String): CardData? {
         val sep = s.indexOfFirst { it == 'D' || it == '=' }
         if (sep < 0) return null
         val pan = s.substring(0, sep).filter(Char::isDigit)
@@ -147,6 +178,30 @@ object EmvReader {
         val mm = rest.substring(2, 4).toIntOrNull() ?: return null
         if (mm !in 1..12) return null
         return CardData(pan = pan, expiryMonth = mm, expiryYear = 2000 + yy)
+    }
+
+    // ---------- GPO ----------
+
+    /**
+     * Builds GET PROCESSING OPTIONS. When the card's FCI advertises a PDOL
+     * (tag 0x9F38), sends zero-filled PDOL data of the requested length;
+     * otherwise falls back to the empty-PDOL command.
+     */
+    private fun buildGpo(pdol: ByteArray?): ByteArray {
+        if (pdol == null || pdol.isEmpty()) return hex("80A8000002830000")
+        var total = 0
+        var i = 0
+        while (i < pdol.size) {
+            val b0 = pdol[i].toInt() and 0xFF
+            i += if (b0 and 0x1F == 0x1F) 2 else 1 // tag
+            if (i >= pdol.size) break
+            total += pdol[i].toInt() and 0xFF // length byte
+            i += 1
+        }
+        if (total <= 0 || total > 255) return hex("80A8000002830000")
+        val data = ByteArray(total) // zeros
+        val inner = byteArrayOf(0x83.toByte(), total.toByte()) + data
+        return hex("80A80000") + byteArrayOf((inner.size + 1).toByte()) + inner + hex("00")
     }
 
     // ---------- hex helpers ----------
