@@ -268,7 +268,8 @@ object EmvReader {
         if (total <= 0 || total > 255) return hex("80A8000002830000") + byteArrayOf(le.toByte())
         val data = ByteArray(total) // zeros
         val inner = byteArrayOf(0x83.toByte(), total.toByte()) + data
-        return hex("80A80000") + byteArrayOf((inner.size + 1).toByte()) + inner + byteArrayOf(le.toByte())
+        // Lc covers the data field only (83 len data) — the trailing Le is not counted.
+        return hex("80A80000") + byteArrayOf(inner.size.toByte()) + inner + byteArrayOf(le.toByte())
     }
 
     /** Status word of a response as hex, or "no response". */
