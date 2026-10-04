@@ -53,6 +53,7 @@ import app.finman.finance.Categorizer
 import app.finman.finance.ParsedTxn
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
+import app.finman.finance.PdfWrongPasswordException
 import app.finman.finance.detectParser
 import app.finman.finance.txnHash
 import app.finman.ui.components.ConfirmDeleteDialog
@@ -93,7 +94,7 @@ fun MoneyTab() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
             MoneySectionTabs(section) { section = it }
             Spacer(Modifier.height(8.dp))
             when (section) {
@@ -135,6 +136,10 @@ fun MoneyTab() {
                 text = {
                     Column {
                         Text("Enter the statement password (often DOB/PAN combo).")
+                        s.error?.let {
+                            FieldSpacer()
+                            Text(it, color = MaterialTheme.colorScheme.error)
+                        }
                         FieldSpacer()
                         androidx.compose.material3.OutlinedTextField(
                             value = password,
@@ -229,7 +234,7 @@ private sealed interface ImportState {
     data object Idle : ImportState
     data class Picked(val uri: Uri, val fileName: String) : ImportState
     data object Working : ImportState
-    data class NeedsPassword(val uri: Uri, val fileName: String) : ImportState
+    data class NeedsPassword(val uri: Uri, val fileName: String, val error: String?) : ImportState
     data class Preview(
         val uri: Uri,
         val fileName: String,
@@ -265,7 +270,9 @@ private suspend fun runImport(
             setState(ImportState.Preview(uri, fileName, parser.bankName, fresh.ifEmpty { txns }))
         }
     } catch (e: PdfLockedException) {
-        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName)) }
+        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null)) }
+    } catch (e: PdfWrongPasswordException) {
+        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, e.message)) }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) { setState(ImportState.Error(e.message ?: "Unknown error")) }
     }

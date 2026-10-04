@@ -42,13 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.finman.autofill.isAutofillEnabled
 import app.finman.backup.BackupStatus
 import app.finman.data.FinManDatabase
 import app.finman.ui.docs.DocumentPickerHost
 import app.finman.ui.docs.PickTriggerRegistry
-import app.finman.util.ScreenshotPolicy
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -142,17 +143,26 @@ fun HomeTab(
         ) {
             items(actions) { a ->
                 Card(
-                    modifier = Modifier.clickable(onClick = a.onClick),
+                    modifier = Modifier
+                        .height(104.dp)
+                        .clickable(onClick = a.onClick),
                 ) {
                     Column(
                         modifier = Modifier
-                            .fillMaxWidth()
+                            .fillMaxSize()
                             .padding(12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         Icon(a.icon, contentDescription = null, modifier = Modifier.size(28.dp))
                         Spacer(Modifier.height(8.dp))
-                        Text(a.label, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            a.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                 }
             }
@@ -221,7 +231,6 @@ private fun SecurityChecklist(onOpenSettings: () -> Unit) {
     val context = LocalContext.current
     val autofillOn = remember { isAutofillEnabled(context) }
     val lastBackup = remember { BackupStatus.getLastBackupAt(context) }
-    val screenshotsOn = remember { ScreenshotPolicy.isAllowed(context) }
 
     val rows = listOf(
         Triple("Autofill service", autofillOn, "Fill logins & cards in apps"),
@@ -229,11 +238,6 @@ private fun SecurityChecklist(onOpenSettings: () -> Unit) {
             "Backup",
             lastBackup > 0,
             if (lastBackup > 0) "Last: ${formatDate(lastBackup)}" else "Not backed up yet",
-        ),
-        Triple(
-            "Screenshots",
-            !screenshotsOn,
-            if (screenshotsOn) "Allowed — turn off after sharing feedback" else "Blocked",
         ),
     )
     Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings)) {
