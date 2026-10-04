@@ -9,6 +9,11 @@ package app.finman.finance
  *
  * Nothing is stored: components are entered at import time, candidates are
  * tried immediately, and everything is discarded afterwards.
+ *
+ * Saved passwords: when the user unlocks a statement, the working password is
+ * remembered per bank (in the encrypted vault database) so the next import of
+ * the same bank's statement unlocks without asking again. Only the final
+ * password is stored — never the name/DOB/mobile components.
  */
 
 enum class PwField(val label: String, val hint: String) {
@@ -25,6 +30,8 @@ data class BankPwSpec(
     val hint: String,
     /** Ordered candidates — most likely first. */
     val derive: (components: Map<PwField, String>) -> List<String>,
+    /** False until a parser is built against a real statement of this bank. */
+    val parserAvailable: Boolean = true,
 )
 
 /** First 4 letters of the name, stripped of spaces/punctuation/salutations. */
@@ -102,7 +109,81 @@ val BANK_PW_SPECS: List<BankPwSpec> = listOf(
             listOf(digits(c[PwField.MOBILE].orEmpty()).takeLast(5) + ddmmyy(c[PwField.DOB].orEmpty()))
         },
     ),
+    // Banks without a verified parser yet: listed in the import picker as
+    // "coming soon" (disabled). Password formulas are NOT guessed — the user
+    // enters the password manually once and FinMan remembers it per bank.
+    BankPwSpec(
+        id = "federal_cc", displayName = "Federal Bank Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "amex_cc", displayName = "American Express Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "au_cc", displayName = "AU Bank Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "bob_cc", displayName = "BOB Card (Bank of Baroda)",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "kotak_cc", displayName = "Kotak Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "yes_cc", displayName = "Yes Bank Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "idfc_cc", displayName = "IDFC First Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "rbl_cc", displayName = "RBL Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "stanc_cc", displayName = "Standard Chartered Credit Card",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
 )
+
+/** Credit-card specs only (excludes bank-account specs like SBI). */
+val CC_BANK_SPECS: List<BankPwSpec> =
+    BANK_PW_SPECS.filter { it.id.endsWith("_cc") }
+
+/** Specs with a known password formula (usable by the password builder). */
+val BUILDER_SPECS: List<BankPwSpec> =
+    BANK_PW_SPECS.filter { it.fields.isNotEmpty() }
 
 /** Candidates from every spec, for the "try everything" last resort. */
 fun allPasswordCandidates(components: Map<PwField, String>): List<String> =

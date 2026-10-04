@@ -43,6 +43,15 @@ Bank detectors: HDFC / ICICI / SBI Card / Axis look for the bank name plus
 | HSBC CC | DOB DDMMYY + last 6 of card | `DDMMM DESC <amt> [CR]`; year taken from the statement period; several cards per statement |
 | IndusInd CC | first 4 of name (lowercase) + DOB DDMM (verified working on sample 2026-10-04, e.g. nand+3007) | `DD/MM/YYYY DESC <cat> <pts> <amt> DR|CR`; DR=spend, CR=payment/refund; reward-points column may be absent |
 | SBI bank a/c | last 5 of registered mobile + DOB DDMMYY | Phase 2 |
+| Federal Bank CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| American Express CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| AU Bank CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| BOB Card CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| Kotak CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| Yes Bank CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| IDFC First CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| RBL CC | not confirmed | Parser NOT built — disabled in the import bank picker |
+| Standard Chartered CC | not confirmed | Parser NOT built — disabled in the import bank picker |
 
 Password helper (`StatementPasswords.kt`): per-bank specs generate candidate
 passwords from name/DOB/mobile/card components; the import password dialog has
