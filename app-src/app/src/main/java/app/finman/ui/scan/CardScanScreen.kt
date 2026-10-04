@@ -274,14 +274,14 @@ fun extractCardData(text: String, strict: Boolean = true): CardScanResult? {
         .findAll(joined)
         .map { it.value.filter(Char::isDigit) }
         .firstOrNull { it.length in 13..19 && luhnValid(it) }
-        ?: if (!strict) {
+        ?: (if (!strict) {
             // Lenient fallback (gallery): longest digit run, user corrects it
             // in the form. Better than a dead end.
             Regex("""\d{13,19}""").findAll(joined)
                 .map { it.value }
                 .maxByOrNull { it.length }
                 ?.takeIf { it.length in 13..19 }
-        } else null
+        } else null)
         ?: return null
 
     val exp = Regex("""\b(0[1-9]|1[0-2])\s*[/\-]\s*(\d{2}|\d{4})\b""").find(text)

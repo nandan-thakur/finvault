@@ -365,7 +365,8 @@ private fun parseBitwardenCsv(header: List<String>, rows: List<List<String>>): P
     val logins = mutableListOf<PasswordEntry>()
     var skipped = 0
     for (r in rows) {
-        val title = r.getC(name).ifBlank { continue }
+        val title = r.getC(name)
+        if (title.isBlank()) continue
         when (r.getC(type).lowercase()) {
             "login" -> {
                 val secret = r.getC(totp)
@@ -405,7 +406,8 @@ private fun parseDashlaneZip(displayName: String, entries: Map<String, ByteArray
         val pass = col(h, "password"); val note = col(h, "note")
         val url = col(h, "url"); val otp = col(h, "otpsecret", "otpurl")
         for (r in creds.drop(1)) {
-            val t = r.getC(title).ifBlank { continue }
+            val t = r.getC(title)
+            if (t.isBlank()) continue
             val secret = r.getC(otp)
             logins += PasswordEntry(
                 title = t, username = r.getC(user), password = r.getC(pass), url = r.getC(url),
@@ -444,7 +446,8 @@ private fun parseDashlaneZip(displayName: String, entries: Map<String, ByteArray
         val h = notes[0].map { it.trim().lowercase() }
         val title = col(h, "title"); val note = col(h, "note")
         for (r in notes.drop(1)) {
-            val t = r.getC(title).ifBlank { continue }
+            val t = r.getC(title)
+            if (t.isBlank()) continue
             logins += PasswordEntry(title = "[Note] $t", username = "", password = "", notes = r.getC(note))
         }
     }
@@ -455,7 +458,8 @@ private fun parseDashlaneZip(displayName: String, entries: Map<String, ByteArray
         val type = col(h, "type"); val number = col(h, "number"); val name = col(h, "name")
         val exp = col(h, "expiration_date")
         for (r in idsCsv.drop(1)) {
-            val t = r.getC(name).ifBlank { continue }
+            val t = r.getC(name)
+            if (t.isBlank()) continue
             ids += IdEntry(
                 idType = when (r.getC(type).lowercase()) {
                     "passport" -> "Passport"
