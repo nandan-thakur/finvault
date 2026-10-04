@@ -36,6 +36,49 @@
    period under the bank name. Old imports without a period just show the file
    name — no breakage.
 
+## Gmail fetch (future — requirements gathered 2026-10-04, NOT built yet)
+
+Manual "Fetch from Gmail" button + range picker. Feasibility: high; manual
+trigger dodges background-kill and silent-failure problems. OAuth friction
+remains (restricted `gmail.readonly` scope; testing-mode tokens expire weekly).
+
+Statement senders (Nandan's inbox has auto-forward from family members' emails):
+| Bank | Sender |
+|---|---|
+| ICICI | credit_cards@icici.bank.in |
+| Axis | cc.statements@axis.bank.in |
+| IndusInd | creditcard.estatements@indusind.com |
+| HDFC | Emailstatements.cards@hdfcbank.bank.in |
+| HSBC | creditcardstatement@mail.hsbc.co.in |
+| SBI Card | Statements@sbicard.com |
+
+### Statement settings manager (requirements, NOT built yet)
+One screen: **Settings → Statements**. Three groups, learned-not-configured:
+
+1. **Cards** (the heart): auto-created on import — bank + last-4 (auto-detected
+   from filename/PDF) + optional nickname ("Regalia") + person + password
+   status. Tap a card to rename, reassign person, update/clear password.
+   Passwords shown only as "Saved ✓", values never displayed.
+2. **Persons**: plain name list ("Me" default). Asked once per new card
+   ("Whose card is this?"), used later for per-person filtering.
+3. **Gmail** (dormant until fetch is built): connected account + sender
+   addresses per bank (prefilled from the table above, editable).
+
+Simplicity rules: nothing to configure before the first import — the manager
+is for review and fixes, not setup. Passwords move from one-per-bank to
+per-card (multiple passwords per bank tried in turn). Card "type" field kept
+minimal (Credit Card now, Bank Account later).
+
+Design implications of multi-card / multi-person inbox:
+- Same sender can yield several PDFs per range (2 cards, or his + Anshika's
+  statements). Fetch-all + hash dedupe handles repeats; each PDF imports separately.
+- Card identity (last-4) is not stored today — two HDFC cards are
+  indistinguishable beyond the statement filter. Needed for labels/filters.
+- Password store is one-per-bank today; two persons = two passwords per bank.
+  Must support multiple passwords per bank and try each.
+- Person attribution (his vs family statements in one inbox) is unsolved —
+  statement-level filtering exists, per-person tagging does not.
+
 ## Explicitly out of this build
 - Tap-category/merchant drill-down into the filtered list (next iteration).
 - Statement-cycle (billing-cycle) periods instead of calendar months.
