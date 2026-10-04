@@ -19,8 +19,9 @@ import net.sqlcipher.database.SupportFactory
     entities = [
         CardEntry::class, PasswordEntry::class, IdEntry::class,
         DocumentEntry::class, ImportedStatement::class, Txn::class,
+        BankPassword::class,
     ],
-    version = 5,
+    version = 6,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -85,6 +86,15 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `bank_passwords` " +
+                        "(`bankId` TEXT NOT NULL, `password` TEXT NOT NULL, PRIMARY KEY(`bankId`))",
+                )
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -99,7 +109,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
         }
 

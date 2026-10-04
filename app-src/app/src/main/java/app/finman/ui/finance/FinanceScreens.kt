@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
@@ -56,17 +57,22 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
+import app.finman.data.BankPassword
 import app.finman.data.ImportedStatement
 import app.finman.data.Txn
+import app.finman.finance.BankPwSpec
 import app.finman.finance.Categorizer
 import app.finman.finance.ParsedTxn
 import app.finman.finance.BANK_PW_SPECS
+import app.finman.finance.BUILDER_SPECS
+import app.finman.finance.CC_BANK_SPECS
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
@@ -103,16 +109,20 @@ fun MoneyTab() {
     val scope = rememberCoroutineScope()
 
     var showImportChoice by remember { mutableStateOf(false) }
+    var showBankPicker by remember { mutableStateOf(false) }
     var showBankSoon by remember { mutableStateOf(false) }
     var pendingKind by remember { mutableStateOf(StatementKind.CREDIT_CARD) }
+    var pendingBankId by remember { mutableStateOf<String?>(null) }
 
     val pdfPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
             val (name, _, _) = queryFileMeta(context, uri)
-            importState = ImportState.Picked(uri, name)
-            scope.launch(Dispatchers.IO) { runImport(context, dao, uri, name, pendingKind, null) { importState = it } }
+            importState = ImportState.Picked(uri, name, pendingBankId)
+            scope.launch(Dispatchers.IO) {
+                runImport(context, dao, uri, name, pendingKind, pendingBankId, null, false) { importState = it }
+            }
         }
     }
 
@@ -145,7 +155,7 @@ fun MoneyTab() {
                 TextButton(onClick = {
                     showImportChoice = false
                     pendingKind = StatementKind.CREDIT_CARD
-                    pdfPicker.launch("application/pdf")
+                    showBankPicker = true
                 }) { Text("Credit card") }
             },
             dismissButton = {
@@ -153,6 +163,16 @@ fun MoneyTab() {
                     showImportChoice = false
                     showBankSoon = true
                 }) { Text("Bank account") }
+            },
+        )
+    }
+    if (showBankPicker) {
+        BankPickerDialog(
+            onDismiss = { showBankPicker = false },
+            onPick = { spec ->
+                showBankPicker = false
+                pendingBankId = spec.id
+                pdfPicker.launch("application/pdf")
             },
         )
     }
@@ -185,19 +205,42 @@ fun MoneyTab() {
         is ImportState.NeedsPassword -> {
             var password by remember { mutableStateOf("") }
             var showBuilder by remember { mutableStateOf(false) }
-            var spec by remember { mutableStateOf(BANK_PW_SPECS.first()) }
+            var spec by remember {
+                mutableStateOf(BUILDER_SPECS.find { it.id == s.bankId } ?: BUILDER_SPECS.first())
+            }
             var fieldValues by remember { mutableStateOf<Map<PwField, String>>(emptyMap()) }
             var builderError by remember { mutableStateOf<String?>(null) }
             var trying by remember { mutableStateOf(false) }
+            var rememberPw by remember { mutableStateOf(true) }
+            var savedPw by remember { mutableStateOf<String?>(null) }
+            val bankLabel = s.bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
+            LaunchedEffect(s.bankId) {
+                savedPw = s.bankId?.let { withContext(Dispatchers.IO) { dao.getBankPassword(it) } }
+            }
             AlertDialog(
                 onDismissRequest = { importState = ImportState.Idle },
                 title = { Text("PDF is locked") },
                 text = {
                     Column {
-                        Text("Enter the statement password, or build it from your details below.")
+                        Text(
+                            if (bankLabel != null) "$bankLabel statement is locked."
+                            else "Enter the statement password, or build it from your details below.",
+                        )
                         s.error?.let {
                             FieldSpacer()
                             Text(it, color = MaterialTheme.colorScheme.error)
+                        }
+                        savedPw?.let {
+                            FieldSpacer()
+                            OutlinedButton(onClick = {
+                                val st = s
+                                importState = ImportState.Working
+                                scope.launch(Dispatchers.IO) {
+                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, it, false) {
+                                        importState = it
+                                    }
+                                }
+                            }) { Text("Use saved password") }
                         }
                         FieldSpacer()
                         OutlinedTextField(
@@ -208,6 +251,15 @@ fun MoneyTab() {
                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        if (bankLabel != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Checkbox(checked = rememberPw, onCheckedChange = { rememberPw = it })
+                                Text(
+                                    "Remember for $bankLabel",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                        }
                         FieldSpacer()
                         TextButton(onClick = { showBuilder = !showBuilder }) {
                             Text(if (showBuilder) "Hide password builder" else "Build password from bank details")
@@ -234,7 +286,7 @@ fun MoneyTab() {
                                     expanded = expanded,
                                     onDismissRequest = { expanded = false },
                                 ) {
-                                    BANK_PW_SPECS.forEach { b ->
+                                    BUILDER_SPECS.forEach { b ->
                                         DropdownMenuItem(
                                             text = { Text(b.displayName) },
                                             onClick = {
@@ -295,10 +347,14 @@ fun MoneyTab() {
                                         withContext(Dispatchers.Main) {
                                             trying = false
                                             val good = ok
+                                            val rp = rememberPw
                                             if (good != null) {
                                                 importState = ImportState.Working
                                                 scope.launch(Dispatchers.IO) {
-                                                    runImport(context, dao, st.uri, st.fileName, st.kind, good) {
+                                                    if (rp && st.bankId != null) {
+                                                        dao.saveBankPassword(BankPassword(st.bankId, good))
+                                                    }
+                                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, good, false) {
                                                         importState = it
                                                     }
                                                 }
@@ -317,9 +373,10 @@ fun MoneyTab() {
                 confirmButton = {
                     TextButton(onClick = {
                         val st = s
+                        val rp = rememberPw
                         importState = ImportState.Working
                         scope.launch(Dispatchers.IO) {
-                            runImport(context, dao, st.uri, st.fileName, st.kind, password.ifBlank { null }) {
+                            runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, password.ifBlank { null }, rp) {
                                 importState = it
                             }
                         }
@@ -395,9 +452,15 @@ fun MoneyTab() {
 
 private sealed interface ImportState {
     data object Idle : ImportState
-    data class Picked(val uri: Uri, val fileName: String) : ImportState
+    data class Picked(val uri: Uri, val fileName: String, val bankId: String?) : ImportState
     data object Working : ImportState
-    data class NeedsPassword(val uri: Uri, val fileName: String, val error: String?, val kind: StatementKind) : ImportState
+    data class NeedsPassword(
+        val uri: Uri,
+        val fileName: String,
+        val error: String?,
+        val kind: StatementKind,
+        val bankId: String?,
+    ) : ImportState
     data class Preview(
         val uri: Uri,
         val fileName: String,
@@ -409,25 +472,105 @@ private sealed interface ImportState {
     data class Error(val message: String) : ImportState
 }
 
+/** Bank picker shown before a credit-card import. Banks without a built parser
+ * are listed but disabled, with an explanatory note. */
+@Composable
+private fun BankPickerDialog(onDismiss: () -> Unit, onPick: (BankPwSpec) -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Which bank's card?") },
+        text = {
+            LazyColumn {
+                items(CC_BANK_SPECS) { spec ->
+                    val enabled = spec.parserAvailable
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (enabled) Modifier.clickable { onPick(spec) } else Modifier)
+                            .alpha(if (enabled) 1f else 0.45f)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(spec.displayName, fontWeight = FontWeight.Medium)
+                            if (!enabled) {
+                                Text(
+                                    "Statement parser not built yet",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
 private suspend fun runImport(
     context: android.content.Context,
     dao: app.finman.data.FinanceDao,
     uri: Uri,
     fileName: String,
     kind: StatementKind,
+    bankId: String?,
     password: String?,
+    savePassword: Boolean,
     setState: (ImportState) -> Unit,
 ) {
+    val pickedLabel = bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
     try {
         setState(ImportState.Working)
-        val text = context.contentResolver.openInputStream(uri)?.use { input ->
-            PdfTextExtractor.extract(context, input, password)
-        } ?: throw IllegalStateException("Could not read the PDF.")
+        // Candidate passwords: just-typed first, then the remembered one for
+        // this bank, then no password (for unlocked PDFs).
+        val typed = password?.takeIf { it.isNotBlank() }
+        val remembered = bankId?.let { dao.getBankPassword(it) }?.takeIf { it !in listOfNotNull(typed) }
+        val candidates = mutableListOf<String?>()
+        typed?.let { candidates += it }
+        remembered?.let { candidates += it }
+        if (typed == null) candidates += null
+
+        var text: String? = null
+        var used: String? = null
+        for (cand in candidates) {
+            try {
+                text = context.contentResolver.openInputStream(uri)?.use { input ->
+                    PdfTextExtractor.extract(context, input, cand)
+                } ?: throw IllegalStateException("Could not read the PDF.")
+                used = cand
+                break
+            } catch (_: PdfLockedException) {
+                // locked and this candidate was null — try next
+            } catch (_: PdfWrongPasswordException) {
+                // wrong candidate — try next
+            }
+        }
+        if (text == null) {
+            val msg = if (remembered != null && typed == null)
+                "The saved password for ${pickedLabel ?: "this bank"} didn't work — it may have changed."
+            else null
+            withContext(Dispatchers.Main) {
+                setState(ImportState.NeedsPassword(uri, fileName, msg, kind, bankId))
+            }
+            return
+        }
         if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        val (bankName, txns, period) = when (kind) {
+        // Remember a freshly working password for next time.
+        if (savePassword && bankId != null && !used.isNullOrBlank() && used != remembered) {
+            dao.saveBankPassword(BankPassword(bankId, used))
+        }
+        val (detectedName, txns, period) = when (kind) {
             StatementKind.CREDIT_CARD -> parseCcStatement(text)
             StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
         }
+        // Prefer the detected bank; fall back to the user's pick when detection
+        // only yields the generic label.
+        val bankName = if (detectedName == "Credit Card") pickedLabel ?: detectedName else detectedName
         if (txns.isEmpty()) {
             throw IllegalStateException("No transactions recognized. This layout isn't supported yet.")
         }
@@ -436,10 +579,6 @@ private suspend fun runImport(
         withContext(Dispatchers.Main) {
             setState(ImportState.Preview(uri, fileName, bankName, fresh.ifEmpty { txns }, period))
         }
-    } catch (e: PdfLockedException) {
-        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null, kind)) }
-    } catch (e: PdfWrongPasswordException) {
-        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, e.message, kind)) }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) { setState(ImportState.Error(e.message ?: "Unknown error")) }
     }

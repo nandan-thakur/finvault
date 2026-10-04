@@ -41,6 +41,15 @@ data class Txn(
     val bankName: String,
 )
 
+/** A statement PDF password the user chose to remember, keyed by bank spec id
+ * (e.g. "hdfc_cc"). Stored in the encrypted vault database; only the final
+ * password is kept, never the name/DOB/mobile it was derived from. */
+@Entity(tableName = "bank_passwords")
+data class BankPassword(
+    @PrimaryKey val bankId: String,
+    val password: String,
+)
+
 @Dao
 interface FinanceDao {
     @Insert
@@ -60,6 +69,15 @@ interface FinanceDao {
 
     @Query("SELECT * FROM statements WHERE id = :id")
     suspend fun getStatement(id: Long): ImportedStatement?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveBankPassword(p: BankPassword)
+
+    @Query("SELECT password FROM bank_passwords WHERE bankId = :bankId")
+    suspend fun getBankPassword(bankId: String): String?
+
+    @Query("DELETE FROM bank_passwords WHERE bankId = :bankId")
+    suspend fun deleteBankPassword(bankId: String)
 
     @Query("SELECT COUNT(*) FROM txns WHERE hash = :hash")
     suspend fun hashExists(hash: String): Int
