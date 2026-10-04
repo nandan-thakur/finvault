@@ -34,12 +34,20 @@ Bank detectors: HDFC / ICICI / SBI Card / Axis look for the bank name plus
 
 ### Bank-by-bank notes (to verify against real statements)
 
-| Bank | Password format (typical) | Layout notes |
+| Bank | Password format (verified 2026-10-04) | Layout notes |
 |---|---|---|
-| HDFC | DOB DDMMYYYY + last 4 of card | "Domestic Transactions" table; spends plain, payments "Cr" |
-| ICICI | DOB DDMMYYYY (per ICICI docs) | Date `dd-mm-yyyy`; "Cr" for credits |
-| SBI Card | DOB DDMMYYYY + last 4 of card | "04 Oct 2026" dates; international section separate |
-| Axis | DOB DDMMYYYY + last 4 of card | Similar table; watch for "Total Amount Due" noise |
+| HDFC CC | first 4 of name + last 4 of card, OR first 4 + DOB DDMM | `DD/MM/YYYY| HH:MM DESC + <pts> C <amt>`; bare `+` before the rupee sign = credit, `+ <digits>` = reward points on a debit |
+| ICICI CC | first 4 of name (lowercase) + DOB DDMM | `DD/MM/YYYY SerNo DESC` … `<pts> <amt> [CR]`; amount can sit on the date line itself |
+| SBI Card | DOB DDMMYYYY + last 4 of card | `DD MMM YY DESC <amt> C/D`; C=credit, D=debit; Indian grouping `1,96,000.00` |
+| Axis CC | first 4 of name UPPERCASE + DOB DDMM (or + last 4 of card) | Column-major extraction: DATE / TRANSACTION DETAILS / AMOUNT blocks zipped by index; `Dr`/`Cr`. Note: the password is the *owner* password — PDFBox accepts it directly |
+| HSBC CC | DOB DDMMYY + last 6 of card | `DDMMM DESC <amt> [CR]`; year taken from the statement period; several cards per statement |
+| IndusInd CC | first 4 of name (lowercase) + DOB DDMM | Layout NOT yet verified — sample PDF password failed, awaiting recheck; generic engine fallback |
+| SBI bank a/c | last 5 of registered mobile + DOB DDMMYY | Phase 2 |
+
+Password helper (`StatementPasswords.kt`): per-bank specs generate candidate
+passwords from name/DOB/mobile/card components; the import password dialog has
+a "Build password from bank details" section that tries each candidate
+automatically. Nothing is stored.
 
 ### Known gaps / next fixes
 1. Real-statement testing: need one sanitized statement per bank to tune
@@ -66,6 +74,34 @@ Engine `parseBankLines` already in the file (not yet wired to UI):
 - CSV import (some banks export CSV).
 - Duplicate detection across re-imports of overlapping statement periods
   (currently dedupes by date+amount+description hash only).
+
+## Library research (2026-10-04) — verdict: no reusable lib
+
+Searched GitHub / Maven Central / PyPI / npm for maintained Indian bank/CC
+statement parsers. Result: nothing well-maintained exists.
+
+- Everything India-specific is a tiny abandoned Python hobby project
+  (0–14 stars, single-digit commits, dead for months/years): aditya436/bsa_project
+  (bank statements, most recently touched), virti1331/cc-statement-parser
+  (CC-first: HDFC/ICICI/Axis/IDFC), maddy-o/pdf-parser-python (claims broadest
+  coverage, README-heavy, looks AI-generated), Hardik500/pdf-to-excel-parser,
+  jabhishek87/munim, sspathak/hdfc-cc-parser-rs (Rust, only one documenting a
+  `--password` flag), santosh1994/hdfc-creditcard-statement-parser (14 stars but
+  dead since 2020).
+- No Java/Kotlin library, nothing on Maven Central, nothing India-specific on
+  PyPI or npm.
+- tabula-java (MIT, ~Mar 2025, semi-maintained) is the only mature JVM option,
+  but it's a *generic* table extractor — no bank knowledge. Could be evaluated
+  later as a table-grid extractor under our per-bank logic; doesn't solve the
+  layout problem.
+- All projects are regex/template-based; none handles continuation lines
+  generally; none is ML-based. Commercial APIs (Perfios etc.) are paid,
+  server-side — a privacy non-starter for offline-first FinMan.
+
+**Decision: pdfbox-android + hand-written per-bank Kotlin parsers stays.**
+Mine the hobby repos above for regex/layout patterns as reference, always
+validated against the user's real sample PDFs. FinMan's password flow (ask user
+→ pdfbox-android decrypt) is already ahead of all of them.
 
 ## Test checklist (device)
 
