@@ -54,7 +54,8 @@ import app.finman.finance.ParsedTxn
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
-import app.finman.finance.detectParser
+import app.finman.finance.detectCcParser
+import app.finman.finance.StatementKind
 import app.finman.finance.txnHash
 import app.finman.ui.components.ConfirmDeleteDialog
 import app.finman.ui.components.EmptyListHint
@@ -83,13 +84,17 @@ fun MoneyTab() {
     var importState by remember { mutableStateOf<ImportState>(ImportState.Idle) }
     val scope = rememberCoroutineScope()
 
+    var showImportChoice by remember { mutableStateOf(false) }
+    var showBankSoon by remember { mutableStateOf(false) }
+    var pendingKind by remember { mutableStateOf(StatementKind.CREDIT_CARD) }
+
     val pdfPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
         if (uri != null) {
             val (name, _, _) = queryFileMeta(context, uri)
             importState = ImportState.Picked(uri, name)
-            scope.launch(Dispatchers.IO) { runImport(context, dao, uri, name, null) { importState = it } }
+            scope.launch(Dispatchers.IO) { runImport(context, dao, uri, name, pendingKind, null) { importState = it } }
         }
     }
 
@@ -104,13 +109,44 @@ fun MoneyTab() {
             }
         }
         FloatingActionButton(
-            onClick = { pdfPicker.launch("application/pdf") },
+            onClick = { showImportChoice = true },
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(16.dp),
         ) {
             Icon(Icons.Filled.Add, contentDescription = "Import statement PDF")
         }
+    }
+
+    if (showImportChoice) {
+        AlertDialog(
+            onDismissRequest = { showImportChoice = false },
+            title = { Text("Import statement") },
+            text = { Text("What kind of statement is this?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showImportChoice = false
+                    pendingKind = StatementKind.CREDIT_CARD
+                    pdfPicker.launch("application/pdf")
+                }) { Text("Credit card") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showImportChoice = false
+                    showBankSoon = true
+                }) { Text("Bank account") }
+            },
+        )
+    }
+    if (showBankSoon) {
+        AlertDialog(
+            onDismissRequest = { showBankSoon = false },
+            title = { Text("Coming next") },
+            text = { Text("Bank (savings/current) statements are next on the list — credit card statements first.") },
+            confirmButton = {
+                TextButton(onClick = { showBankSoon = false }) { Text("OK") }
+            },
+        )
     }
 
     when (val s = importState) {
@@ -156,7 +192,7 @@ fun MoneyTab() {
                         val st = s
                         importState = ImportState.Working
                         scope.launch(Dispatchers.IO) {
-                            runImport(context, dao, st.uri, st.fileName, password.ifBlank { null }) {
+                            runImport(context, dao, st.uri, st.fileName, st.kind, password.ifBlank { null }) {
                                 importState = it
                             }
                         }
@@ -234,7 +270,7 @@ private sealed interface ImportState {
     data object Idle : ImportState
     data class Picked(val uri: Uri, val fileName: String) : ImportState
     data object Working : ImportState
-    data class NeedsPassword(val uri: Uri, val fileName: String, val error: String?) : ImportState
+    data class NeedsPassword(val uri: Uri, val fileName: String, val error: String?, val kind: StatementKind) : ImportState
     data class Preview(
         val uri: Uri,
         val fileName: String,
@@ -250,6 +286,7 @@ private suspend fun runImport(
     dao: app.finman.data.FinanceDao,
     uri: Uri,
     fileName: String,
+    kind: StatementKind,
     password: String?,
     setState: (ImportState) -> Unit,
 ) {
@@ -259,7 +296,10 @@ private suspend fun runImport(
             PdfTextExtractor.extract(context, input, password)
         } ?: throw IllegalStateException("Could not read the PDF.")
         if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        val parser = detectParser(text)
+        val parser = when (kind) {
+            StatementKind.CREDIT_CARD -> detectCcParser(text)
+            StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
+        }
         val txns = parser.parse(text)
         if (txns.isEmpty()) {
             throw IllegalStateException("No transactions recognized. This layout isn't supported yet.")
@@ -270,9 +310,9 @@ private suspend fun runImport(
             setState(ImportState.Preview(uri, fileName, parser.bankName, fresh.ifEmpty { txns }))
         }
     } catch (e: PdfLockedException) {
-        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null)) }
+        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null, kind)) }
     } catch (e: PdfWrongPasswordException) {
-        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, e.message)) }
+        withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, e.message, kind)) }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) { setState(ImportState.Error(e.message ?: "Unknown error")) }
     }

@@ -105,6 +105,7 @@ fun CardScanScreen(
                 .addOnSuccessListener { visionText ->
                     galleryBusy = false
                     val result = extractCardData(visionText.text)
+                        ?: extractCardData(visionText.text, strict = false)
                     if (result != null) {
                         deliver(result)
                     } else {
@@ -265,11 +266,22 @@ private fun ScanTopBar(onCancel: () -> Unit) {
  * Extracts PAN (Luhn-validated), expiry and a holder-name heuristic from OCR text.
  * Returns null until a plausible PAN is seen.
  */
-fun extractCardData(text: String): CardScanResult? {
-    val pan = Regex("""\b(?:\d[ \-\u00A0]?){13,19}\b""")
-        .findAll(text)
+fun extractCardData(text: String, strict: Boolean = true): CardScanResult? {
+    // OCR often splits the PAN across lines ("4111 1111\n1111 1111"): join
+    // whitespace that sits between two digits before looking for the number.
+    val joined = text.replace(Regex("(?<=\\d)\\s+(?=\\d)"), "")
+    val pan = Regex("""\b(?:\d[ \-]?){13,19}\b""")
+        .findAll(joined)
         .map { it.value.filter(Char::isDigit) }
         .firstOrNull { it.length in 13..19 && luhnValid(it) }
+        ?: if (!strict) {
+            // Lenient fallback (gallery): longest digit run, user corrects it
+            // in the form. Better than a dead end.
+            Regex("""\d{13,19}""").findAll(joined)
+                .map { it.value }
+                .maxByOrNull { it.length }
+                ?.takeIf { it.length in 13..19 }
+        } else null
         ?: return null
 
     val exp = Regex("""\b(0[1-9]|1[0-2])\s*[/\-]\s*(\d{2}|\d{4})\b""").find(text)
