@@ -108,6 +108,44 @@ val BANK_PW_SPECS: List<BankPwSpec> = listOf(
         derive = { c ->
             listOf(digits(c[PwField.MOBILE].orEmpty()).takeLast(5) + ddmmyy(c[PwField.DOB].orEmpty()))
         },
+        // Formula verified from the bank's email; parser still needs a real
+        // statement sample before this is enabled.
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "dcb_bank", displayName = "DCB Bank Account",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "hdfc_bank", displayName = "HDFC Bank Account",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "icici_bank", displayName = "ICICI Bank Account",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "axis_bank", displayName = "Axis Bank Account",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
+    ),
+    BankPwSpec(
+        id = "kotak_bank", displayName = "Kotak Bank Account",
+        fields = emptyList(),
+        hint = "Password format not confirmed yet — enter it manually once; FinMan will remember it for next time.",
+        derive = { emptyList() },
+        parserAvailable = false,
     ),
     // Banks without a verified parser yet: listed in the import picker as
     // "coming soon" (disabled). Password formulas are NOT guessed — the user
@@ -179,7 +217,19 @@ val BANK_PW_SPECS: List<BankPwSpec> = listOf(
 
 /** Credit-card specs only (excludes bank-account specs like SBI). */
 val CC_BANK_SPECS: List<BankPwSpec> =
-    BANK_PW_SPECS.filter { it.id.endsWith("_cc") }
+    BANK_PW_SPECS.filter { it.id.endsWith("_cc") || it.id == "sbi_card" }
+
+/** Bank (savings/current) account specs only. */
+val BANK_ACCT_SPECS: List<BankPwSpec> =
+    BANK_PW_SPECS.filter { it.id.endsWith("_bank") }
+
+/** Every known spec, credit cards first, then bank accounts. */
+val ALL_BANK_SPECS: List<BankPwSpec> = CC_BANK_SPECS + BANK_ACCT_SPECS
+
+/** Statement kind for a spec id: bank ids ending in `_bank` are accounts. */
+fun kindOfBankId(bankId: String?): StatementKind =
+    if (bankId != null && BANK_ACCT_SPECS.any { it.id == bankId }) StatementKind.BANK
+    else StatementKind.CREDIT_CARD
 
 /** Specs with a known password formula (usable by the password builder). */
 val BUILDER_SPECS: List<BankPwSpec> =

@@ -39,6 +39,7 @@ suspend fun prepareStatementImport(
     bankDisplayName: String?,
     typedPassword: String?,
     savePassword: Boolean,
+    kind: StatementKind = StatementKind.CREDIT_CARD,
     openStream: () -> InputStream?,
 ): PrepareOutcome {
     // This bank's tracked cards, most-recently-used first.
@@ -74,25 +75,39 @@ suspend fun prepareStatementImport(
     if (text.isBlank()) return PrepareOutcome.Failed("No text found in this PDF (scanned image?).")
 
     val (detectedName, txns, period) = try {
-        parseCcStatement(text)
+        if (kind == StatementKind.BANK) parseBankStatement(text) else parseCcStatement(text)
     } catch (e: Exception) {
         return PrepareOutcome.Failed(e.message ?: "Couldn't parse this statement.")
     }
     // Prefer the detected bank; fall back to the user's pick when detection
     // only yields the generic label.
-    val bankName = if (detectedName == "Credit Card") bankDisplayName ?: detectedName else detectedName
+    val genericLabel = if (kind == StatementKind.BANK) "Bank Account" else "Credit Card"
+    val bankName = if (detectedName == genericLabel) bankDisplayName ?: detectedName else detectedName
+    // Bank accounts: no bank-specific parser is verified against a real
+    // statement yet, so the generic fallback never counts as support. Manual
+    // import shows an honest error; the Gmail fetcher parks the file in the
+    // attention queue, where "Retry import" picks it up once the real parser
+    // lands. (The import picker already disables these banks up front.)
+    if (kind == StatementKind.BANK && detectedName == genericLabel) {
+        return PrepareOutcome.Failed(
+            "This bank's statement layout isn't supported yet — " +
+                "parsers are built bank-by-bank against real samples.",
+        )
+    }
     // Zero-spend months are valid: import them as empty statements so they
     // don't nag the fetch queue forever. Only the generic fallback (bank not
     // detected at all) is still a failure.
-    if (txns.isEmpty() && detectedName == "Credit Card") {
+    if (txns.isEmpty() && detectedName == genericLabel) {
         return PrepareOutcome.Failed("No transactions recognized. This layout isn't supported yet.")
     }
 
     // Resolve the card: match by bank + auto-detected last digits, else create
     // a new one (person assigned later via the "whose card" prompt / manager).
     // Done after a successful parse so failures leave no orphan cards.
+    // Bank accounts match on the account's last 4 digits instead of a card's.
     val now = System.currentTimeMillis()
-    val last4 = extractCardLastDigits(fileName, text)
+    val last4 = if (kind == StatementKind.BANK) extractAccountLastDigits(fileName, text)
+    else extractCardLastDigits(fileName, text)
     val matched = bankId?.let { matchCard(cards, it, last4) }
     val card: StatementCard? = when {
         matched != null -> {

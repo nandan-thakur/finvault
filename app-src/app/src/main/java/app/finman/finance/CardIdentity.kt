@@ -27,6 +27,23 @@ fun extractCardLastDigits(fileName: String, text: String?): String? {
     return null
 }
 
+/** Trailing run of a masked bank account number, e.g. `xxxx51670795`. */
+private val maskedAcctTail = Regex("""[Xx*]+(\d{4,})""")
+
+/**
+ * Last 4 digits of the bank account this statement is for, or null if not
+ * detectable. Account numbers are longer than card PANs, so this looks for
+ * 4+ digit tails (the card extractor's 2–4 digit window would clip them).
+ */
+fun extractAccountLastDigits(fileName: String, text: String?): String? {
+    // Filenames first (Email_Bank_Statement_xxxx51670795.pdf → 7995).
+    maskedAcctTail.findAll(fileName).lastOrNull()?.let { return it.groupValues[1].takeLast(4) }
+    text?.let { t ->
+        maskedAcctTail.findAll(t).lastOrNull()?.let { return it.groupValues[1].takeLast(4) }
+    }
+    return null
+}
+
 /**
  * Match a statement to a tracked card. In order:
  * 1. bank + last digits (exact card),

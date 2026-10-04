@@ -22,7 +22,7 @@ import net.sqlcipher.database.SupportFactory
         Person::class, StatementCard::class, GmailSender::class,
         FetchAttention::class,
     ],
-    version = 8,
+    version = 9,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -181,6 +181,40 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Default Gmail senders for statement fetch. v8 → v9 adds the two
+         * bank-account senders; the full list is also seeded on fresh installs
+         * (migrations don't run for a brand-new database).
+         */
+        private val DEFAULT_SENDERS = listOf(
+            "icici_cc" to "credit_cards@icici.bank.in",
+            "axis_cc" to "cc.statements@axis.bank.in",
+            "indusind_cc" to "creditcard.estatements@indusind.com",
+            "hdfc_cc" to "Emailstatements.cards@hdfcbank.bank.in",
+            "hsbc_cc" to "creditcardstatement@mail.hsbc.co.in",
+            "sbi_card" to "Statements@sbicard.com",
+            "sbi_bank" to "cbssbi.cas@alerts.sbi.bank.in",
+            "dcb_bank" to "bankstatement@dcb.bank.in",
+        )
+
+        private fun seedSenders(db: SupportSQLiteDatabase) {
+            for ((bankId, sender) in DEFAULT_SENDERS) {
+                db.execSQL(
+                    "INSERT OR IGNORE INTO `gmail_senders` (`bankId`, `sender`) VALUES (?, ?)",
+                    arrayOf(bankId, sender),
+                )
+            }
+        }
+
+        /** v8 → v9: bank-account statement senders for the Gmail fetcher. */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // OR IGNORE: only fills in missing rows — a sender address the
+                // user customized in Settings is left untouched.
+                seedSenders(db)
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -195,7 +229,14 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+                .addCallback(object : RoomDatabase.Callback() {
+                    override fun onCreate(db: SupportSQLiteDatabase) {
+                        // Fresh installs never run migrations — seed the
+                        // fetch senders here too.
+                        seedSenders(db)
+                    }
+                })
                 .build()
         }
 
