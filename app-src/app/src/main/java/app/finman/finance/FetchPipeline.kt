@@ -120,7 +120,12 @@ suspend fun fetchStatements(
                         if (p.needsPerson) newCards++
                         val allDupes = p.txns.isNotEmpty() &&
                             p.txns.all { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) > 0 }
-                        if (allDupes) {
+                        // Zero-spend months import as empty statements; don't
+                        // re-insert them on re-fetch.
+                        val alreadyImported = if (p.txns.isEmpty()) {
+                            dao.statementExists(p.bankName, att.filename) > 0
+                        } else allDupes
+                        if (alreadyImported) {
                             alreadyHad++
                             file.delete()
                         } else {
