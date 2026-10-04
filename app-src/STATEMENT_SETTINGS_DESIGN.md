@@ -7,9 +7,10 @@ Nothing to configure before the first import: everything is *learned*, the
 manager is for review and fixes.
 
 ## Non-goals (v1)
-- No Gmail fetching yet (dormant config section only).
 - No per-person dashboard filtering (data is captured; UI later).
 - No card-network/type taxonomy beyond Credit Card / Bank Account.
+- No background/auto fetch — manual foreground "Fetch from Gmail" only
+  (OriginOS kills background jobs; manual keeps it reliable).
 
 ## Concepts
 - **Person**: a name. "Me" exists by default. Statements/cards belong to one.
@@ -106,13 +107,21 @@ One tap in the common case (default person pre-selected).
 **"Use saved password"** button (exists today): tries the bank's card passwords
 in turn instead of one.
 
-## How the Gmail fetcher plugs in (later)
-1. For each `gmail_senders` row: `from:{sender} has:attachment after:X before:Y`.
-2. Download PDFs → filename gives card identity → match/create `StatementCard`.
-3. Unlock: try the bank's card passwords in turn. Success ⇒ card+person known.
-   Total failure ⇒ "Needs attention" queue (filename shown, user assigns
-   person/password once; the card is then learned).
-4. Parse → dedupe (hash) → save with `statement.cardId`.
+## How the Gmail fetcher works (built 2026-10-04)
+Money → Statements → "Fetch from Gmail". Manual foreground fetch:
+1. Google sign-in with `gmail.readonly` (restricted; testing-mode logins
+   expire ~weekly — same as Drive). Gmail API must be enabled in Cloud Console.
+2. Range picker (this/last/last-3 months, custom) — range is the **email
+   received date**.
+3. For each `gmail_senders` row: `from:{sender} has:attachment
+   after:{yyyy/MM/dd} before:{yyyy/MM/dd}`.
+4. Download PDFs → shared import pipeline (saved card passwords MRU →
+   parse → match/create card → dedupe by hash → save with `cardId`).
+   Card nicknames are learned from email subjects ("Regalia", "Flipkart"…),
+   which is what powers `Bank_cardname_period` labels.
+5. Total failure → "Needs attention" queue in Settings → Statements
+   (PDF kept app-private; enter password once → card learns it → imports).
+   New cards are created unassigned; the manager prompts for the person.
 
 ## Simplicity rules (do not regress)
 - Zero mandatory setup: first import asks bank (exists) + person (one tap).

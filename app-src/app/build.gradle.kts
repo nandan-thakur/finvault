@@ -122,6 +122,10 @@ dependencies {
     implementation("com.google.apis:google-api-services-drive:v3-rev20260916-2.0.0") {
         exclude(group = "org.apache.httpcomponents")
     }
+    // Gmail statement fetch (read-only): same Google Sign-In account, Gmail API.
+    implementation("com.google.apis:google-api-services-gmail:v1-rev20260727-2.0.0") {
+        exclude(group = "org.apache.httpcomponents")
+    }
     implementation("com.google.api-client:google-api-client-android:2.9.1") {
         exclude(group = "org.apache.httpcomponents")
     }

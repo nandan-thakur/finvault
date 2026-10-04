@@ -20,8 +20,9 @@ import net.sqlcipher.database.SupportFactory
         CardEntry::class, PasswordEntry::class, IdEntry::class,
         DocumentEntry::class, ImportedStatement::class, Txn::class,
         Person::class, StatementCard::class, GmailSender::class,
+        FetchAttention::class,
     ],
-    version = 7,
+    version = 8,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -163,6 +164,23 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /** v7 → v8: "needs attention" queue for the Gmail fetcher. */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `fetch_attention` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bankId` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `storedName` TEXT NOT NULL,
+                        `subject` TEXT,
+                        `reason` TEXT NOT NULL,
+                        `receivedAt` INTEGER NOT NULL)""".trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -177,7 +195,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                 .build()
         }
 
