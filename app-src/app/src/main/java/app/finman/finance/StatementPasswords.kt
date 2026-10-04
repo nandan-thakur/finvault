@@ -108,9 +108,8 @@ val BANK_PW_SPECS: List<BankPwSpec> = listOf(
         derive = { c ->
             listOf(digits(c[PwField.MOBILE].orEmpty()).takeLast(5) + ddmmyy(c[PwField.DOB].orEmpty()))
         },
-        // Formula verified from the bank's email; parser still needs a real
-        // statement sample before this is enabled.
-        parserAvailable = false,
+        // Formula from the bank's email, confirmed on a real statement;
+        // parser verified 2026-10-04 against real monthly e-statements.
     ),
     BankPwSpec(
         id = "dcb_bank", displayName = "DCB Bank Account",
