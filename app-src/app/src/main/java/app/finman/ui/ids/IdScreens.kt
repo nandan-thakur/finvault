@@ -42,6 +42,7 @@ import app.finman.ui.components.ScreenTitle
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultTextField
 import app.finman.ui.docs.AttachmentSection
+import app.finman.ui.scan.IdScanResult
 import kotlinx.coroutines.launch
 
 private val ID_TYPES = listOf(
@@ -139,6 +140,9 @@ fun IdEditScreen(
     idEntryId: Long?, // null = new
     onDone: () -> Unit,
     onBack: () -> Unit,
+    onScanClick: () -> Unit = {},
+    scanResult: IdScanResult? = null,
+    onScanConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -153,6 +157,17 @@ fun IdEditScreen(
     var notes by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(idEntryId == null) }
     var error by remember { mutableStateOf<String?>(null) }
+
+    // Apply a fresh ID scan into the form, then clear it.
+    LaunchedEffect(scanResult) {
+        scanResult?.let { r ->
+            if (r.idType in ID_TYPES) idType = r.idType
+            if (idNumber.isEmpty()) idNumber = r.idNumber
+            if (nameOnId.isEmpty() && r.nameOnId.isNotEmpty()) nameOnId = r.nameOnId
+            if (notes.isEmpty() && r.notes.isNotEmpty()) notes = r.notes
+            onScanConsumed()
+        }
+    }
 
     LaunchedEffect(idEntryId) {
         if (idEntryId != null) {
@@ -183,6 +198,13 @@ fun IdEditScreen(
         if (!loaded) {
             Text("Loading…")
         } else {
+            if (idEntryId == null) {
+                OutlinedButton(
+                    onClick = onScanClick,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Scan ID") }
+                FieldSpacer()
+            }
             OutlinedButton(onClick = { typeMenuOpen = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Type: $idType", modifier = Modifier.weight(1f))
                 Icon(Icons.Filled.ArrowDropDown, contentDescription = null)

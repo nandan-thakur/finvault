@@ -35,6 +35,8 @@ import app.finman.ui.passwords.PasswordDetailScreen
 import app.finman.ui.passwords.PasswordEditScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
+import app.finman.ui.scan.IdScanResult
+import app.finman.ui.scan.IdScanScreen
 import app.finman.ui.theme.FinManTheme
 
 /**
@@ -50,6 +52,8 @@ class MainActivity : FragmentActivity() {
     private val lockErrorState = mutableStateOf<String?>(null)
     private val scanResultState = mutableStateOf<CardScanResult?>(null)
     private var scanToNewCard = false
+    private val idScanResultState = mutableStateOf<IdScanResult?>(null)
+    private var scanToNewId = false
     private var backgroundedAt: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -95,6 +99,7 @@ class MainActivity : FragmentActivity() {
                     } else {
                         val nav = rememberNavController()
                         val scanResult by scanResultState
+                        val idScanResult by idScanResultState
                         NavHost(navController = nav, startDestination = "home") {
                             composable("home") {
                                 HomeScreen(
@@ -206,6 +211,23 @@ class MainActivity : FragmentActivity() {
                                     onEdit = { nav.navigate("idEdit?id=$id") },
                                 )
                             }
+                            composable("idScan") {
+                                IdScanScreen(
+                                    onResult = { result ->
+                                        idScanResultState.value = result
+                                        if (scanToNewId) {
+                                            scanToNewId = false
+                                            nav.navigate("idEdit")
+                                        } else {
+                                            nav.popBackStack()
+                                        }
+                                    },
+                                    onCancel = {
+                                        scanToNewId = false
+                                        nav.popBackStack()
+                                    },
+                                )
+                            }
                             composable(
                                 "idEdit?id={id}",
                                 arguments = listOf(
@@ -220,6 +242,9 @@ class MainActivity : FragmentActivity() {
                                     idEntryId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
+                                    onScanClick = { nav.navigate("idScan") },
+                                    scanResult = idScanResult,
+                                    onScanConsumed = { idScanResultState.value = null },
                                 )
                             }
                         }
