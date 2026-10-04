@@ -64,15 +64,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
-import app.finman.data.BankPassword
 import app.finman.data.ImportedStatement
+import app.finman.data.StatementCard
 import app.finman.data.Txn
 import app.finman.finance.BankPwSpec
 import app.finman.finance.Categorizer
 import app.finman.finance.ParsedTxn
-import app.finman.finance.BANK_PW_SPECS
 import app.finman.finance.BUILDER_SPECS
 import app.finman.finance.CC_BANK_SPECS
+import app.finman.finance.cardDisplayLabel
+import app.finman.finance.extractCardLastDigits
+import app.finman.finance.matchCard
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
@@ -84,6 +86,7 @@ import app.finman.ui.components.ConfirmDeleteDialog
 import app.finman.ui.components.EmptyListHint
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.docs.queryFileMeta
+import app.finman.ui.settings.AssignCardPersonDialog
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -223,10 +226,12 @@ fun MoneyTab() {
             var builderError by remember { mutableStateOf<String?>(null) }
             var trying by remember { mutableStateOf(false) }
             var rememberPw by remember { mutableStateOf(true) }
-            var savedPw by remember { mutableStateOf<String?>(null) }
+            var savedCards by remember { mutableStateOf<List<StatementCard>>(emptyList()) }
             val bankLabel = s.bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
             LaunchedEffect(s.bankId) {
-                savedPw = s.bankId?.let { withContext(Dispatchers.IO) { dao.getBankPassword(it) } }
+                savedCards = s.bankId?.let { id ->
+                    withContext(Dispatchers.IO) { dao.cardsForBank(id).filter { !it.password.isNullOrBlank() } }
+                } ?: emptyList()
             }
             AlertDialog(
                 onDismissRequest = { importState = ImportState.Idle },
@@ -241,17 +246,22 @@ fun MoneyTab() {
                             FieldSpacer()
                             Text(it, color = MaterialTheme.colorScheme.error)
                         }
-                        savedPw?.let {
+                        if (savedCards.isNotEmpty()) {
                             FieldSpacer()
                             OutlinedButton(onClick = {
                                 val st = s
                                 importState = ImportState.Working
                                 scope.launch(Dispatchers.IO) {
-                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, it, false) {
+                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, null, false) {
                                         importState = it
                                     }
                                 }
-                            }) { Text("Use saved password") }
+                            }) {
+                                Text(
+                                    if (savedCards.size == 1) "Use saved password"
+                                    else "Try ${savedCards.size} saved passwords",
+                                )
+                            }
                         }
                         FieldSpacer()
                         OutlinedTextField(
@@ -362,10 +372,7 @@ fun MoneyTab() {
                                             if (good != null) {
                                                 importState = ImportState.Working
                                                 scope.launch(Dispatchers.IO) {
-                                                    if (rp && st.bankId != null) {
-                                                        dao.saveBankPassword(BankPassword(st.bankId, good))
-                                                    }
-                                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, good, false) {
+                                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, good, rp) {
                                                         importState = it
                                                     }
                                                 }
@@ -407,6 +414,14 @@ fun MoneyTab() {
                 text = {
                     Column {
                         Text("${s.bankName} · ${s.fileName}", fontWeight = FontWeight.Medium)
+                        if (s.cardLabel.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Card: ${s.cardLabel}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Spacer(Modifier.height(8.dp))
                         Text("${s.txns.size} transactions found ($debits debits, $credits credits).")
                         Text(
@@ -418,17 +433,57 @@ fun MoneyTab() {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        importState = ImportState.Working
-                        scope.launch(Dispatchers.IO) {
-                            val skipped = commitImport(dao, s)
-                            withContext(Dispatchers.Main) {
-                                importState = ImportState.Done(s.txns.size, skipped)
+                        if (s.needsPerson) {
+                            importState = ImportState.AssignPerson(s)
+                        } else {
+                            importState = ImportState.Working
+                            scope.launch(Dispatchers.IO) {
+                                val skipped = commitImport(dao, s)
+                                withContext(Dispatchers.Main) {
+                                    importState = ImportState.Done(s.txns.size, skipped)
+                                }
                             }
                         }
                     }) { Text("Import") }
                 },
                 dismissButton = {
                     TextButton(onClick = { importState = ImportState.Idle }) { Text("Cancel") }
+                },
+            )
+        }
+        is ImportState.AssignPerson -> {
+            AssignCardPersonDialog(
+                dao = dao,
+                cardLabel = s.preview.cardLabel,
+                onDone = { personId, nickname ->
+                    val preview = s.preview
+                    importState = ImportState.Working
+                    scope.launch(Dispatchers.IO) {
+                        preview.cardId?.let { cardId ->
+                            dao.getCard(cardId)?.let { card ->
+                                dao.updateCard(
+                                    card.copy(
+                                        personId = personId,
+                                        nickname = nickname?.takeIf { it.isNotBlank() },
+                                    ),
+                                )
+                            }
+                        }
+                        val skipped = commitImport(dao, preview)
+                        withContext(Dispatchers.Main) {
+                            importState = ImportState.Done(preview.txns.size, skipped)
+                        }
+                    }
+                },
+                onSkip = {
+                    val preview = s.preview
+                    importState = ImportState.Working
+                    scope.launch(Dispatchers.IO) {
+                        val skipped = commitImport(dao, preview)
+                        withContext(Dispatchers.Main) {
+                            importState = ImportState.Done(preview.txns.size, skipped)
+                        }
+                    }
                 },
             )
         }
@@ -478,7 +533,13 @@ private sealed interface ImportState {
         val bankName: String,
         val txns: List<ParsedTxn>,
         val period: Pair<Long, Long>?,
+        val cardId: Long?,
+        val cardLabel: String,
+        /** True when the card was just created and still needs a person assigned. */
+        val needsPerson: Boolean,
     ) : ImportState
+    /** "Whose card is this?" — asked once for a newly detected card. */
+    data class AssignPerson(val preview: Preview) : ImportState
     data class Done(val imported: Int, val skipped: Int) : ImportState
     data class Error(val message: String) : ImportState
 }
@@ -537,13 +598,16 @@ private suspend fun runImport(
     val pickedLabel = bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
     try {
         setState(ImportState.Working)
-        // Candidate passwords: just-typed first, then the remembered one for
-        // this bank, then no password (for unlocked PDFs).
+        // This bank's tracked cards, most-recently-used first.
+        val cards = bankId?.let { dao.cardsForBank(it) } ?: emptyList()
+        // Candidate passwords: just-typed first, then each saved card password
+        // (MRU), then no password (for unlocked PDFs).
         val typed = password?.takeIf { it.isNotBlank() }
-        val remembered = bankId?.let { dao.getBankPassword(it) }?.takeIf { it !in listOfNotNull(typed) }
+        val saved = cards.mapNotNull { it.password?.takeIf { p -> p.isNotBlank() } }
+            .filter { it != typed }.distinct()
         val candidates = mutableListOf<String?>()
         typed?.let { candidates += it }
-        remembered?.let { candidates += it }
+        candidates += saved
         if (typed == null) candidates += null
 
         var text: String? = null
@@ -562,8 +626,8 @@ private suspend fun runImport(
             }
         }
         if (text == null) {
-            val msg = if (remembered != null && typed == null)
-                "The saved password for ${pickedLabel ?: "this bank"} didn't work — it may have changed."
+            val msg = if (saved.isNotEmpty() && typed == null)
+                "The saved password${if (saved.size > 1) "s" else ""} for ${pickedLabel ?: "this bank"} didn't work — it may have changed."
             else null
             withContext(Dispatchers.Main) {
                 setState(ImportState.NeedsPassword(uri, fileName, msg, kind, bankId))
@@ -571,10 +635,6 @@ private suspend fun runImport(
             return
         }
         if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        // Remember a freshly working password for next time.
-        if (savePassword && bankId != null && !used.isNullOrBlank() && used != remembered) {
-            dao.saveBankPassword(BankPassword(bankId, used))
-        }
         val (detectedName, txns, period) = when (kind) {
             StatementKind.CREDIT_CARD -> parseCcStatement(text)
             StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
@@ -585,10 +645,50 @@ private suspend fun runImport(
         if (txns.isEmpty()) {
             throw IllegalStateException("No transactions recognized. This layout isn't supported yet.")
         }
+
+        // Resolve the card: match by bank + auto-detected last digits, else
+        // create a new one (person assigned later via the "whose card" prompt).
+        // Done after a successful parse so failures leave no orphan cards.
+        val now = System.currentTimeMillis()
+        val last4 = extractCardLastDigits(fileName, text)
+        val matched = bankId?.let { matchCard(cards, it, last4) }
+        val card: StatementCard? = when {
+            matched != null -> {
+                val newPw = if (savePassword && !used.isNullOrBlank() && used != matched.password) used else matched.password
+                // Refine identity: a migrated/identity-less card learns its digits.
+                val refinedLast4 = matched.last4 ?: last4
+                dao.updateCard(matched.copy(password = newPw, last4 = refinedLast4, lastUsedAt = now))
+                matched.copy(password = newPw, last4 = refinedLast4, lastUsedAt = now)
+            }
+            bankId != null -> {
+                val id = dao.insertCard(
+                    StatementCard(
+                        bankId = bankId,
+                        bankName = pickedLabel ?: bankId,
+                        last4 = last4,
+                        nickname = null,
+                        personId = null,
+                        password = if (savePassword) used?.takeIf { it.isNotBlank() } else null,
+                        lastUsedAt = now,
+                        createdAt = now,
+                    ),
+                )
+                dao.getCard(id)
+            }
+            else -> null
+        }
+        val cardLabel = card?.let { cardDisplayLabel(it, pickedLabel) } ?: ""
+        val needsPerson = card != null && card.personId == null
+
         // Dedupe preview against existing hashes.
         val fresh = txns.filter { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) == 0 }
         withContext(Dispatchers.Main) {
-            setState(ImportState.Preview(uri, fileName, bankName, fresh.ifEmpty { txns }, period))
+            setState(
+                ImportState.Preview(
+                    uri, fileName, bankName, fresh.ifEmpty { txns }, period,
+                    cardId = card?.id, cardLabel = cardLabel, needsPerson = needsPerson,
+                ),
+            )
         }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) { setState(ImportState.Error(e.message ?: "Unknown error")) }
@@ -607,6 +707,7 @@ private suspend fun commitImport(
             txnCount = preview.txns.size.toLong(),
             periodStart = preview.period?.first,
             periodEnd = preview.period?.second,
+            cardId = preview.cardId,
         ),
     )
     var skipped = 0
