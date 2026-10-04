@@ -36,11 +36,21 @@
    period under the bank name. Old imports without a period just show the file
    name — no breakage.
 
-## Gmail fetch (future — requirements gathered 2026-10-04, NOT built yet)
+## Gmail fetch (built 2026-10-04)
 
-Manual "Fetch from Gmail" button + range picker. Feasibility: high; manual
-trigger dodges background-kill and silent-failure problems. OAuth friction
-remains (restricted `gmail.readonly` scope; testing-mode tokens expire weekly).
+Manual "Fetch from Gmail" button in Money → Statements + range picker (this /
+last / last 3 months / custom). Manual trigger dodges background-kill and
+silent-failure problems. OAuth: restricted `gmail.readonly` scope;
+testing-mode tokens expire weekly (same as Drive). Gmail API must be enabled
+in Cloud Console; user must be a test user while consent is in testing mode.
+
+Per sender: `from:{sender} has:attachment after:{yyyy/MM/dd}
+before:{yyyy/MM/dd}` (email received date) → download PDFs → shared import
+pipeline (saved card passwords MRU → parse → match/create card → hash dedupe
+→ save). Card nicknames learned from subjects ("Regalia") power
+`Bank_cardname_period` labels. Unlock/parse failures → "Needs attention"
+queue in Settings → Statements (enter password once → card learns it).
+New cards are created unassigned; person assigned in the manager.
 
 Statement senders (Nandan's inbox has auto-forward from family members' emails):
 | Bank | Sender |
@@ -52,7 +62,7 @@ Statement senders (Nandan's inbox has auto-forward from family members' emails):
 | HSBC | creditcardstatement@mail.hsbc.co.in |
 | SBI Card | Statements@sbicard.com |
 
-### Statement settings manager (requirements, NOT built yet)
+### Statement settings manager (built 2026-10-04)
 One screen: **Settings → Statements**. Three groups, learned-not-configured:
 
 1. **Cards** (the heart): auto-created on import — bank + last-4 (auto-detected

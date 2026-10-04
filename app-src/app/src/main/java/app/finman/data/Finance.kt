@@ -85,6 +85,23 @@ data class GmailSender(
     val sender: String,
 )
 
+/** A Gmail-fetched statement that couldn't be imported unattended and needs the
+ * user: unlock failures (password unknown/changed) and parse failures. The PDF
+ * is kept in the app-private fetch dir ([storedName]); deleting the row should
+ * delete the file too. */
+@Entity(tableName = "fetch_attention")
+data class FetchAttention(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bankId: String,
+    val bankName: String,
+    val fileName: String,
+    val storedName: String,
+    val subject: String?,
+    /** "unlock" (password didn't work) or "parse" (no transactions recognized). */
+    val reason: String,
+    val receivedAt: Long,
+)
+
 /** Min/max txn dates for one statement (nulls when it has no txns). */
 data class DateBounds(val min: Long?, val max: Long?)
 
@@ -156,12 +173,25 @@ interface FinanceDao {
     @Query("UPDATE statements SET cardId = NULL WHERE cardId = :cardId")
     suspend fun unlinkCard(cardId: Long)
 
-    // ---- Gmail senders (dormant config for the future fetcher) ----
+    // ---- Gmail senders (which inbox address each bank's statements come from) ----
     @Query("SELECT * FROM gmail_senders ORDER BY bankId")
     fun observeSenders(): Flow<List<GmailSender>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveSender(s: GmailSender)
+
+    @Query("SELECT * FROM gmail_senders")
+    suspend fun getSenders(): List<GmailSender>
+
+    // ---- Fetch attention queue ----
+    @Insert
+    suspend fun insertAttention(a: FetchAttention): Long
+
+    @Query("SELECT * FROM fetch_attention ORDER BY receivedAt DESC")
+    fun observeAttention(): Flow<List<FetchAttention>>
+
+    @Query("DELETE FROM fetch_attention WHERE id = :id")
+    suspend fun deleteAttention(id: Long)
 
     @Query("SELECT MIN(date) AS min, MAX(date) AS max FROM txns WHERE statementId = :statementId")
     suspend fun txnDateBounds(statementId: Long): DateBounds?
