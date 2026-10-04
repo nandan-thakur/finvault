@@ -100,12 +100,13 @@ fun CardScanScreen(
     var frontDone by remember { mutableStateOf(false) }
     val scanOpen = remember { AtomicBoolean(true) }
 
-    /** Returns true when the front was accepted. Runs on the main thread. */
-    fun captureFront(text: String, lenient: Boolean): Boolean {
-        val r = extractCardData(text) ?: if (lenient) extractCardData(text, strict = false) else null
-        if (r == null) return false
+    /** Accepts the front even when the number is printed on the back (common on
+     * newer cards). Only requires non-trivial OCR text; extraction happens at
+     * Done / back-side time. Runs on the main thread. */
+    fun captureFront(text: String): Boolean {
+        if (text.trim().length < 8) return false
         frontText = text
-        frontResult = r
+        frontResult = extractCardData(text) ?: extractCardData(text, strict = false)
         frontDone = true
         scanOpen.set(false)
         status = "Front captured. Scan the back, or tap Done."
@@ -137,8 +138,8 @@ fun CardScanScreen(
                 .addOnSuccessListener { visionText ->
                     galleryBusy = false
                     if (side == 1) {
-                        if (!captureFront(visionText.text, lenient = true)) {
-                            status = "No card number found in that photo. Try a clearer shot."
+                        if (!captureFront(visionText.text)) {
+                            status = "Couldn't read that photo. Try a clearer shot."
                         }
                     } else {
                         captureBack(visionText.text)
@@ -221,7 +222,7 @@ fun CardScanScreen(
                                                 mainHandler.post {
                                                     if (delivered.get() || !scanOpen.get()) return@post
                                                     if (side == 1) {
-                                                        captureFront(visionText.text, lenient = false)
+                                                        captureFront(visionText.text)
                                                     } else {
                                                         captureBack(visionText.text)
                                                     }
@@ -291,7 +292,12 @@ fun CardScanScreen(
                     modifier = Modifier.weight(1f),
                 ) { Text("Scan back side") }
                 Button(
-                    onClick = { frontResult?.let { deliver(it) } },
+                    onClick = {
+                        val r = frontResult
+                            ?: frontText?.let { extractCardData(it, strict = false) }
+                        if (r != null) deliver(r)
+                        else status = "No card number on the front — scan the back side."
+                    },
                     modifier = Modifier.weight(1f),
                 ) { Text("Done") }
             }
