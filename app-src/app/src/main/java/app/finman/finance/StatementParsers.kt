@@ -13,8 +13,8 @@ import java.util.Locale
  * extracts text, these Kotlin engines parse it, and the user previews
  * everything before save.
  *
- * Phase 1: CREDIT_CARD statements (HSBC / SBI Card / Axis / HDFC / ICICI +
- * IndusInd beta + generic fallback).
+ * Phase 1: CREDIT_CARD statements (HSBC / SBI Card / Axis / HDFC / ICICI /
+ * IndusInd, all verified against real samples + generic fallback).
  * Phase 2: BANK (savings/current) statements — see STATEMENT_PLAN.md.
  *
  * Sign convention: negative = money out (spends), positive = money in
@@ -333,17 +333,40 @@ class IciciCcParser : StatementParser {
     }
 }
 
-// ---------- IndusInd (beta: layout not yet verified) ----------
+// ---------- IndusInd ----------
 
 /**
- * IndusInd credit card. Password format confirmed; table layout not yet seen on
- * a real statement, so this falls back to the generic engine until verified.
+ * IndusInd credit card. Transaction sections ("Payment Details for ..." /
+ * "Purchases & Cash Transactions for ...") print one row per line:
+ *   27/04/2026 BBPS PAYMENT 0 4.00 CR
+ *   27/04/2026 BOOKMYSHOW COM GURGAON IN CINEMA 5 451.54 DR
+ * i.e. DD/MM/YYYY, description, merchant category, reward points (integer,
+ * sometimes absent), amount, then DR (spend) or CR (payment/refund).
+ * Layout verified 2026-10-04 against a real IndusInd Tiger co-brand statement.
  */
 class IndusIndCcParser : StatementParser {
     override val bankName = "IndusInd Credit Card"
     override val kind = StatementKind.CREDIT_CARD
     override fun detect(text: String): Boolean = text.contains("IndusInd", ignoreCase = true)
-    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
+
+    private val row = Regex("""^(\d{2}/\d{2}/\d{4})\s+(.+?)(?:\s+([\d,]+))?\s+([\d,]+\.\d{2})\s+(DR|CR)$""")
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val out = mutableListOf<ParsedTxn>()
+        for (rawLine in text.lines()) {
+            val line = rawLine.trim()
+            if (line.isEmpty()) continue
+            val m = row.matchEntire(line) ?: continue
+            val date = parseDate(m.groupValues[1]) ?: continue
+            val description = cleanDescription(m.groupValues[2])
+            if (description.isEmpty()) continue
+            val amount = parseAmount(m.groupValues[4]) ?: continue
+            val credit = m.groupValues[5].equals("CR", ignoreCase = true)
+            val paise = paiseOf(amount, credit)
+            if (paise != 0L) out += ParsedTxn(millisOf(date), description, paise)
+        }
+        return out
+    }
 }
 
 // ---------- Generic fallback ----------

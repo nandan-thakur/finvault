@@ -41,7 +41,7 @@ Bank detectors: HDFC / ICICI / SBI Card / Axis look for the bank name plus
 | SBI Card | DOB DDMMYYYY + last 4 of card | `DD MMM YY DESC <amt> C/D`; C=credit, D=debit; Indian grouping `1,96,000.00` |
 | Axis CC | first 4 of name UPPERCASE + DOB DDMM (or + last 4 of card) | Column-major extraction: DATE / TRANSACTION DETAILS / AMOUNT blocks zipped by index; `Dr`/`Cr`. Note: the password is the *owner* password — PDFBox accepts it directly |
 | HSBC CC | DOB DDMMYY + last 6 of card | `DDMMM DESC <amt> [CR]`; year taken from the statement period; several cards per statement |
-| IndusInd CC | first 4 of name (lowercase) + DOB DDMM | Layout NOT yet verified — sample PDF password failed, awaiting recheck; generic engine fallback |
+| IndusInd CC | first 4 of name (lowercase) + DOB DDMM (verified working on sample 2026-10-04, e.g. nand+3007) | `DD/MM/YYYY DESC <cat> <pts> <amt> DR|CR`; DR=spend, CR=payment/refund; reward-points column may be absent |
 | SBI bank a/c | last 5 of registered mobile + DOB DDMMYY | Phase 2 |
 
 Password helper (`StatementPasswords.kt`): per-bank specs generate candidate
