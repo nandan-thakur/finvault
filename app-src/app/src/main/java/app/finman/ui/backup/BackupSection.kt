@@ -186,7 +186,7 @@ fun BackupSection() {
 }
 
 @Composable
-private fun PassphraseDialog(
+fun PassphraseDialog(
     title: String,
     confirmLabel: String,
     requireConfirm: Boolean,

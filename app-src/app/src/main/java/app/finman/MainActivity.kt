@@ -20,6 +20,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.finman.data.FinManDatabase
 import app.finman.security.BiometricHelper
+import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
 import app.finman.autofill.AutofillSession
 import app.finman.security.FileVault
@@ -34,12 +35,14 @@ import app.finman.ui.passwords.PasswordDetailScreen
 import app.finman.ui.passwords.PasswordEditScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
+import app.finman.ui.settings.SettingsScreen
 import app.finman.ui.theme.FinManTheme
 
 /**
  * Single-activity app. The vault starts locked; unlocking requires biometric
- * (or device credential). Going to background locks immediately and closes
- * the encrypted database to drop decrypted pages from memory.
+ * (or device credential). Going to background locks after the auto-lock
+ * timeout (default 1 minute) and closes the encrypted database to drop
+ * decrypted pages from memory.
  * FLAG_SECURE blocks screenshots / recent-apps previews everywhere.
  */
 class MainActivity : FragmentActivity() {
@@ -47,6 +50,8 @@ class MainActivity : FragmentActivity() {
     private val lockedState = mutableStateOf(true)
     private val lockErrorState = mutableStateOf<String?>(null)
     private val scanResultState = mutableStateOf<CardScanResult?>(null)
+    private var scanToNewCard = false
+    private var backgroundedAt: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,7 +60,20 @@ class MainActivity : FragmentActivity() {
 
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {
-                lock()
+                backgroundedAt = System.currentTimeMillis()
+                if (LockPolicy.getTimeoutMs(this@MainActivity) == LockPolicy.IMMEDIATE) {
+                    lock()
+                }
+            }
+
+            override fun onStart(owner: LifecycleOwner) {
+                if (backgroundedAt > 0 && !lockedState.value) {
+                    val elapsed = System.currentTimeMillis() - backgroundedAt
+                    if (elapsed > LockPolicy.getTimeoutMs(this@MainActivity)) {
+                        lock()
+                    }
+                }
+                backgroundedAt = 0L
             }
         })
 
@@ -87,8 +105,16 @@ class MainActivity : FragmentActivity() {
                                     onAddPassword = { nav.navigate("passwordEdit") },
                                     onOpenId = { nav.navigate("idDetail/$it") },
                                     onAddId = { nav.navigate("idEdit") },
+                                    onScanCard = {
+                                        scanToNewCard = true
+                                        nav.navigate("cardScan")
+                                    },
+                                    onOpenSettings = { nav.navigate("settings") },
                                     onLock = { lock() },
                                 )
+                            }
+                            composable("settings") {
+                                SettingsScreen(onBack = { nav.popBackStack() })
                             }
                             composable(
                                 "cardDetail/{id}",
@@ -125,9 +151,17 @@ class MainActivity : FragmentActivity() {
                                 CardScanScreen(
                                     onResult = { result ->
                                         scanResultState.value = result
+                                        if (scanToNewCard) {
+                                            scanToNewCard = false
+                                            nav.navigate("cardEdit")
+                                        } else {
+                                            nav.popBackStack()
+                                        }
+                                    },
+                                    onCancel = {
+                                        scanToNewCard = false
                                         nav.popBackStack()
                                     },
-                                    onCancel = { nav.popBackStack() },
                                 )
                             }
                             composable("nfcRead") {
