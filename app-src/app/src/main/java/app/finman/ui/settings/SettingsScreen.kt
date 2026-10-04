@@ -198,6 +198,10 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                 )
             }
 
+            SettingsSection("Import") {
+                ImportSection()
+            }
+
             SettingsSection("Backup") {
                 BackupSection()
                 FieldSpacer()
