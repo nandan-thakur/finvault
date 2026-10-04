@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
@@ -33,10 +34,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -83,7 +82,6 @@ private enum class MoneySection { DASHBOARD, TRANSACTIONS, STATEMENTS }
 
 /** Money tab: dashboard, transactions, statement import. */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 fun MoneyTab() {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).financeDao() }
@@ -204,19 +202,23 @@ fun MoneyTab() {
                         }
                         if (showBuilder) {
                             var expanded by remember { mutableStateOf(false) }
-                            ExposedDropdownMenuBox(
-                                expanded = expanded,
-                                onExpandedChange = { expanded = it },
-                            ) {
+                            Box(Modifier.fillMaxWidth()) {
                                 OutlinedTextField(
                                     value = spec.displayName,
                                     onValueChange = {},
                                     readOnly = true,
                                     label = { Text("Bank") },
-                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                    trailingIcon = {
+                                        IconButton(onClick = { expanded = true }) {
+                                            Icon(
+                                                Icons.Filled.ArrowDropDown,
+                                                contentDescription = "Choose bank",
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
                                 )
-                                androidx.compose.material3.ExposedDropdownMenu(
+                                DropdownMenu(
                                     expanded = expanded,
                                     onDismissRequest = { expanded = false },
                                 ) {
