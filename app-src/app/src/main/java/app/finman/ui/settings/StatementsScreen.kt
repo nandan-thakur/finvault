@@ -890,43 +890,61 @@ private fun RetryAttentionDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(item.fileName.take(40), style = MaterialTheme.typography.bodySmall)
-                FieldSpacer()
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it; error = null },
-                    label = { Text("Statement password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                error?.let {
+                if (item.reason == "parse") {
+                    // Unlock already worked for these; the parser just found
+                    // nothing (zero-spend period or a layout since fixed).
                     FieldSpacer()
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                FieldSpacer()
-                PasswordBuilderSection(
-                    initialBankId = item.bankId,
-                    testPassword = { cand ->
-                        try {
-                            java.io.File(fetchDir(context), item.storedName).inputStream().use { input ->
-                                PdfTextExtractor.extract(context, input, cand)
+                    Text(
+                        "This statement unlocked fine but no transactions were recognized — " +
+                            "likely a zero-spend period, or a layout that's since been fixed. " +
+                            "Retry imports it with the current parser.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                } else {
+                    FieldSpacer()
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it; error = null },
+                        label = { Text("Statement password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    error?.let {
+                        FieldSpacer()
+                        Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                    }
+                    FieldSpacer()
+                    PasswordBuilderSection(
+                        initialBankId = item.bankId,
+                        testPassword = { cand ->
+                            try {
+                                java.io.File(fetchDir(context), item.storedName).inputStream().use { input ->
+                                    PdfTextExtractor.extract(context, input, cand)
+                                }
+                                true
+                            } catch (_: PdfWrongPasswordException) {
+                                false
+                            } catch (_: PdfLockedException) {
+                                false
                             }
-                            true
-                        } catch (_: PdfWrongPasswordException) {
-                            false
-                        } catch (_: PdfLockedException) {
-                            false
-                        }
-                    },
-                    onUnlocked = { good -> doRetry(good) },
-                )
+                        },
+                        onUnlocked = { good -> doRetry(good) },
+                    )
+                }
             }
         },
         confirmButton = {
             TextButton(
                 onClick = { doRetry(password) },
-                enabled = !trying && password.isNotBlank(),
-            ) { Text(if (trying) "Trying…" else "Unlock & import") }
+                enabled = !trying && (item.reason == "parse" || password.isNotBlank()),
+            ) {
+                Text(
+                    if (trying) "Trying…"
+                    else if (item.reason == "parse") "Retry import"
+                    else "Unlock & import",
+                )
+            }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !trying) { Text("Cancel") }

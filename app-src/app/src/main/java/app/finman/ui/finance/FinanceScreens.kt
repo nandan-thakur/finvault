@@ -341,7 +341,14 @@ fun MoneyTab() {
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        Text("${s.txns.size} transactions found ($debits debits, $credits credits).")
+                        if (s.txns.isEmpty()) {
+                            Text(
+                                "No transactions found — this period may have no spending. You can still import it as an empty statement.",
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            Text("${s.txns.size} transactions found ($debits debits, $credits credits).")
+                        }
                         Text(
                             "Parsers are beta — scan the list after import and delete if it looks wrong.",
                             style = MaterialTheme.typography.bodySmall,

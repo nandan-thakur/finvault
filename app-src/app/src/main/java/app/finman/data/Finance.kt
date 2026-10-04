@@ -125,6 +125,9 @@ interface FinanceDao {
     @Query("SELECT * FROM statements WHERE id = :id")
     suspend fun getStatement(id: Long): ImportedStatement?
 
+    @Query("SELECT COUNT(*) FROM statements WHERE bankName = :bank AND fileName = :file")
+    suspend fun statementExists(bank: String, file: String): Int
+
     @Query("UPDATE statements SET cardId = :cardId WHERE id = :id")
     suspend fun setStatementCard(id: Long, cardId: Long?)
 
