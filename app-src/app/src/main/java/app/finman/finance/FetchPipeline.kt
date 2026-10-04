@@ -36,6 +36,14 @@ data class FetchResult(
 
 fun fetchDir(context: Context): File = File(context.filesDir, "fetch").apply { mkdirs() }
 
+/** Attachments banks bundle with statements that are never statements
+ * themselves (HSBC's "Most Important Terms & Conditions", etc.). Skipped
+ * quietly instead of landing in the attention queue. */
+private fun isNonStatementAttachment(filename: String): Boolean {
+    val lower = filename.lowercase()
+    return "terms" in lower || "condition" in lower || "mitc" in lower
+}
+
 suspend fun fetchStatements(
     context: Context,
     dao: FinanceDao,
@@ -81,6 +89,7 @@ suspend fun fetchStatements(
                 continue
             }
             for (att in attachments) {
+                if (isNonStatementAttachment(att.filename)) continue
                 progress("${spec.displayName} · ${att.filename.take(28)}")
                 val storedName = "${UUID.randomUUID()}.pdf"
                 val file = File(fetchDir(context), storedName)
@@ -129,7 +138,8 @@ suspend fun fetchStatements(
                                 fileName = att.filename,
                                 storedName = storedName,
                                 subject = att.subject,
-                                reason = "unlock",
+                                // "unlock_nosaved": first fetch, nothing to try yet.
+                                reason = if (outcome.triedSaved) "unlock" else "unlock_nosaved",
                                 receivedAt = System.currentTimeMillis(),
                             ),
                         )
