@@ -70,6 +70,8 @@ import app.finman.data.Txn
 import app.finman.finance.BankPwSpec
 import app.finman.finance.ParsedTxn
 import app.finman.finance.CC_BANK_SPECS
+import app.finman.finance.BANK_ACCT_SPECS
+import app.finman.finance.ALL_BANK_SPECS
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
@@ -128,7 +130,7 @@ fun MoneyTab() {
 
     var showImportChoice by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
-    var showBankSoon by remember { mutableStateOf(false) }
+    var showBankAcctPicker by remember { mutableStateOf(false) }
     var pendingKind by remember { mutableStateOf(StatementKind.CREDIT_CARD) }
     var pendingBankId by remember { mutableStateOf<String?>(null) }
 
@@ -179,13 +181,16 @@ fun MoneyTab() {
             dismissButton = {
                 TextButton(onClick = {
                     showImportChoice = false
-                    showBankSoon = true
+                    pendingKind = StatementKind.BANK
+                    showBankAcctPicker = true
                 }) { Text("Bank account") }
             },
         )
     }
     if (showBankPicker) {
         BankPickerDialog(
+            title = "Which bank's card?",
+            specs = CC_BANK_SPECS,
             onDismiss = { showBankPicker = false },
             onPick = { spec ->
                 showBankPicker = false
@@ -194,13 +199,15 @@ fun MoneyTab() {
             },
         )
     }
-    if (showBankSoon) {
-        AlertDialog(
-            onDismissRequest = { showBankSoon = false },
-            title = { Text("Coming next") },
-            text = { Text("Bank (savings/current) statements are next on the list — credit card statements first.") },
-            confirmButton = {
-                TextButton(onClick = { showBankSoon = false }) { Text("OK") }
+    if (showBankAcctPicker) {
+        BankPickerDialog(
+            title = "Which bank's account?",
+            specs = BANK_ACCT_SPECS,
+            onDismiss = { showBankAcctPicker = false },
+            onPick = { spec ->
+                showBankAcctPicker = false
+                pendingBankId = spec.id
+                pdfPicker.launch("application/pdf")
             },
         )
     }
@@ -224,7 +231,7 @@ fun MoneyTab() {
             var password by remember { mutableStateOf("") }
             var rememberPw by remember { mutableStateOf(true) }
             var savedCards by remember { mutableStateOf<List<StatementCard>>(emptyList()) }
-            val bankLabel = s.bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
+            val bankLabel = s.bankId?.let { id -> ALL_BANK_SPECS.find { it.id == id }?.displayName }
             LaunchedEffect(s.bankId) {
                 savedCards = s.bankId?.let { id ->
                     withContext(Dispatchers.IO) { dao.cardsForBank(id).filter { !it.password.isNullOrBlank() } }
@@ -469,16 +476,21 @@ private sealed interface ImportState {
     data class Error(val message: String) : ImportState
 }
 
-/** Bank picker shown before a credit-card import. Banks without a built parser
+/** Bank picker shown before an import. Banks without a built parser
  * are listed but disabled, with an explanatory note. */
 @Composable
-private fun BankPickerDialog(onDismiss: () -> Unit, onPick: (BankPwSpec) -> Unit) {
+private fun BankPickerDialog(
+    title: String,
+    specs: List<BankPwSpec>,
+    onDismiss: () -> Unit,
+    onPick: (BankPwSpec) -> Unit,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Which bank's card?") },
+        title = { Text(title) },
         text = {
             LazyColumn {
-                items(CC_BANK_SPECS) { spec ->
+                items(specs) { spec ->
                     val enabled = spec.parserAvailable
                     Row(
                         modifier = Modifier
@@ -520,7 +532,7 @@ private suspend fun runImport(
     savePassword: Boolean,
     setState: (ImportState) -> Unit,
 ) {
-    val pickedLabel = bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
+    val pickedLabel = bankId?.let { id -> ALL_BANK_SPECS.find { it.id == id }?.displayName }
     try {
         setState(ImportState.Working)
         when (
