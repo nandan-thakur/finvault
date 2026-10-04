@@ -85,6 +85,12 @@ fun CardScanScreen(
     val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
 
+    fun deliver(result: CardScanResult) {
+        if (delivered.compareAndSet(false, true)) {
+            mainHandler.post { onResult(result) }
+        }
+    }
+
     // Gallery fallback: pick a card photo and run the same OCR pipeline on it.
     var galleryBusy by remember { mutableStateOf(false) }
     val galleryPicker = rememberLauncherForActivityResult(
@@ -124,12 +130,6 @@ fun CardScanScreen(
     DisposableEffect(Unit) {
         onDispose {
             bgExecutor.shutdown()
-        }
-    }
-
-    fun deliver(result: CardScanResult) {
-        if (delivered.compareAndSet(false, true)) {
-            mainHandler.post { onResult(result) }
         }
     }
 
