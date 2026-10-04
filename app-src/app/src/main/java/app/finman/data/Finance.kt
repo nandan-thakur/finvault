@@ -9,7 +9,8 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
-/** A statement PDF the user imported. */
+/** A statement PDF the user imported. [periodStart]/[periodEnd] are the billing-cycle
+ * bounds in millis (end exclusive), null when the layout didn't print a period. */
 @Entity(tableName = "statements")
 data class ImportedStatement(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -17,6 +18,8 @@ data class ImportedStatement(
     val fileName: String,
     val importedAt: Long,
     val txnCount: Long,
+    val periodStart: Long? = null,
+    val periodEnd: Long? = null,
 )
 
 /**
