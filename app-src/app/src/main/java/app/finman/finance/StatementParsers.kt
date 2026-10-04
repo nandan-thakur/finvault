@@ -139,12 +139,62 @@ class SbiCardParser : StatementParser {
     override fun detect(text: String): Boolean =
         text.contains("SBI Card", ignoreCase = true) || text.contains("SBICARD", ignoreCase = true)
 
-    private val row = Regex("""^(\d{2}\s+[A-Za-z]{3}\s+\d{2})\s+(.+?)\s+([\d,]+\.\d{2})\s+([CD])$""")
+    private val dateLine = Regex("""^\d{2}\s+[A-Za-z]{3}\s+\d{2}$""")
+    private val amountLine = Regex("""^[\d,]+\.\d{2}$""")
+    private val cdLine = Regex("""^[CD]$""")
+    private val headerLine = Regex("""^TRANSACTIONS FOR\b.*""", RegexOption.IGNORE_CASE)
+    // Older single-line shape, kept as a fallback.
+    private val singleRow = Regex("""^(\d{2}\s+[A-Za-z]{3}\s+\d{2})\s+(.+?)\s+([\d,]+\.\d{2})\s+([CD])$""")
 
-    override fun parse(text: String): List<ParsedTxn> {
+    override fun parse(text: String): List<ParsedTxn> =
+        parseMultiLine(text.lines().map { it.trim() }).ifEmpty {
+            parseSingleLine(text.lines())
+        }
+
+    /**
+     * Real layout (verified 2026-10-04 against an actual statement):
+     * a date line starts a record, description lines follow, then an amount
+     * line and a C/D line. Several amount+C/D pairs can share one date
+     * (e.g. annual fee + its GST line).
+     */
+    private fun parseMultiLine(lines: List<String>): List<ParsedTxn> {
         val out = mutableListOf<ParsedTxn>()
-        for (line in text.lines()) {
-            val m = row.matchEntire(line.trim()) ?: continue
+        var date: java.time.LocalDate? = null
+        val desc = StringBuilder()
+        var amount: java.math.BigDecimal? = null
+        fun flush(credit: Boolean) {
+            val d = date
+            val a = amount
+            val s = cleanDescription(desc.toString())
+            if (d != null && a != null && s.isNotEmpty()) {
+                val paise = paiseOf(a, credit)
+                if (paise != 0L) out += ParsedTxn(millisOf(d), s, paise)
+            }
+            desc.clear()
+            amount = null
+        }
+        for (line in lines) {
+            when {
+                dateLine.matches(line) -> {
+                    parseDate(line)?.let { date = it }
+                    desc.clear()
+                    amount = null
+                }
+                amountLine.matches(line) -> amount = parseAmount(line)
+                cdLine.matches(line) -> flush(credit = line == "C")
+                headerLine.matches(line) -> { /* section header, not a txn */ }
+                line.isNotEmpty() && date != null && amount == null ->
+                    desc.append(if (desc.isEmpty()) "" else " ").append(line)
+                // stray lines (footers, headers before the first date) are ignored
+            }
+        }
+        return out
+    }
+
+    private fun parseSingleLine(lines: List<String>): List<ParsedTxn> {
+        val out = mutableListOf<ParsedTxn>()
+        for (line in lines) {
+            val m = singleRow.matchEntire(line.trim()) ?: continue
             val date = parseDate(m.groupValues[1]) ?: continue
             val amount = parseAmount(m.groupValues[3]) ?: continue
             val desc = cleanDescription(m.groupValues[2])
@@ -540,6 +590,131 @@ fun parseCcStatement(text: String): Triple<String, List<ParsedTxn>, Pair<Long, L
     val period = extractStatementPeriod(text)
     if (txns.isNotEmpty() || parser is GenericCcParser) return Triple(parser.bankName, txns, period)
     return Triple("Credit Card", GenericCcParser().parse(text), period)
+}
+
+// ---------- Bank (savings/current) account statements ----------
+//
+// Phase 2. Unlike credit cards, no bank-account parser is verified against a
+// real statement yet, so nothing here claims support: parseBankStatement
+// reports the generic label unless a bank-specific parser (written against a
+// real sample) detects the layout. Callers treat the generic label as
+// "not supported yet" — manual import shows an honest error, and the Gmail
+// fetcher parks the file in the attention queue for a later retry.
+//
+// Sign convention: Dr/debit (or a leading minus / parentheses) = money out
+// (negative); Cr/credit = money in (positive). The generic engine below only
+// parses rows with an EXPLICIT marker — a row without one is skipped, never
+// guessed.
+
+private val DR_MARKER = Regex("""\b(dr|debit)\b""", RegexOption.IGNORE_CASE)
+private val BANK_CR_MARKER = Regex("""\b(cr|credit)\b""", RegexOption.IGNORE_CASE)
+private val SIGNED_AMOUNT = Regex("""\(?\s*[-+]\s*[\d,]+\.\d{2}\s*\)?""")
+
+/** Summary lines that look like transactions but aren't. */
+private val BANK_BLOCKLIST = listOf(
+    "opening balance", "closing balance", "total", "balance b/f", "balance c/f",
+    "balance carried", "balance brought", "statement period",
+)
+
+/**
+ * Conservative fallback engine: date-led rows with an explicit Dr/Cr marker
+ * or an explicit sign. Bank-specific parsers override this once verified.
+ */
+class GenericBankParser : StatementParser {
+    override val bankName = "Bank Account"
+    override val kind = StatementKind.BANK
+
+    override fun detect(text: String): Boolean =
+        text.lines().count { isExplicitBankRow(it) } >= 3
+
+    override fun parse(text: String): List<ParsedTxn> =
+        text.lines().mapNotNull { parseExplicitBankRow(it) }
+}
+
+private fun isExplicitBankRow(line: String): Boolean {
+    val t = line.trim()
+    if (DATE_LEAD.matchEntire(t) == null) return false
+    val lower = t.lowercase()
+    if (BANK_BLOCKLIST.any { it in lower }) return false
+    if (AMOUNT_TOKEN.find(t) == null) return false
+    return DR_MARKER.containsMatchIn(t) || BANK_CR_MARKER.containsMatchIn(t) ||
+        SIGNED_AMOUNT.containsMatchIn(t)
+}
+
+private fun parseExplicitBankRow(line: String): ParsedTxn? {
+    val t = line.trim()
+    val dateMatch = DATE_LEAD.matchEntire(t) ?: return null
+    val date = parseDate(dateMatch.groupValues[1]) ?: return null
+    val rest = dateMatch.groupValues[2]
+    if (BANK_BLOCKLIST.any { it in rest.lowercase() }) return null
+
+    // Decide debit vs credit from explicit markers only.
+    val hasDr = DR_MARKER.containsMatchIn(rest)
+    val hasCr = BANK_CR_MARKER.containsMatchIn(rest)
+    val signedMatch = SIGNED_AMOUNT.find(rest)
+    val (amount, isCredit) = when {
+        hasDr && !hasCr -> {
+            // The transaction amount is the one next to the marker; any
+            // further amounts are running-balance columns and are ignored.
+            val marker = DR_MARKER.find(rest)!!
+            val before = AMOUNT_TOKEN.findAll(rest.substring(0, marker.range.first))
+                .mapNotNull { parseAmount(it.value) }.toList()
+            val after = AMOUNT_TOKEN.findAll(rest.substring(marker.range.last + 1))
+                .mapNotNull { parseAmount(it.value) }.toList()
+            val amt = when {
+                before.isNotEmpty() && after.isEmpty() -> before.last()
+                after.isNotEmpty() && before.isEmpty() -> after.first()
+                else -> return null // ambiguous — don't guess
+            }
+            amt to false
+        }
+        hasCr && !hasDr -> {
+            val marker = BANK_CR_MARKER.find(rest)!!
+            val before = AMOUNT_TOKEN.findAll(rest.substring(0, marker.range.first))
+                .mapNotNull { parseAmount(it.value) }.toList()
+            val after = AMOUNT_TOKEN.findAll(rest.substring(marker.range.last + 1))
+                .mapNotNull { parseAmount(it.value) }.toList()
+            val amt = when {
+                before.isNotEmpty() && after.isEmpty() -> before.last()
+                after.isNotEmpty() && before.isEmpty() -> after.first()
+                else -> return null // ambiguous — don't guess
+            }
+            amt to true
+        }
+        !hasDr && !hasCr && signedMatch != null -> {
+            val raw = signedMatch.value
+            val amt = AMOUNT_TOKEN.find(raw)?.value?.let { parseAmount(it) } ?: return null
+            val negative = raw.trimStart().startsWith("-") || raw.trimStart().startsWith("(")
+            amt to !negative
+        }
+        else -> return null // no usable explicit marker — don't guess
+    }
+    val description = cleanDescription(rest)
+    if (description.isEmpty()) return null
+    val paise = paiseOf(amount.abs(), isCredit)
+    if (paise == 0L) return null
+    return ParsedTxn(millisOf(date), description, paise)
+}
+
+val BANK_PARSERS: List<StatementParser> = listOf(
+    // Bank-specific parsers go here once verified against real samples:
+    // SbiBankParser(), DcbBankParser(), ...
+    GenericBankParser(),
+)
+
+fun detectBankParser(text: String): StatementParser? =
+    BANK_PARSERS.firstOrNull { it.detect(text) }
+
+/**
+ * Parse a bank-account statement. Returns the generic "Bank Account" label
+ * when no bank-specific parser recognized the layout — callers must treat
+ * that as unsupported rather than importing it.
+ */
+fun parseBankStatement(text: String): Triple<String, List<ParsedTxn>, Pair<Long, Long>?> {
+    val parser = detectBankParser(text) ?: GenericBankParser()
+    val txns = parser.parse(text)
+    val period = extractStatementPeriod(text)
+    return Triple(parser.bankName, txns, period)
 }
 
 /** Hash for dedupe: date + abs amount + normalized description. */

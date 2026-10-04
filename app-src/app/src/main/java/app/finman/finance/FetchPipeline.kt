@@ -68,11 +68,12 @@ suspend fun fetchStatements(
     )
 
     for (sender in senders) {
-        val spec = CC_BANK_SPECS.find { it.id == sender.bankId }
+        val spec = ALL_BANK_SPECS.find { it.id == sender.bankId }
         if (spec == null) {
             banksDone++
             continue
         }
+        val kind = kindOfBankId(sender.bankId)
         progress(spec.displayName)
         val messages = try {
             GmailFetch.search(context, account, sender.sender, from, to)
@@ -103,7 +104,7 @@ suspend fun fetchStatements(
                     val outcome = try {
                         prepareStatementImport(
                             dao, context, att.filename, sender.bankId, spec.displayName,
-                            typedPassword = null, savePassword = true,
+                            typedPassword = null, savePassword = true, kind = kind,
                         ) { file.inputStream() }
                     } catch (e: Exception) {
                         PrepareOutcome.Failed(e.message ?: "unexpected error")
