@@ -39,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -68,19 +69,17 @@ import app.finman.data.ImportedStatement
 import app.finman.data.StatementCard
 import app.finman.data.Txn
 import app.finman.finance.BankPwSpec
-import app.finman.finance.Categorizer
 import app.finman.finance.ParsedTxn
 import app.finman.finance.BUILDER_SPECS
 import app.finman.finance.CC_BANK_SPECS
-import app.finman.finance.cardDisplayLabel
-import app.finman.finance.extractCardLastDigits
-import app.finman.finance.matchCard
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
+import app.finman.finance.PrepareOutcome
 import app.finman.finance.PwField
-import app.finman.finance.parseCcStatement
 import app.finman.finance.StatementKind
+import app.finman.finance.commitPreparedImport
+import app.finman.finance.prepareStatementImport
 import app.finman.finance.txnHash
 import app.finman.ui.components.ConfirmDeleteDialog
 import app.finman.ui.components.EmptyListHint
@@ -100,6 +99,14 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.UploadFile
+import app.finman.finance.FetchProgress
+import app.finman.finance.FetchResult
+import app.finman.finance.GmailFetch
+import app.finman.finance.fetchStatements
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
 
 private enum class MoneySection { DASHBOARD, TRANSACTIONS, STATEMENTS }
 
@@ -598,97 +605,34 @@ private suspend fun runImport(
     val pickedLabel = bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
     try {
         setState(ImportState.Working)
-        // This bank's tracked cards, most-recently-used first.
-        val cards = bankId?.let { dao.cardsForBank(it) } ?: emptyList()
-        // Candidate passwords: just-typed first, then each saved card password
-        // (MRU), then no password (for unlocked PDFs).
-        val typed = password?.takeIf { it.isNotBlank() }
-        val saved = cards.mapNotNull { it.password?.takeIf { p -> p.isNotBlank() } }
-            .filter { it != typed }.distinct()
-        val candidates = mutableListOf<String?>()
-        typed?.let { candidates += it }
-        candidates += saved
-        if (typed == null) candidates += null
-
-        var text: String? = null
-        var used: String? = null
-        for (cand in candidates) {
-            try {
-                text = context.contentResolver.openInputStream(uri)?.use { input ->
-                    PdfTextExtractor.extract(context, input, cand)
-                } ?: throw IllegalStateException("Could not read the PDF.")
-                used = cand
-                break
-            } catch (_: PdfLockedException) {
-                // locked and this candidate was null — try next
-            } catch (_: PdfWrongPasswordException) {
-                // wrong candidate — try next
+        when (
+            val outcome = prepareStatementImport(
+                dao, context, fileName, bankId, pickedLabel, password, savePassword,
+            ) { context.contentResolver.openInputStream(uri) }
+        ) {
+            is PrepareOutcome.Ok -> {
+                val p = outcome.prepared
+                // Dedupe preview against existing hashes.
+                val fresh = p.txns.filter { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) == 0 }
+                withContext(Dispatchers.Main) {
+                    setState(
+                        ImportState.Preview(
+                            uri, fileName, p.bankName, fresh.ifEmpty { p.txns }, p.period,
+                            cardId = p.card?.id, cardLabel = p.cardLabel, needsPerson = p.needsPerson,
+                        ),
+                    )
+                }
             }
-        }
-        if (text == null) {
-            val msg = if (saved.isNotEmpty() && typed == null)
-                "The saved password${if (saved.size > 1) "s" else ""} for ${pickedLabel ?: "this bank"} didn't work — it may have changed."
-            else null
-            withContext(Dispatchers.Main) {
-                setState(ImportState.NeedsPassword(uri, fileName, msg, kind, bankId))
+            is PrepareOutcome.Locked -> {
+                val msg = if (outcome.triedSaved)
+                    "The saved passwords for ${pickedLabel ?: "this bank"} didn't work — they may have changed."
+                else null
+                withContext(Dispatchers.Main) {
+                    setState(ImportState.NeedsPassword(uri, fileName, msg, kind, bankId))
+                }
             }
-            return
-        }
-        if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        val (detectedName, txns, period) = when (kind) {
-            StatementKind.CREDIT_CARD -> parseCcStatement(text)
-            StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
-        }
-        // Prefer the detected bank; fall back to the user's pick when detection
-        // only yields the generic label.
-        val bankName = if (detectedName == "Credit Card") pickedLabel ?: detectedName else detectedName
-        if (txns.isEmpty()) {
-            throw IllegalStateException("No transactions recognized. This layout isn't supported yet.")
-        }
-
-        // Resolve the card: match by bank + auto-detected last digits, else
-        // create a new one (person assigned later via the "whose card" prompt).
-        // Done after a successful parse so failures leave no orphan cards.
-        val now = System.currentTimeMillis()
-        val last4 = extractCardLastDigits(fileName, text)
-        val matched = bankId?.let { matchCard(cards, it, last4) }
-        val card: StatementCard? = when {
-            matched != null -> {
-                val newPw = if (savePassword && !used.isNullOrBlank() && used != matched.password) used else matched.password
-                // Refine identity: a migrated/identity-less card learns its digits.
-                val refinedLast4 = matched.last4 ?: last4
-                dao.updateCard(matched.copy(password = newPw, last4 = refinedLast4, lastUsedAt = now))
-                matched.copy(password = newPw, last4 = refinedLast4, lastUsedAt = now)
-            }
-            bankId != null -> {
-                val id = dao.insertCard(
-                    StatementCard(
-                        bankId = bankId,
-                        bankName = pickedLabel ?: bankId,
-                        last4 = last4,
-                        nickname = null,
-                        personId = null,
-                        password = if (savePassword) used?.takeIf { it.isNotBlank() } else null,
-                        lastUsedAt = now,
-                        createdAt = now,
-                    ),
-                )
-                dao.getCard(id)
-            }
-            else -> null
-        }
-        val cardLabel = card?.let { cardDisplayLabel(it, pickedLabel) } ?: ""
-        val needsPerson = card != null && card.personId == null
-
-        // Dedupe preview against existing hashes.
-        val fresh = txns.filter { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) == 0 }
-        withContext(Dispatchers.Main) {
-            setState(
-                ImportState.Preview(
-                    uri, fileName, bankName, fresh.ifEmpty { txns }, period,
-                    cardId = card?.id, cardLabel = cardLabel, needsPerson = needsPerson,
-                ),
-            )
+            is PrepareOutcome.Failed ->
+                withContext(Dispatchers.Main) { setState(ImportState.Error(outcome.message)) }
         }
     } catch (e: Exception) {
         withContext(Dispatchers.Main) { setState(ImportState.Error(e.message ?: "Unknown error")) }
@@ -698,39 +642,14 @@ private suspend fun runImport(
 private suspend fun commitImport(
     dao: app.finman.data.FinanceDao,
     preview: ImportState.Preview,
-): Int {
-    val statementId = dao.insertStatement(
-        ImportedStatement(
-            bankName = preview.bankName,
-            fileName = preview.fileName,
-            importedAt = System.currentTimeMillis(),
-            txnCount = preview.txns.size.toLong(),
-            periodStart = preview.period?.first,
-            periodEnd = preview.period?.second,
-            cardId = preview.cardId,
-        ),
-    )
-    var skipped = 0
-    val rows = preview.txns.mapNotNull { t ->
-        val hash = txnHash(t.dateMillis, t.amountPaise, t.description)
-        if (dao.hashExists(hash) > 0) {
-            skipped++
-            null
-        } else {
-            Txn(
-                statementId = statementId,
-                date = t.dateMillis,
-                description = t.description,
-                amountPaise = t.amountPaise,
-                category = Categorizer.categorize(t.description, t.amountPaise),
-                hash = hash,
-                bankName = preview.bankName,
-            )
-        }
-    }
-    dao.insertTxns(rows)
-    return skipped
-}
+): Int = commitPreparedImport(
+    dao,
+    bankName = preview.bankName,
+    fileName = preview.fileName,
+    txns = preview.txns,
+    period = preview.period,
+    cardId = preview.cardId,
+)
 
 // ---- Period selection (each tab owns its own) ----
 
@@ -934,13 +853,16 @@ private suspend fun statementRangeMillis(
     return from to to
 }
 
-/** Compact statement label for dropdowns: HDFC_10Mar26-09Apr26. Never shows
- * the raw file name (which contains the masked card number). */
+/** Compact statement label for dropdowns: HDFC_Regalia_10Mar26-09Apr26 (or
+ * HDFC_10Mar26-09Apr26 when the card has no nickname). Never shows the raw
+ * file name (which contains the masked card number). */
 private suspend fun statementDisplayLabel(
     dao: app.finman.data.FinanceDao,
     s: ImportedStatement,
 ): String {
     val bank = s.bankName.removeSuffix(" Credit Card")
+    val nick = s.cardId?.let { dao.getCard(it)?.nickname?.trim()?.takeIf { it.isNotEmpty() } }
+        ?.replace(" ", "")
     val r = statementRangeMillis(dao, s)
     val zone = ZoneId.systemDefault()
     val fmt = DateTimeFormatter.ofPattern("ddMMMyy", Locale.ENGLISH)
@@ -951,7 +873,11 @@ private suspend fun statementDisplayLabel(
     } else {
         "Imported" + Instant.ofEpochMilli(s.importedAt).atZone(zone).toLocalDate().format(fmt)
     }
-    return "${bank}_${period}"
+    return buildString {
+        append(bank)
+        if (nick != null) append("_").append(nick)
+        append("_").append(period)
+    }
 }
 
 /** Explains an empty result when a statement filter is active but its cycle
@@ -1345,39 +1271,80 @@ private fun DetailRow(label: String, value: String) {
 
 @Composable
 private fun StatementsSection(dao: app.finman.data.FinanceDao) {
+    val context = LocalContext.current
     val statements by dao.observeStatements().collectAsState(initial = emptyList())
     var pendingDelete by remember { mutableStateOf<ImportedStatement?>(null) }
     val scope = rememberCoroutineScope()
     val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
 
-    if (statements.isEmpty()) {
-        EmptyListHint("No statements imported yet.\nTap + to import your first PDF.", Icons.Filled.UploadFile)
-    } else {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(statements, key = { it.id }) { s ->
-                val date = Instant.ofEpochMilli(s.importedAt).atZone(ZoneId.systemDefault()).toLocalDate()
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("${s.bankName} statement", fontWeight = FontWeight.Medium)
-                            s.periodLabel()?.let { period ->
-                                Text(
-                                    period,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
+    var showFetch by remember { mutableStateOf(false) }
+    var gmailAccount by remember { mutableStateOf(GmailFetch.signedInAccount(context)) }
+    val signInLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        gmailAccount = try {
+            val account = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                .getResult(ApiException::class.java)
+            if (GoogleSignIn.hasPermissions(account, Scope(GmailFetch.SCOPE))) account else null
+        } catch (_: ApiException) {
+            null
+        }
+        if (gmailAccount != null) showFetch = true
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Statements",
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(onClick = {
+                val signed = GmailFetch.signedInAccount(context)
+                if (signed != null) {
+                    gmailAccount = signed
+                    showFetch = true
+                } else {
+                    signInLauncher.launch(GmailFetch.signInIntent(context))
+                }
+            }) {
+                Text("Fetch from Gmail")
+            }
+        }
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            if (statements.isEmpty()) {
+                EmptyListHint("No statements imported yet.\nTap + to import your first PDF.", Icons.Filled.UploadFile)
+            } else {
+                LazyColumn(modifier = Modifier.fillMaxSize()) {
+                    items(statements, key = { it.id }) { s ->
+                        val date = Instant.ofEpochMilli(s.importedAt).atZone(ZoneId.systemDefault()).toLocalDate()
+                        Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${s.bankName} statement", fontWeight = FontWeight.Medium)
+                                    s.periodLabel()?.let { period ->
+                                        Text(
+                                            period,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    Text(
+                                        "${s.fileName.take(30)} · ${s.txnCount} txns · ${date.format(dateFmt)}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(onClick = { pendingDelete = s }) {
+                                    Icon(Icons.Filled.Delete, contentDescription = "Delete statement")
+                                }
                             }
-                            Text(
-                                "${s.fileName.take(30)} · ${s.txnCount} txns · ${date.format(dateFmt)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { pendingDelete = s }) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete statement")
                         }
                     }
                 }
@@ -1399,9 +1366,205 @@ private fun StatementsSection(dao: app.finman.data.FinanceDao) {
             onDismiss = { pendingDelete = null },
         )
     }
+
+    if (showFetch) {
+        gmailAccount?.let { account ->
+            FetchDialog(
+                dao = dao,
+                account = account,
+                onDismiss = {
+                    showFetch = false
+                    gmailAccount = GmailFetch.signedInAccount(context)
+                },
+            )
+        }
+    }
 }
 
 // ---- shared ----
+
+private enum class FetchPreset(val label: String) {
+    THIS_MONTH("This month"),
+    LAST_MONTH("Last month"),
+    LAST_3M("Last 3 months"),
+    CUSTOM("Custom…"),
+}
+
+/** Manual Gmail fetch: pick a range (email received date), download statement
+ * PDFs, unlock with saved card passwords, parse and save. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FetchDialog(
+    dao: app.finman.data.FinanceDao,
+    account: GoogleSignInAccount,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val zone = ZoneId.systemDefault()
+    var preset by remember { mutableStateOf(FetchPreset.LAST_MONTH) }
+    var customFrom by remember { mutableStateOf<LocalDate?>(null) }
+    var customTo by remember { mutableStateOf<LocalDate?>(null) }
+    var showPicker by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<FetchProgress?>(null) }
+    var result by remember { mutableStateOf<FetchResult?>(null) }
+    var fetching by remember { mutableStateOf(false) }
+
+    val today = LocalDate.now(zone)
+    val (from, to) = when (preset) {
+        FetchPreset.THIS_MONTH -> today.withDayOfMonth(1) to today.plusDays(1)
+        FetchPreset.LAST_MONTH -> {
+            val first = today.minusMonths(1).withDayOfMonth(1)
+            first to first.plusMonths(1)
+        }
+        FetchPreset.LAST_3M -> today.minusMonths(2).withDayOfMonth(1) to today.plusDays(1)
+        FetchPreset.CUSTOM -> (customFrom ?: today.minusMonths(1).withDayOfMonth(1)) to
+            (customTo?.plusDays(1) ?: today.plusDays(1))
+    }
+    val rangeFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+
+    fun startFetch() {
+        fetching = true
+        progress = null
+        result = null
+        scope.launch(Dispatchers.IO) {
+            val r = try {
+                fetchStatements(context, dao, account, from, to) { p ->
+                    scope.launch(Dispatchers.Main) { progress = p }
+                }
+            } catch (e: Exception) {
+                FetchResult(0, 0, 0, 0, listOf(e.message ?: "Fetch failed"))
+            }
+            withContext(Dispatchers.Main) {
+                fetching = false
+                progress = null
+                result = r
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = { if (!fetching) onDismiss() },
+        title = { Text("Fetch from Gmail") },
+        text = {
+            Column {
+                when {
+                    fetching || progress != null -> {
+                        val p = progress
+                        if (p != null) {
+                            Text(p.currentLabel, fontWeight = FontWeight.Medium)
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { if (p.banksTotal > 0) p.banksDone / p.banksTotal.toFloat() else 0f },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                "${p.imported} imported · ${p.alreadyHad} already had · ${p.attention} need attention",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                CircularProgressIndicator()
+                                Spacer(Modifier.width(16.dp))
+                                Text("Starting…")
+                            }
+                        }
+                    }
+                    result != null -> {
+                        val r = result!!
+                        Text("Imported: ${r.imported} statement${if (r.imported == 1) "" else "s"}")
+                        if (r.alreadyHad > 0) Text("Already imported: ${r.alreadyHad}")
+                        if (r.newCards > 0) {
+                            Text(
+                                "${r.newCards} new card${if (r.newCards == 1) "" else "s"} detected — assign their people in Settings → Statements.",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (r.attention > 0) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "${r.attention} need${if (r.attention == 1) "s" else ""} your attention — see Settings → Statements.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        r.errors.forEach { e ->
+                            Spacer(Modifier.height(4.dp))
+                            Text(e, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                    else -> {
+                        Text(
+                            "Searches your Gmail for statement emails received in the range below.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(FetchPreset.entries) { pr ->
+                                FilterChip(
+                                    selected = preset == pr,
+                                    onClick = {
+                                        preset = pr
+                                        if (pr == FetchPreset.CUSTOM) showPicker = true
+                                    },
+                                    label = { Text(pr.label) },
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "${from.format(rangeFmt)} → ${to.minusDays(1).format(rangeFmt)}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Signed in as ${account.email}. Range is the email received date.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                fetching -> {}
+                result != null -> TextButton(onClick = onDismiss) { Text("Close") }
+                else -> TextButton(onClick = ::startFetch) { Text("Fetch") }
+            }
+        },
+        dismissButton = {
+            if (!fetching && result == null) TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+
+    if (showPicker) {
+        val state = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = state.selectedStartDateMillis
+                    val e = state.selectedEndDateMillis
+                    if (s != null && e != null) {
+                        customFrom = Instant.ofEpochMilli(s).atZone(ZoneOffset.UTC).toLocalDate()
+                        customTo = Instant.ofEpochMilli(e).atZone(ZoneOffset.UTC).toLocalDate()
+                    }
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DateRangePicker(state = state, modifier = Modifier.height(440.dp))
+        }
+    }
+}
 
 @Composable
 private fun MoneySectionTabs(section: MoneySection, onSelect: (MoneySection) -> Unit) {
