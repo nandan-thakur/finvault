@@ -696,9 +696,88 @@ private fun parseExplicitBankRow(line: String): ParsedTxn? {
     return ParsedTxn(millisOf(date), description, paise)
 }
 
+/**
+ * SBI savings/current account statement (verified 2026-10-04 against real
+ * monthly e-statements). The TRANSACTION DETAILS table prints one cell per
+ * line:
+ *
+ *     Date / Transaction Reference / Ref.No./Chq.No. / Credit / Debit / Balance
+ *     25-06-26
+ *     INTEREST CREDIT
+ *     -
+ *     24.00        <- Credit
+ *     0            <- Debit
+ *     2235.79      <- Balance
+ *
+ * Parsing is scoped to the table (between the header and the
+ * "*All dates are in DD-MM-YY format" / "TRANSACTION OVERVIEW" footer) so
+ * dates from the FD summary pages can never leak in as transactions.
+ * A record is only emitted when the trailing three amount columns are all
+ * present; anything else is skipped, never guessed.
+ */
+class SbiBankParser : StatementParser {
+    override val bankName = "SBI Bank Account"
+    override val kind = StatementKind.BANK
+    override fun detect(text: String): Boolean =
+        "TRANSACTION DETAILS" in text &&
+            ("SAVING ACCOUNT" in text || "CURRENT ACCOUNT" in text)
+
+    private val dateLine = Regex("""^\d{2}-\d{2}-\d{2}$""")
+    private val amountOrDash = Regex("""^([\d,]+(\.\d{1,2})?|-)$""")
+    private val refNoLine = Regex("""^(-|\d{1,12})$""")
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val lines = text.lines().map { it.trim() }
+        // Table window: after the column headers, before the footer.
+        val start = lines.indexOfFirst { it == "TRANSACTION DETAILS" }
+        if (start < 0) return emptyList()
+        val headerEnd = lines.withIndex().indexOfFirst { (i, l) ->
+            i > start && l == "Balance"
+        }.let { if (it < 0) return emptyList() else it }
+        var end = lines.withIndex().indexOfFirst { (i, l) ->
+            i > headerEnd && (l.startsWith("*All dates are in DD-MM-YY") || l == "TRANSACTION OVERVIEW")
+        }
+        if (end < 0) end = lines.size
+        val body = lines.subList(headerEnd + 1, end).filter { it != "null" && it.isNotEmpty() }
+
+        val out = mutableListOf<ParsedTxn>()
+        var i = 0
+        while (i < body.size) {
+            if (!dateLine.matches(body[i])) { i++; continue }
+            val date = parseDate(body[i])
+            // Collect until the next date line.
+            val chunk = mutableListOf<String>()
+            var j = i + 1
+            while (j < body.size && !dateLine.matches(body[j])) { chunk += body[j]; j++ }
+            i = j
+            if (date == null || chunk.size < 4) continue
+            // Trailing three cells are always Credit / Debit / Balance.
+            val tail = chunk.takeLast(3)
+            if (tail.any { !amountOrDash.matches(it) }) continue
+            val credit = parseAmount(tail[0].takeIf { it != "-" } ?: "0")
+            val debit = parseAmount(tail[1].takeIf { it != "-" } ?: "0")
+            val middle = chunk.dropLast(3)
+            // Last middle cell is the ref/cheque number ("-" or digits).
+            val descLines = if (middle.isNotEmpty() && refNoLine.matches(middle.last())) {
+                middle.dropLast(1)
+            } else middle
+            val desc = cleanDescription(descLines.joinToString(" "))
+            if (desc.isEmpty()) continue
+            val signed = when {
+                credit != null && credit > BigDecimal.ZERO -> credit
+                debit != null && debit > BigDecimal.ZERO -> debit.negate()
+                else -> continue
+            }
+            val paise = signed.multiply(BigDecimal(100)).longValueExact()
+            if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+        }
+        return out
+    }
+}
+
 val BANK_PARSERS: List<StatementParser> = listOf(
-    // Bank-specific parsers go here once verified against real samples:
-    // SbiBankParser(), DcbBankParser(), ...
+    SbiBankParser(),
+    // DcbBankParser(), ... — added once verified against real samples.
     GenericBankParser(),
 )
 
@@ -743,6 +822,13 @@ fun extractStatementPeriod(text: String): Pair<Long, Long>? {
         }
         if (fallback == null) fallback = p
     }
+    // Bank statements that print "Opening Balance on <date>" /
+    // "Closing Balance on <date>" instead of a period line (SBI).
+    if (fallback == null) {
+        val open = PERIOD_OPEN_BAL.find(text)?.groupValues?.get(1)
+        val close = PERIOD_CLOSE_BAL.find(text)?.groupValues?.get(1)
+        if (open != null && close != null) fallback = open to close
+    }
     val (s, e) = fallback ?: return null
     val start = parseDate(s) ?: return null
     val end = parseDate(e) ?: return null
@@ -750,3 +836,6 @@ fun extractStatementPeriod(text: String): Pair<Long, Long>? {
     return start.atStartOfDay(zone).toInstant().toEpochMilli() to
         end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 }
+
+private val PERIOD_OPEN_BAL = Regex("""Opening Balance on (\d{2}-\d{2}-\d{2})""")
+private val PERIOD_CLOSE_BAL = Regex("""Closing Balance on (\d{2}-\d{2}-\d{2})""")
