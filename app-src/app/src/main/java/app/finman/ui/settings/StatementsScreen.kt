@@ -50,11 +50,15 @@ import app.finman.data.Person
 import app.finman.data.StatementCard
 import app.finman.finance.CC_BANK_SPECS
 import app.finman.finance.PrepareOutcome
+import app.finman.finance.PdfLockedException
+import app.finman.finance.PdfTextExtractor
+import app.finman.finance.PdfWrongPasswordException
 import app.finman.finance.cardDisplayLabel
 import app.finman.finance.commitPreparedImport
 import app.finman.finance.dismissAttention
 import app.finman.finance.fetchDir
 import app.finman.finance.prepareStatementImport
+import app.finman.ui.finance.PasswordBuilderSection
 import app.finman.ui.components.FieldSpacer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -179,9 +183,11 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     Text(
-                                        if (item.reason == "unlock")
-                                            "Couldn't unlock — the saved passwords didn't work."
-                                        else "Couldn't read any transactions from this statement.",
+                                        when (item.reason) {
+                                            "unlock" -> "Couldn't unlock — the saved passwords didn't work."
+                                            "unlock_nosaved" -> "No password saved for this card yet — enter it once."
+                                            else -> "Couldn't read any transactions from this statement."
+                                        },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.error,
                                     )
@@ -842,11 +848,47 @@ private fun RetryAttentionDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var trying by remember { mutableStateOf(false) }
 
+    fun doRetry(pw: String) {
+        trying = true
+        error = null
+        scope.launch(Dispatchers.IO) {
+            val spec = CC_BANK_SPECS.find { it.id == item.bankId }
+            val outcome = try {
+                prepareStatementImport(
+                    dao, context, item.fileName, item.bankId, spec?.displayName,
+                    typedPassword = pw, savePassword = true,
+                ) { java.io.File(fetchDir(context), item.storedName).inputStream() }
+            } catch (e: Exception) {
+                PrepareOutcome.Failed(e.message ?: "unexpected error")
+            }
+            when (outcome) {
+                is PrepareOutcome.Ok -> {
+                    val p = outcome.prepared
+                    commitPreparedImport(
+                        dao, p.bankName, item.fileName, p.txns, p.period, p.card?.id,
+                    )
+                    dismissAttention(context, dao, item)
+                    withContext(Dispatchers.Main) { onDismiss() }
+                }
+                is PrepareOutcome.Locked ->
+                    withContext(Dispatchers.Main) {
+                        trying = false
+                        error = "That password didn't work."
+                    }
+                is PrepareOutcome.Failed ->
+                    withContext(Dispatchers.Main) {
+                        trying = false
+                        error = outcome.message
+                    }
+            }
+        }
+    }
+
     AlertDialog(
         onDismissRequest = { if (!trying) onDismiss() },
         title = { Text(item.bankName) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(item.fileName.take(40), style = MaterialTheme.typography.bodySmall)
                 FieldSpacer()
                 OutlinedTextField(
@@ -861,45 +903,28 @@ private fun RetryAttentionDialog(
                     FieldSpacer()
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                FieldSpacer()
+                PasswordBuilderSection(
+                    initialBankId = item.bankId,
+                    testPassword = { cand ->
+                        try {
+                            java.io.File(fetchDir(context), item.storedName).inputStream().use { input ->
+                                PdfTextExtractor.extract(context, input, cand)
+                            }
+                            true
+                        } catch (_: PdfWrongPasswordException) {
+                            false
+                        } catch (_: PdfLockedException) {
+                            false
+                        }
+                    },
+                    onUnlocked = { good -> doRetry(good) },
+                )
             }
         },
         confirmButton = {
             TextButton(
-                onClick = {
-                    trying = true
-                    error = null
-                    scope.launch(Dispatchers.IO) {
-                        val spec = CC_BANK_SPECS.find { it.id == item.bankId }
-                        val outcome = try {
-                            prepareStatementImport(
-                                dao, context, item.fileName, item.bankId, spec?.displayName,
-                                typedPassword = password, savePassword = true,
-                            ) { java.io.File(fetchDir(context), item.storedName).inputStream() }
-                        } catch (e: Exception) {
-                            PrepareOutcome.Failed(e.message ?: "unexpected error")
-                        }
-                        when (outcome) {
-                            is PrepareOutcome.Ok -> {
-                                val p = outcome.prepared
-                                commitPreparedImport(
-                                    dao, p.bankName, item.fileName, p.txns, p.period, p.card?.id,
-                                )
-                                dismissAttention(context, dao, item)
-                                withContext(Dispatchers.Main) { onDismiss() }
-                            }
-                            is PrepareOutcome.Locked ->
-                                withContext(Dispatchers.Main) {
-                                    trying = false
-                                    error = "That password didn't work."
-                                }
-                            is PrepareOutcome.Failed ->
-                                withContext(Dispatchers.Main) {
-                                    trying = false
-                                    error = outcome.message
-                                }
-                        }
-                    }
-                },
+                onClick = { doRetry(password) },
                 enabled = !trying && password.isNotBlank(),
             ) { Text(if (trying) "Trying…" else "Unlock & import") }
         },

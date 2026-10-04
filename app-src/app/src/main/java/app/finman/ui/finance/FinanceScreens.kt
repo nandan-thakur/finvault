@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
@@ -70,13 +69,11 @@ import app.finman.data.StatementCard
 import app.finman.data.Txn
 import app.finman.finance.BankPwSpec
 import app.finman.finance.ParsedTxn
-import app.finman.finance.BUILDER_SPECS
 import app.finman.finance.CC_BANK_SPECS
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
 import app.finman.finance.PrepareOutcome
-import app.finman.finance.PwField
 import app.finman.finance.StatementKind
 import app.finman.finance.commitPreparedImport
 import app.finman.finance.prepareStatementImport
@@ -225,13 +222,6 @@ fun MoneyTab() {
         }
         is ImportState.NeedsPassword -> {
             var password by remember { mutableStateOf("") }
-            var showBuilder by remember { mutableStateOf(false) }
-            var spec by remember {
-                mutableStateOf(BUILDER_SPECS.find { it.id == s.bankId } ?: BUILDER_SPECS.first())
-            }
-            var fieldValues by remember { mutableStateOf<Map<PwField, String>>(emptyMap()) }
-            var builderError by remember { mutableStateOf<String?>(null) }
-            var trying by remember { mutableStateOf(false) }
             var rememberPw by remember { mutableStateOf(true) }
             var savedCards by remember { mutableStateOf<List<StatementCard>>(emptyList()) }
             val bankLabel = s.bankId?.let { id -> CC_BANK_SPECS.find { it.id == id }?.displayName }
@@ -289,110 +279,31 @@ fun MoneyTab() {
                             }
                         }
                         FieldSpacer()
-                        TextButton(onClick = { showBuilder = !showBuilder }) {
-                            Text(if (showBuilder) "Hide password builder" else "Build password from bank details")
-                        }
-                        if (showBuilder) {
-                            var expanded by remember { mutableStateOf(false) }
-                            Box(Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = spec.displayName,
-                                    onValueChange = {},
-                                    readOnly = true,
-                                    label = { Text("Bank") },
-                                    trailingIcon = {
-                                        IconButton(onClick = { expanded = true }) {
-                                            Icon(
-                                                Icons.Filled.ArrowDropDown,
-                                                contentDescription = "Choose bank",
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                                DropdownMenu(
-                                    expanded = expanded,
-                                    onDismissRequest = { expanded = false },
-                                ) {
-                                    BUILDER_SPECS.forEach { b ->
-                                        DropdownMenuItem(
-                                            text = { Text(b.displayName) },
-                                            onClick = {
-                                                spec = b
-                                                fieldValues = emptyMap()
-                                                builderError = null
-                                                expanded = false
-                                            },
-                                        )
+                        PasswordBuilderSection(
+                            initialBankId = s.bankId,
+                            testPassword = { cand ->
+                                try {
+                                    context.contentResolver.openInputStream(s.uri)?.use { input ->
+                                        PdfTextExtractor.extract(context, input, cand)
+                                    }
+                                    true
+                                } catch (_: PdfWrongPasswordException) {
+                                    false
+                                } catch (_: PdfLockedException) {
+                                    false
+                                }
+                            },
+                            onUnlocked = { good ->
+                                val st = s
+                                val rp = rememberPw
+                                importState = ImportState.Working
+                                scope.launch(Dispatchers.IO) {
+                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, good, rp) {
+                                        importState = it
                                     }
                                 }
-                            }
-                            FieldSpacer()
-                            Text(
-                                spec.hint,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            spec.fields.forEach { f ->
-                                FieldSpacer()
-                                OutlinedTextField(
-                                    value = fieldValues[f].orEmpty(),
-                                    onValueChange = { v -> fieldValues = fieldValues + (f to v) },
-                                    label = { Text(f.label) },
-                                    placeholder = { Text(f.hint) },
-                                    singleLine = true,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                            builderError?.let {
-                                FieldSpacer()
-                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                            }
-                            FieldSpacer()
-                            androidx.compose.material3.OutlinedButton(
-                                onClick = {
-                                    trying = true
-                                    builderError = null
-                                    val st = s
-                                    val chosen = spec
-                                    val vals = fieldValues
-                                    scope.launch(Dispatchers.IO) {
-                                        val candidates = chosen.derive(vals).filter { it.isNotBlank() }
-                                        var ok: String? = null
-                                        for (cand in candidates) {
-                                            try {
-                                                context.contentResolver.openInputStream(st.uri)?.use { input ->
-                                                    PdfTextExtractor.extract(context, input, cand)
-                                                }
-                                                ok = cand
-                                                break
-                                            } catch (_: PdfWrongPasswordException) {
-                                                // try next candidate
-                                            } catch (_: PdfLockedException) {
-                                                // try next candidate
-                                            }
-                                        }
-                                        withContext(Dispatchers.Main) {
-                                            trying = false
-                                            val good = ok
-                                            val rp = rememberPw
-                                            if (good != null) {
-                                                importState = ImportState.Working
-                                                scope.launch(Dispatchers.IO) {
-                                                    runImport(context, dao, st.uri, st.fileName, st.kind, st.bankId, good, rp) {
-                                                        importState = it
-                                                    }
-                                                }
-                                            } else {
-                                                builderError =
-                                                    "Tried ${candidates.size} combination(s) — none worked. Check the details and try again."
-                                            }
-                                        }
-                                    }
-                                },
-                                enabled = !trying,
-                            ) { Text(if (trying) "Trying…" else "Try unlocking") }
-                        }
+                            },
+                        )
                     }
                 },
                 confirmButton = {
