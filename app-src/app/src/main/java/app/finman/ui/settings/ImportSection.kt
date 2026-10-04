@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 /**
  * "Import from another app" — Bitwarden JSON, 1Password 1PUX/CSV, Dashlane CSV
- * zip. Parses the export, shows a preview, then commits to the vault with
+ * zip, NordPass CSV. Parses the export, shows a preview, then commits to the vault with
  * duplicate skipping. Reminds the user to delete the plaintext export.
  */
 @Composable
@@ -73,7 +73,7 @@ fun ImportSection() {
 
     Column {
         Text(
-            "Bring logins and cards over from Bitwarden (unencrypted JSON), 1Password (1PUX or CSV) or Dashlane (CSV export).",
+            "Bring logins and cards over from Bitwarden (unencrypted JSON), 1Password (1PUX or CSV), Dashlane (CSV export) or NordPass (CSV export).",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
