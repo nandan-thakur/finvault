@@ -103,6 +103,10 @@ fun IdDetailScreen(
                 FieldSpacer()
                 CopyableField("Valid till", e.validTill)
             }
+            if (e.address.isNotEmpty()) {
+                FieldSpacer()
+                CopyableField("Address", e.address)
+            }
             if (e.notes.isNotEmpty()) {
                 FieldSpacer()
                 CopyableField("Notes", e.notes)
@@ -154,6 +158,7 @@ fun IdEditScreen(
     var idNumber by remember { mutableStateOf("") }
     var nameOnId by remember { mutableStateOf("") }
     var validTill by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
     var loaded by remember { mutableStateOf(idEntryId == null) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -164,6 +169,7 @@ fun IdEditScreen(
             if (r.idType in ID_TYPES) idType = r.idType
             if (idNumber.isEmpty()) idNumber = r.idNumber
             if (nameOnId.isEmpty() && r.nameOnId.isNotEmpty()) nameOnId = r.nameOnId
+            if (address.isEmpty() && r.address.isNotEmpty()) address = r.address
             if (notes.isEmpty() && r.notes.isNotEmpty()) notes = r.notes
             onScanConsumed()
         }
@@ -177,6 +183,7 @@ fun IdEditScreen(
                 idNumber = e.idNumber
                 nameOnId = e.nameOnId
                 validTill = e.validTill
+                address = e.address
                 notes = e.notes
             }
             loaded = true
@@ -229,6 +236,8 @@ fun IdEditScreen(
             FieldSpacer()
             VaultTextField("Valid till (optional)", validTill, { validTill = it })
             FieldSpacer()
+            VaultTextField("Address (optional)", address, { address = it }, singleLine = false)
+            FieldSpacer()
             VaultTextField("Notes (optional)", notes, { notes = it }, singleLine = false)
             FieldSpacer()
             error?.let {
@@ -251,6 +260,7 @@ fun IdEditScreen(
                                 idNumber = idNumber.trim(),
                                 nameOnId = nameOnId.trim(),
                                 validTill = validTill.trim(),
+                                address = address.trim(),
                                 notes = notes.trim(),
                                 updatedAt = System.currentTimeMillis(),
                             )

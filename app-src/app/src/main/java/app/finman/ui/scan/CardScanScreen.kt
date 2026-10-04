@@ -12,8 +12,10 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -91,6 +93,36 @@ fun CardScanScreen(
         }
     }
 
+    // Two-sided capture: front first, then optionally the back (max 2 images).
+    var side by remember { mutableStateOf(1) }
+    var frontText by remember { mutableStateOf<String?>(null) }
+    var frontResult by remember { mutableStateOf<CardScanResult?>(null) }
+    var frontDone by remember { mutableStateOf(false) }
+    val scanOpen = remember { AtomicBoolean(true) }
+
+    /** Returns true when the front was accepted. Runs on the main thread. */
+    fun captureFront(text: String, lenient: Boolean): Boolean {
+        val r = extractCardData(text) ?: if (lenient) extractCardData(text, strict = false) else null
+        if (r == null) return false
+        frontText = text
+        frontResult = r
+        frontDone = true
+        scanOpen.set(false)
+        status = "Front captured. Scan the back, or tap Done."
+        return true
+    }
+
+    /** Back side: merge with the front and extract. Runs on the main thread. */
+    fun captureBack(text: String) {
+        val merged = listOfNotNull(frontText, text).joinToString("\n")
+        val r = extractCardData(merged) ?: extractCardData(merged, strict = false)
+        if (r != null) {
+            deliver(r)
+        } else {
+            status = "Couldn't read the back — hold steady, or tap Done."
+        }
+    }
+
     // Gallery fallback: pick a card photo and run the same OCR pipeline on it.
     var galleryBusy by remember { mutableStateOf(false) }
     val galleryPicker = rememberLauncherForActivityResult(
@@ -104,12 +136,12 @@ fun CardScanScreen(
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
                     galleryBusy = false
-                    val result = extractCardData(visionText.text)
-                        ?: extractCardData(visionText.text, strict = false)
-                    if (result != null) {
-                        deliver(result)
+                    if (side == 1) {
+                        if (!captureFront(visionText.text, lenient = true)) {
+                            status = "No card number found in that photo. Try a clearer shot."
+                        }
                     } else {
-                        status = "No card number found in that photo. Try a clearer shot."
+                        captureBack(visionText.text)
                     }
                 }
                 .addOnFailureListener {
@@ -185,8 +217,15 @@ fun CardScanScreen(
                                     )
                                     recognizer.process(input)
                                         .addOnSuccessListener { visionText ->
-                                            if (!delivered.get()) {
-                                                extractCardData(visionText.text)?.let { deliver(it) }
+                                            if (!delivered.get() && scanOpen.get()) {
+                                                mainHandler.post {
+                                                    if (delivered.get() || !scanOpen.get()) return@post
+                                                    if (side == 1) {
+                                                        captureFront(visionText.text, lenient = false)
+                                                    } else {
+                                                        captureBack(visionText.text)
+                                                    }
+                                                }
                                             }
                                         }
                                         .addOnFailureListener {
@@ -235,6 +274,29 @@ fun CardScanScreen(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        if (frontDone) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        side = 2
+                        frontDone = false
+                        scanOpen.set(true)
+                        status = "Now scan the back of the card"
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Scan back side") }
+                Button(
+                    onClick = { frontResult?.let { deliver(it) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Done") }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedButton(
             onClick = { galleryPicker.launch("image/*") },
             enabled = !galleryBusy,
@@ -242,7 +304,11 @@ fun CardScanScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
-            Text(if (galleryBusy) "Reading…" else "Choose from gallery instead")
+            Text(
+                if (galleryBusy) "Reading…"
+                else if (side == 2) "Choose back-side photo"
+                else "Choose from gallery instead",
+            )
         }
         Spacer(Modifier.height(16.dp))
     }

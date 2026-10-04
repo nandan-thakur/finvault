@@ -12,8 +12,10 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +51,7 @@ data class IdScanResult(
     val idType: String, // Aadhaar, PAN, Driving Licence, Passport, Voter ID, Other
     val idNumber: String,
     val nameOnId: String,
+    val address: String, // from the back side, when found
     val notes: String, // DOB etc.
 )
 
@@ -89,6 +92,35 @@ fun IdScanScreen(
         }
     }
 
+    // Two-sided capture: front first, then optionally the back (max 2 images).
+    var side by remember { mutableStateOf(1) }
+    var frontText by remember { mutableStateOf<String?>(null) }
+    var frontResult by remember { mutableStateOf<IdScanResult?>(null) }
+    var frontDone by remember { mutableStateOf(false) }
+    val scanOpen = remember { AtomicBoolean(true) }
+
+    /** Returns true when the front was accepted. Runs on the main thread. */
+    fun captureFront(text: String): Boolean {
+        val r = extractIdData(text) ?: return false
+        frontText = text
+        frontResult = r
+        frontDone = true
+        scanOpen.set(false)
+        status = "Front captured. Scan the back, or tap Done."
+        return true
+    }
+
+    /** Back side: merge with the front and extract. Runs on the main thread. */
+    fun captureBack(text: String) {
+        val merged = listOfNotNull(frontText, text).joinToString("\n")
+        val r = extractIdData(merged)
+        if (r != null) {
+            deliver(r)
+        } else {
+            status = "Couldn't read the back — hold steady, or tap Done."
+        }
+    }
+
     var galleryBusy by remember { mutableStateOf(false) }
     val galleryPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -101,11 +133,12 @@ fun IdScanScreen(
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
                     galleryBusy = false
-                    val result = extractIdData(visionText.text)
-                    if (result != null) {
-                        deliver(result)
+                    if (side == 1) {
+                        if (!captureFront(visionText.text)) {
+                            status = "No ID number found in that photo. Try a clearer shot."
+                        }
                     } else {
-                        status = "No ID number found in that photo. Try a clearer shot."
+                        captureBack(visionText.text)
                     }
                 }
                 .addOnFailureListener {
@@ -181,8 +214,15 @@ fun IdScanScreen(
                                     )
                                     recognizer.process(input)
                                         .addOnSuccessListener { visionText ->
-                                            if (!delivered.get()) {
-                                                extractIdData(visionText.text)?.let { deliver(it) }
+                                            if (!delivered.get() && scanOpen.get()) {
+                                                mainHandler.post {
+                                                    if (delivered.get() || !scanOpen.get()) return@post
+                                                    if (side == 1) {
+                                                        captureFront(visionText.text)
+                                                    } else {
+                                                        captureBack(visionText.text)
+                                                    }
+                                                }
                                             }
                                         }
                                         .addOnFailureListener {
@@ -220,6 +260,29 @@ fun IdScanScreen(
             color = if (modelError) MaterialTheme.colorScheme.error
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        if (frontDone) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        side = 2
+                        frontDone = false
+                        scanOpen.set(true)
+                        status = "Now scan the back of the ID"
+                    },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Scan back side") }
+                Button(
+                    onClick = { frontResult?.let { deliver(it) } },
+                    modifier = Modifier.weight(1f),
+                ) { Text("Done") }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         OutlinedButton(
             onClick = { galleryPicker.launch("image/*") },
             enabled = !galleryBusy,
@@ -227,7 +290,11 @@ fun IdScanScreen(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp),
         ) {
-            Text(if (galleryBusy) "Reading…" else "Choose from gallery instead")
+            Text(
+                if (galleryBusy) "Reading…"
+                else if (side == 2) "Choose back-side photo"
+                else "Choose from gallery instead",
+            )
         }
         Spacer(Modifier.height(16.dp))
     }
@@ -242,37 +309,62 @@ fun extractIdData(text: String): IdScanResult? {
     val upper = text.uppercase()
     val name = guessIdName(text)
     val notes = dobNotes(text)
+    val address = extractAddress(text)
 
     // PAN card: ABCDE1234F
     val pan = Regex("""\b[A-Z]{5}[0-9]{4}[A-Z]\b""").find(upper)?.value
     if (pan != null && ("PERMANENT ACCOUNT NUMBER" in upper || "INCOME TAX" in upper)) {
-        return IdScanResult("PAN", pan, name, notes)
+        return IdScanResult("PAN", pan, name, address, notes)
     }
     // Aadhaar: 12 digits (keyword-guarded so card numbers can't match)
     if ("AADHAAR" in upper || "UIDAI" in upper) {
         val aadhaar = Regex("""\b\d{4}\s?\d{4}\s?\d{4}\b""").find(text)
             ?.value?.filter(Char::isDigit)?.takeIf { it.length == 12 }
-        if (aadhaar != null) return IdScanResult("Aadhaar", aadhaar, name, notes)
+        if (aadhaar != null) return IdScanResult("Aadhaar", aadhaar, name, address, notes)
     }
     // Passport: 1 letter + 7 digits
     if ("PASSPORT" in upper) {
         val pp = Regex("""\b[A-Z][0-9]{7}\b""").find(upper)?.value
-        if (pp != null) return IdScanResult("Passport", pp, name, notes)
+        if (pp != null) return IdScanResult("Passport", pp, name, address, notes)
     }
     // Driving licence: state code + 13 digits (e.g. KA0120110001234)
     if ("DRIVING LICENCE" in upper || "DRIVING LICENSE" in upper || "DL NO" in upper) {
         val dl = Regex("""\b[A-Z]{2}\d{13}\b""").find(upper)?.value
             ?: Regex("""\b[A-Z]{2}-?\d{4,13}\b""").find(upper)?.value
-        if (dl != null) return IdScanResult("Driving Licence", dl, name, notes)
+        if (dl != null) return IdScanResult("Driving Licence", dl, name, address, notes)
     }
     // Voter ID / EPIC: 3 letters + 7 digits
     if ("ELECTION COMMISSION" in upper || "EPIC" in upper ||
         ("VOTER" in upper && "IDENTITY CARD" in upper)
     ) {
         val epic = Regex("""\b[A-Z]{3}[0-9]{7}\b""").find(upper)?.value
-        if (epic != null) return IdScanResult("Voter ID", epic, name, notes)
+        if (epic != null) return IdScanResult("Voter ID", epic, name, address, notes)
     }
     return null
+}
+
+/**
+ * Address block: from the "Address" label line, collect following lines until
+ * a 6-digit pincode line or a stop keyword (VID, issue date, ...). Works on
+ * merged front+back text — the back side usually carries the address.
+ */
+private fun extractAddress(text: String): String {
+    val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    val idx = lines.indexOfFirst { it.contains("address", ignoreCase = true) }
+    if (idx < 0) return ""
+    val out = mutableListOf<String>()
+    // Same-line remainder after "Address:" / "Address".
+    val sameLine = lines[idx].substringAfter("address", "").trimStart(':', '-', ' ').trim()
+    if (sameLine.isNotEmpty()) out += sameLine
+    val stop = listOf("VID", "ISSUE DATE", "DATE OF BIRTH", "DOB", "MOBILE", "SIGNATURE", "HOLDER")
+    for (l in lines.drop(idx + 1)) {
+        val u = l.uppercase()
+        if (stop.any { it in u }) break
+        if (u.contains("ADDRESS")) break // another label
+        out += l
+        if (Regex("""\b\d{6}\b""").containsMatchIn(l)) break
+    }
+    return out.joinToString(", ").take(300).trim().trimEnd(',')
 }
 
 /** First all-caps multi-word line without digits — usually the holder's name. */
