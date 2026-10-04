@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -139,7 +141,7 @@ tasks.register("ensureDebugKeystore") {
     outputs.file(ks)
     doLast {
         if (!ks.exists()) {
-            ks.writeBytes(java.util.Base64.getMimeDecoder().decode(finmanDebugKeystoreBase64))
+            ks.writeBytes(Base64.getMimeDecoder().decode(finmanDebugKeystoreBase64))
         }
     }
 }
