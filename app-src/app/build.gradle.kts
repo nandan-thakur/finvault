@@ -13,8 +13,21 @@ android {
         applicationId = "app.finman"
         minSdk = 29
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.3.0"
+    }
+
+    // Fixed debug keystore (base64, committed as text): every CI build signs
+    // with the same cert, so updates install cleanly and the SHA-1 is stable
+    // for the Google Cloud OAuth client (Drive backup).
+    // SHA-1: 25:35:1C:3A:52:08:9E:30:74:8F:8E:8C:38:C6:0B:75:F3:5A:A7:6D
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -117,3 +130,17 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
+
+// ---- Fixed debug keystore (see comment above) ----
+val finmanDebugKeystoreBase64 = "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"
+
+tasks.register("ensureDebugKeystore") {
+    val ks = file("debug.keystore")
+    outputs.file(ks)
+    doLast {
+        if (!ks.exists()) {
+            ks.writeBytes(java.util.Base64.getMimeDecoder().decode(finmanDebugKeystoreBase64))
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn("ensureDebugKeystore") }

@@ -74,6 +74,7 @@ object DriveBackupManager {
         } else {
             drive.files().create(metadata, content).setFields("id").execute()
         }
+        BackupStatus.recordBackup(context)
         return "Backed up ${formatSize(blob.size.toLong())} to Google Drive."
     }
 
@@ -88,17 +89,8 @@ object DriveBackupManager {
         } catch (e: Exception) {
             throw IllegalStateException("Wrong passphrase or corrupt backup.")
         }
-        FinManDatabase.close()
-        val dbFile = context.getDatabasePath("finman.db")
-        // Keep a safety copy of the current DB before overwriting.
-        if (dbFile.exists()) {
-            dbFile.copyTo(context.getDatabasePath("finman.db.pre-restore"), overwrite = true)
-        }
-        dbFile.writeBytes(plain)
-        // Drop any -wal/-shm journals from the old DB so the restored file opens cleanly.
-        for (suffix in listOf("-wal", "-shm", "-journal")) {
-            context.getDatabasePath("finman.db$suffix").delete()
-        }
+        BackupFiles.restoreDbFromPlainBytes(context, plain)
+        BackupStatus.recordBackup(context)
         return "Vault restored from Drive backup."
     }
 

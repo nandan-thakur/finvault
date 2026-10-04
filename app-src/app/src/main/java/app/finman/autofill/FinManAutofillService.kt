@@ -36,6 +36,15 @@ class FinManAutofillService : AutofillService() {
         cancellationSignal: CancellationSignal,
         callback: FillCallback,
     ) {
+        try {
+            handleFillRequest(request, callback)
+        } catch (e: Exception) {
+            // Never crash the system autofill flow; just decline.
+            runCatching { callback.onFailure("FinMan autofill error") }
+        }
+    }
+
+    private fun handleFillRequest(request: FillRequest, callback: FillCallback) {
         val context = applicationContext
         val structure = request.fillContexts.lastOrNull()?.structure
         if (structure == null) {
@@ -46,7 +55,7 @@ class FinManAutofillService : AutofillService() {
         for (i in 0 until structure.windowNodeCount) {
             collectFields(structure.getWindowNodeAt(i).rootViewNode, fields)
         }
-        val pkg = structure.activityComponent.packageName
+        val pkg = structure.activityComponent?.packageName ?: ""
 
         if (!AutofillSession.isActive(context)) {
             callback.onSuccess(lockedResponse(context, fields))

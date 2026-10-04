@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
@@ -140,7 +141,10 @@ fun VaultTextField(
 fun FieldSpacer() = Spacer(Modifier.height(12.dp))
 
 @Composable
-fun EmptyListHint(text: String) {
+fun EmptyListHint(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -148,10 +152,20 @@ fun EmptyListHint(text: String) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
+        if (icon != null) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(48.dp),
+                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+            )
+            Spacer(Modifier.height(16.dp))
+        }
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
     }
 }
