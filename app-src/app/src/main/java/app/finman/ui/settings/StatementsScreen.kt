@@ -48,7 +48,8 @@ import app.finman.data.FetchAttention
 import app.finman.data.GmailSender
 import app.finman.data.Person
 import app.finman.data.StatementCard
-import app.finman.finance.CC_BANK_SPECS
+import app.finman.finance.ALL_BANK_SPECS
+import app.finman.finance.kindOfBankId
 import app.finman.finance.PrepareOutcome
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
@@ -98,7 +99,7 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
         persons.find { it.id == id }?.name ?: "Unassigned"
 
     fun bankLabel(bankId: String, fallback: String): String =
-        CC_BANK_SPECS.find { it.id == bankId }?.displayName ?: fallback
+        ALL_BANK_SPECS.find { it.id == bankId }?.displayName ?: fallback
 
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
@@ -159,7 +160,7 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
                     TextButton(onClick = { showAddCard = true }) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
-                        Text("Add card")
+                        Text("Add card or account")
                     }
                 }
             }
@@ -259,7 +260,7 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
                     Text(
-                        "For the future statement fetcher. Nothing is fetched yet.",
+                        "Sender addresses the fetcher searches. Edit if your bank changes theirs.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -270,7 +271,7 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     FieldSpacer()
-                    CC_BANK_SPECS.forEach { spec ->
+                    ALL_BANK_SPECS.forEach { spec ->
                         SenderRow(
                             specId = spec.id,
                             displayName = spec.displayName,
@@ -539,7 +540,7 @@ private fun AddCardDialog(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var specId by remember { mutableStateOf(CC_BANK_SPECS.first().id) }
+    var specId by remember { mutableStateOf(ALL_BANK_SPECS.first().id) }
     var bankMenu by remember { mutableStateOf(false) }
     var last4 by remember { mutableStateOf("") }
     var nickname by remember { mutableStateOf("") }
@@ -549,16 +550,16 @@ private fun AddCardDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Add card") },
+        title = { Text("Add card or account") },
         text = {
             Column {
                 Text("Bank", style = MaterialTheme.typography.bodySmall)
                 OutlinedButton(onClick = { bankMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(CC_BANK_SPECS.find { it.id == specId }?.displayName.orEmpty(), modifier = Modifier.weight(1f))
+                    Text(ALL_BANK_SPECS.find { it.id == specId }?.displayName.orEmpty(), modifier = Modifier.weight(1f))
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                 }
                 DropdownMenu(expanded = bankMenu, onDismissRequest = { bankMenu = false }) {
-                    CC_BANK_SPECS.forEach { spec ->
+                    ALL_BANK_SPECS.forEach { spec ->
                         DropdownMenuItem(
                             text = { Text(spec.displayName) },
                             onClick = { specId = spec.id; bankMenu = false },
@@ -616,7 +617,7 @@ private fun AddCardDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val spec = CC_BANK_SPECS.find { it.id == specId } ?: return@TextButton
+                val spec = ALL_BANK_SPECS.find { it.id == specId } ?: return@TextButton
                 val now = System.currentTimeMillis()
                 scope.launch(Dispatchers.IO) {
                     dao.insertCard(
@@ -852,11 +853,11 @@ private fun RetryAttentionDialog(
         trying = true
         error = null
         scope.launch(Dispatchers.IO) {
-            val spec = CC_BANK_SPECS.find { it.id == item.bankId }
+            val spec = ALL_BANK_SPECS.find { it.id == item.bankId }
             val outcome = try {
                 prepareStatementImport(
                     dao, context, item.fileName, item.bankId, spec?.displayName,
-                    typedPassword = pw, savePassword = true,
+                    typedPassword = pw, savePassword = true, kind = kindOfBankId(item.bankId),
                 ) { java.io.File(fetchDir(context), item.storedName).inputStream() }
             } catch (e: Exception) {
                 PrepareOutcome.Failed(e.message ?: "unexpected error")
