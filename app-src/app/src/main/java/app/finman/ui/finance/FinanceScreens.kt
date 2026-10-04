@@ -67,6 +67,8 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.material.icons.filled.PieChart
+import androidx.compose.material.icons.filled.UploadFile
 
 private enum class MoneySection { DASHBOARD, TRANSACTIONS, STATEMENTS }
 
@@ -341,7 +343,7 @@ private fun DashboardSection(
             Spacer(Modifier.height(8.dp))
         }
         if (byCategory.isEmpty()) {
-            item { EmptyListHint("No spending this month.\nTap + to import a statement PDF.") }
+            item { EmptyListHint("No spending this month.\nTap + to import a statement PDF.", Icons.Filled.PieChart) }
         } else {
             val max = byCategory.first().second.coerceAtLeast(1)
             items(byCategory) { (cat, amt) ->
@@ -441,24 +443,26 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao, month: YearMont
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(txns, key = { it.id }) { t ->
                 val date = Instant.ofEpochMilli(t.date).atZone(zone).toLocalDate()
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(t.description.take(40), fontWeight = FontWeight.Medium)
+                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(t.description.take(40), fontWeight = FontWeight.Medium)
+                            Text(
+                                "${date.format(dateFmt)} · ${t.category} · ${t.bankName}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                         Text(
-                            "${date.format(dateFmt)} · ${t.category}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            (if (t.amountPaise < 0) "−" else "+") + formatRupees(kotlin.math.abs(t.amountPaise)),
+                            fontWeight = FontWeight.Bold,
+                            color = if (t.amountPaise < 0) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.primary,
                         )
                     }
-                    Text(
-                        (if (t.amountPaise < 0) "−" else "+") + formatRupees(kotlin.math.abs(t.amountPaise)),
-                        fontWeight = FontWeight.Medium,
-                        color = if (t.amountPaise < 0) MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.primary,
-                    )
                 }
             }
         }
@@ -475,7 +479,7 @@ private fun StatementsSection(dao: app.finman.data.FinanceDao) {
     val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
 
     if (statements.isEmpty()) {
-        EmptyListHint("No statements imported yet.\nTap + to import your first PDF.")
+        EmptyListHint("No statements imported yet.\nTap + to import your first PDF.", Icons.Filled.UploadFile)
     } else {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(statements, key = { it.id }) { s ->

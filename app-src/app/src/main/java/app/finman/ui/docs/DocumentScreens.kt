@@ -87,7 +87,7 @@ fun DocumentsTab() {
     Column(modifier = Modifier.fillMaxSize()) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (docs.isEmpty()) {
-                EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.")
+                EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)
             } else {
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
                     items(docs, key = { it.id }) { doc ->
