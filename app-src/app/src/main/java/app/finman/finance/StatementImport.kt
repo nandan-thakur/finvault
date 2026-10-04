@@ -81,7 +81,12 @@ suspend fun prepareStatementImport(
     // Prefer the detected bank; fall back to the user's pick when detection
     // only yields the generic label.
     val bankName = if (detectedName == "Credit Card") bankDisplayName ?: detectedName else detectedName
-    if (txns.isEmpty()) return PrepareOutcome.Failed("No transactions recognized. This layout isn't supported yet.")
+    // Zero-spend months are valid: import them as empty statements so they
+    // don't nag the fetch queue forever. Only the generic fallback (bank not
+    // detected at all) is still a failure.
+    if (txns.isEmpty() && detectedName == "Credit Card") {
+        return PrepareOutcome.Failed("No transactions recognized. This layout isn't supported yet.")
+    }
 
     // Resolve the card: match by bank + auto-detected last digits, else create
     // a new one (person assigned later via the "whose card" prompt / manager).

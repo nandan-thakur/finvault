@@ -159,9 +159,13 @@ class SbiCardParser : StatementParser {
 // ---------- Axis ----------
 
 /**
- * Axis credit card (verified on Flipkart Axis VISA). PDF text extraction emits
- * the table column-major: a DATE block, then a TRANSACTION DETAILS block, then
- * an AMOUNT block. Rows are rebuilt by zipping the three blocks by index.
+ * Axis credit card. Two table shapes seen in the wild:
+ * - Flipkart Axis VISA: PDF text extraction emits the table column-major —
+ *   a DATE block, then a TRANSACTION DETAILS block, then an AMOUNT block
+ *   (after a `CASHBACK EARNED` line). Rows are rebuilt by zipping the three
+ *   blocks by index.
+ * - My Zone: row-major inside the transaction table — a date line starts a
+ *   record, description lines accumulate, `<amount> Dr|Cr` ends it.
  * Amounts carry `Dr` (debit) / `Cr` (credit).
  */
 class AxisCcParser : StatementParser {
@@ -185,6 +189,10 @@ class AxisCcParser : StatementParser {
 
     override fun parse(text: String): List<ParsedTxn> {
         val lines = text.lines().map { it.trim() }
+        return parseColumnMajor(lines).ifEmpty { parseRowMajor(lines) }
+    }
+
+    private fun parseColumnMajor(lines: List<String>): List<ParsedTxn> {
         val dates = block(lines, "DATE", "TRANSACTION DETAILS")
             .filter { dateLine.matches(it) }
         val descs = block(lines, "TRANSACTION DETAILS", "MERCHANT CATEGORY")
@@ -209,6 +217,49 @@ class AxisCcParser : StatementParser {
             val (amount, credit) = amounts[i]
             val paise = paiseOf(amount, credit)
             if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+        }
+        return out
+    }
+
+    /** Row-major fallback (My Zone card): records run date → desc… → amount
+     * inside the transaction table (after `AMOUNT (Rs.)`, before the end
+     * marker). Card header lines (`Card No:`, masked number, `Name`, holder)
+     * are skipped. */
+    private fun parseRowMajor(lines: List<String>): List<ParsedTxn> {
+        val si = lines.indexOfFirst { it == "AMOUNT (Rs.)" }
+        if (si < 0) return emptyList()
+        val ei = lines.withIndex().indexOfFirst { (i, l) -> i > si && l.startsWith("**** End of Statement") }
+        val region = if (ei < 0) lines.subList(si + 1, lines.size) else lines.subList(si + 1, ei)
+        val out = mutableListOf<ParsedTxn>()
+        var curDate: String? = null
+        val curDesc = StringBuilder()
+        for (l in region) {
+            if (l.isEmpty()) continue
+            when {
+                dateLine.matches(l) -> {
+                    // A new date abandons any amount-less record before it.
+                    curDate = l
+                    curDesc.clear()
+                }
+                curDate != null && amountLine.matchEntire(l) != null -> {
+                    val m = amountLine.matchEntire(l)!!
+                    val date = parseDate(curDate!!)
+                    val desc = cleanDescription(curDesc.toString())
+                    val amount = parseAmount(m.groupValues[1])
+                    if (date != null && desc.isNotEmpty() && amount != null) {
+                        val paise = paiseOf(amount, m.groupValues[2] == "Cr")
+                        if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+                    }
+                    curDate = null
+                    curDesc.clear()
+                }
+                curDate != null && (cardLine.matches(l) || l == "Card No:" || l == "Name") -> Unit
+                curDate != null -> {
+                    if (curDesc.isNotEmpty()) curDesc.append(' ')
+                    curDesc.append(l)
+                }
+                // Outside a record: card header lines — ignore.
+            }
         }
         return out
     }
@@ -267,13 +318,15 @@ class HdfcCcParser : StatementParser {
 // ---------- ICICI ----------
 
 /**
- * ICICI credit card. Rows:
- *   `02/09/2026 14098290487 AMAZON PAY IN E COMMERC BANGALORE`
- *   `IN`
- *   `35 704.00`
- * A date+serial line starts a record; a `<reward-points> <amount> [CR]` line
- * ends it (the amount can also sit on the date line itself, e.g. payments).
- * Trailing `CR` = credit (money in).
+ * ICICI credit card. Two row shapes seen in the wild:
+ * - Amazon: `02/09/2026 14098290487 AMAZON PAY ...` / `IN` / `35 704.00`
+ *   (date+serial+desc on one line, then `<points> <amount> [CR]`).
+ * - MakeMyTrip co-brand: date, serial, description, points and amount each on
+ *   their own line (`03/05/2026` / `13342935304` / `BBPS Payment received` /
+ *   `0` / `9,096.63 CR`).
+ * A date line (alone or with serial+desc) starts a record; an amount line
+ * (`<points> <amount> [CR]` or just `<amount> [CR]`) ends it. Trailing `CR` =
+ * credit (money in).
  */
 class IciciCcParser : StatementParser {
     override val bankName = "ICICI Credit Card"
@@ -283,17 +336,18 @@ class IciciCcParser : StatementParser {
             (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
 
     private val rowStart = Regex("""^(\d{2}/\d{2}/\d{4})\s+\d+\s+(.+)$""")
+    private val dateOnly = Regex("""^(\d{2}/\d{2}/\d{4})$""")
     private val amountLine = Regex("""^(-?\d+)\s+([\d,]+\.\d{2})(\s+CR)?$""")
-    private val trailingAmount = Regex("""-?\d+\s+[\d,]+\.\d{2}(\s+CR)?$""")
+    private val amountOnly = Regex("""^([\d,]+\.\d{2})(\s+CR)?$""")
+    private val serialLike = Regex("""^[\dX*]{6,}$""")
+    /** Trailing `[<points> ]<amount> [CR]` — points are optional (MMT layout). */
+    private val trailingAmount = Regex("""(?:(\d+)\s+)?(-?[\d,]+\.\d{2})(\s+CR)?\s*$""", RegexOption.IGNORE_CASE)
 
     private fun emit(dateRaw: String, descRaw: String, out: MutableList<ParsedTxn>) {
         val m = trailingAmount.find(descRaw.trim()) ?: return
-        val credit = m.value.trimEnd().endsWith("CR", ignoreCase = true)
-        // "<reward-points> <amount> [CR]" — the amount is the last numeric token.
-        val numPart = m.value.replace(Regex("""\s*CR\s*$""", RegexOption.IGNORE_CASE), "")
-            .trim().split(Regex("""\s+""")).last()
-        val amount = parseAmount(numPart) ?: return
-        val desc = cleanDescription(trailingAmount.replace(descRaw, "").trim())
+        val credit = m.groupValues[3].trim().equals("CR", ignoreCase = true)
+        val amount = parseAmount(m.groupValues[2]) ?: return
+        val desc = cleanDescription(descRaw.substring(0, m.range.first).trim())
         if (desc.isEmpty()) return
         val date = parseDate(dateRaw) ?: return
         val paise = paiseOf(amount, credit)
@@ -319,12 +373,20 @@ class IciciCcParser : StatementParser {
                 curDesc.append(start.groupValues[2])
                 continue
             }
+            if (dateOnly.matchEntire(line) != null) {
+                flush()
+                curDate = line
+                continue
+            }
             if (curDate != null) {
-                if (amountLine.matchEntire(line) != null) {
-                    curDesc.append(' ').append(line)
-                    flush()
-                } else {
-                    curDesc.append(' ').append(line)
+                when {
+                    amountLine.matchEntire(line) != null ||
+                        amountOnly.matchEntire(line) != null -> {
+                        curDesc.append(' ').append(line)
+                        flush()
+                    }
+                    serialLike.matches(line) -> Unit // serial / masked card numbers
+                    else -> curDesc.append(' ').append(line)
                 }
             }
         }
