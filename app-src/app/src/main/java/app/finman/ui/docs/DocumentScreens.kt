@@ -84,7 +84,7 @@ fun DocumentsTab() {
         },
     )
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (docs.isEmpty()) {
                 EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)

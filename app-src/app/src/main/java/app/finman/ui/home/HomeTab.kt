@@ -108,10 +108,12 @@ fun HomeTab(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState()),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp),
     ) {
         // Invisible host so the "Add document" quick action can open the picker.
         DocumentPickerHost()
+        Spacer(Modifier.height(8.dp))
         // Vault health
         Card(
             modifier = Modifier.fillMaxWidth(),

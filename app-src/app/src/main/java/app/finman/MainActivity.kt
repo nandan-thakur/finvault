@@ -35,7 +35,6 @@ import app.finman.ui.passwords.PasswordDetailScreen
 import app.finman.ui.passwords.PasswordEditScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
-import app.finman.ui.settings.SettingsScreen
 import app.finman.ui.theme.FinManTheme
 
 /**
@@ -109,12 +108,8 @@ class MainActivity : FragmentActivity() {
                                         scanToNewCard = true
                                         nav.navigate("cardScan")
                                     },
-                                    onOpenSettings = { nav.navigate("settings") },
                                     onLock = { lock() },
                                 )
-                            }
-                            composable("settings") {
-                                SettingsScreen(onBack = { nav.popBackStack() })
                             }
                             composable(
                                 "cardDetail/{id}",
