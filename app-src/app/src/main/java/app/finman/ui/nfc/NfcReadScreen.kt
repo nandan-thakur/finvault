@@ -49,6 +49,7 @@ fun NfcReadScreen(
     val activity = context as? Activity
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var status by remember { mutableStateOf("Hold your card against the back of the phone…") }
+    var traceText by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
 
     DisposableEffect(activity) {
@@ -73,8 +74,10 @@ fun NfcReadScreen(
             }
             mainHandler.post { status = "Reading card…" }
             try {
-                val data = EmvReader.readCard(isoDep)
+                val trace = mutableListOf<String>()
+                val data = EmvReader.readCard(isoDep, trace)
                 mainHandler.post {
+                    traceText = trace.takeLast(8).joinToString("\n")
                     if (data != null && !done) {
                         done = true
                         onResult(
@@ -137,6 +140,14 @@ fun NfcReadScreen(
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyLarge,
             )
+            if (traceText.isNotEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    text = traceText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Spacer(Modifier.height(32.dp))
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) {
                 Text("Cancel")

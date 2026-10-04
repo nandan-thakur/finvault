@@ -249,7 +249,7 @@ fun CardScanScreen(
 }
 
 @Composable
-private fun ScanTopBar(onCancel: () -> Unit) {
+internal fun ScanTopBar(onCancel: () -> Unit) {
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()
