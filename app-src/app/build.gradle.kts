@@ -106,6 +106,10 @@ dependencies {
     implementation("androidx.camera:camera-view:1.3.4")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.1")
 
+    // NFC card reading: battle-tested open-source EMV contactless reader
+    // (devnied/EMV-NFC-Paycard-Enrollment, Apache 2.0). Pure Java, no Context needed.
+    implementation("com.github.devnied.emvnfccard:library:3.2.0")
+
     // Statement PDF import (on-device text extraction).
     // Excludes pdfbox's older BouncyCastle: we use bcprov-jdk18on 1.78.1
     // for both pdfbox (PDF passwords) and Argon2id (backup crypto).
