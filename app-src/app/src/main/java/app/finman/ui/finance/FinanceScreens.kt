@@ -33,6 +33,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,10 +56,12 @@ import app.finman.data.ImportedStatement
 import app.finman.data.Txn
 import app.finman.finance.Categorizer
 import app.finman.finance.ParsedTxn
+import app.finman.finance.BANK_PW_SPECS
 import app.finman.finance.PdfLockedException
 import app.finman.finance.PdfTextExtractor
 import app.finman.finance.PdfWrongPasswordException
-import app.finman.finance.detectCcParser
+import app.finman.finance.PwField
+import app.finman.finance.parseCcStatement
 import app.finman.finance.StatementKind
 import app.finman.finance.txnHash
 import app.finman.ui.components.ConfirmDeleteDialog
@@ -76,6 +83,7 @@ private enum class MoneySection { DASHBOARD, TRANSACTIONS, STATEMENTS }
 
 /** Money tab: dashboard, transactions, statement import. */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun MoneyTab() {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).financeDao() }
@@ -166,18 +174,23 @@ fun MoneyTab() {
         }
         is ImportState.NeedsPassword -> {
             var password by remember { mutableStateOf("") }
+            var showBuilder by remember { mutableStateOf(false) }
+            var spec by remember { mutableStateOf(BANK_PW_SPECS.first()) }
+            var fieldValues by remember { mutableStateOf<Map<PwField, String>>(emptyMap()) }
+            var builderError by remember { mutableStateOf<String?>(null) }
+            var trying by remember { mutableStateOf(false) }
             AlertDialog(
                 onDismissRequest = { importState = ImportState.Idle },
                 title = { Text("PDF is locked") },
                 text = {
                     Column {
-                        Text("Enter the statement password (often DOB/PAN combo).")
+                        Text("Enter the statement password, or build it from your details below.")
                         s.error?.let {
                             FieldSpacer()
                             Text(it, color = MaterialTheme.colorScheme.error)
                         }
                         FieldSpacer()
-                        androidx.compose.material3.OutlinedTextField(
+                        OutlinedTextField(
                             value = password,
                             onValueChange = { password = it },
                             label = { Text("PDF password") },
@@ -185,6 +198,106 @@ fun MoneyTab() {
                             visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
                             modifier = Modifier.fillMaxWidth(),
                         )
+                        FieldSpacer()
+                        TextButton(onClick = { showBuilder = !showBuilder }) {
+                            Text(if (showBuilder) "Hide password builder" else "Build password from bank details")
+                        }
+                        if (showBuilder) {
+                            var expanded by remember { mutableStateOf(false) }
+                            ExposedDropdownMenuBox(
+                                expanded = expanded,
+                                onExpandedChange = { expanded = it },
+                            ) {
+                                OutlinedTextField(
+                                    value = spec.displayName,
+                                    onValueChange = {},
+                                    readOnly = true,
+                                    label = { Text("Bank") },
+                                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                                    modifier = Modifier.menuAnchor().fillMaxWidth(),
+                                )
+                                androidx.compose.material3.ExposedDropdownMenu(
+                                    expanded = expanded,
+                                    onDismissRequest = { expanded = false },
+                                ) {
+                                    BANK_PW_SPECS.forEach { b ->
+                                        DropdownMenuItem(
+                                            text = { Text(b.displayName) },
+                                            onClick = {
+                                                spec = b
+                                                fieldValues = emptyMap()
+                                                builderError = null
+                                                expanded = false
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            FieldSpacer()
+                            Text(
+                                spec.hint,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            spec.fields.forEach { f ->
+                                FieldSpacer()
+                                OutlinedTextField(
+                                    value = fieldValues[f].orEmpty(),
+                                    onValueChange = { v -> fieldValues = fieldValues + (f to v) },
+                                    label = { Text(f.label) },
+                                    placeholder = { Text(f.hint) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            builderError?.let {
+                                FieldSpacer()
+                                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            }
+                            FieldSpacer()
+                            androidx.compose.material3.OutlinedButton(
+                                onClick = {
+                                    trying = true
+                                    builderError = null
+                                    val st = s
+                                    val chosen = spec
+                                    val vals = fieldValues
+                                    scope.launch(Dispatchers.IO) {
+                                        val candidates = chosen.derive(vals).filter { it.isNotBlank() }
+                                        var ok: String? = null
+                                        for (cand in candidates) {
+                                            try {
+                                                context.contentResolver.openInputStream(st.uri)?.use { input ->
+                                                    PdfTextExtractor.extract(context, input, cand)
+                                                }
+                                                ok = cand
+                                                break
+                                            } catch (_: PdfWrongPasswordException) {
+                                                // try next candidate
+                                            } catch (_: PdfLockedException) {
+                                                // try next candidate
+                                            }
+                                        }
+                                        withContext(Dispatchers.Main) {
+                                            trying = false
+                                            val good = ok
+                                            if (good != null) {
+                                                importState = ImportState.Working
+                                                scope.launch(Dispatchers.IO) {
+                                                    runImport(context, dao, st.uri, st.fileName, st.kind, good) {
+                                                        importState = it
+                                                    }
+                                                }
+                                            } else {
+                                                builderError =
+                                                    "Tried ${candidates.size} combination(s) — none worked. Check the details and try again."
+                                            }
+                                        }
+                                    }
+                                },
+                                enabled = !trying,
+                            ) { Text(if (trying) "Trying…" else "Try unlocking") }
+                        }
                     }
                 },
                 confirmButton = {
@@ -296,18 +409,17 @@ private suspend fun runImport(
             PdfTextExtractor.extract(context, input, password)
         } ?: throw IllegalStateException("Could not read the PDF.")
         if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        val parser = when (kind) {
-            StatementKind.CREDIT_CARD -> detectCcParser(text)
+        val (bankName, txns) = when (kind) {
+            StatementKind.CREDIT_CARD -> parseCcStatement(text)
             StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
         }
-        val txns = parser.parse(text)
         if (txns.isEmpty()) {
             throw IllegalStateException("No transactions recognized. This layout isn't supported yet.")
         }
         // Dedupe preview against existing hashes.
         val fresh = txns.filter { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) == 0 }
         withContext(Dispatchers.Main) {
-            setState(ImportState.Preview(uri, fileName, parser.bankName, fresh.ifEmpty { txns }))
+            setState(ImportState.Preview(uri, fileName, bankName, fresh.ifEmpty { txns }))
         }
     } catch (e: PdfLockedException) {
         withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null, kind)) }

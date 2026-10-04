@@ -4,17 +4,21 @@ import java.math.BigDecimal
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
- * Best-effort on-device statement parsers. Indian statement layouts vary
- * widely, so these are explicitly BETA: the import screen always shows what
- * was parsed before anything is saved, and a bad import can be deleted.
+ * On-device statement parsers. Indian statement layouts vary per bank, so each
+ * bank gets its own parser written against a real statement layout (verified
+ * 2026-10-04 against sample PDFs). Nothing leaves the phone: PdfBox-Android
+ * extracts text, these Kotlin engines parse it, and the user previews
+ * everything before save.
  *
- * Phase 1: CREDIT_CARD statements (HDFC / ICICI / SBI Card / Axis + generic).
+ * Phase 1: CREDIT_CARD statements (HSBC / SBI Card / Axis / HDFC / ICICI +
+ * IndusInd beta + generic fallback).
  * Phase 2: BANK (savings/current) statements — see STATEMENT_PLAN.md.
  *
  * Sign convention: negative = money out (spends), positive = money in
- * (payments, refunds — usually marked "Cr" on card statements).
+ * (payments, refunds, cashback).
  */
 enum class StatementKind { CREDIT_CARD, BANK }
 
@@ -31,7 +35,6 @@ interface StatementParser {
     fun parse(text: String): List<ParsedTxn>
 }
 
-private val DATE_LEAD = Regex("""^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|\d{4}-\d{2}-\d{2})\s+(.*)$""")
 private val AMOUNT_TOKEN = Regex("""\d[\d,]*\.\d{2}""")
 private val CR_MARKER = Regex("""\bcr\b""", RegexOption.IGNORE_CASE)
 
@@ -48,9 +51,14 @@ private val DATE_FORMATS = listOf(
     DateTimeFormatter.ofPattern("d-M-yy"),
     DateTimeFormatter.ofPattern("d-M-yyyy"),
     DateTimeFormatter.ofPattern("yyyy-MM-dd"),
-    DateTimeFormatter.ofPattern("d MMM yy", java.util.Locale.ENGLISH),
-    DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH),
-    DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale.ENGLISH),
+    DateTimeFormatter.ofPattern("d MMM yy", Locale.ENGLISH),
+    DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH),
+    DateTimeFormatter.ofPattern("d MMMM yyyy", Locale.ENGLISH),
+)
+
+private val MONTHS = mapOf(
+    "JAN" to 1, "FEB" to 2, "MAR" to 3, "APR" to 4, "MAY" to 5, "JUN" to 6,
+    "JUL" to 7, "AUG" to 8, "SEP" to 9, "OCT" to 10, "NOV" to 11, "DEC" to 12,
 )
 
 private fun parseDate(raw: String): LocalDate? {
@@ -68,20 +76,288 @@ private fun parseDate(raw: String): LocalDate? {
 
 private fun parseAmount(raw: String): BigDecimal? =
     try {
+        // Strip both Western (12,345.00) and Indian (1,96,000.00) grouping.
         BigDecimal(raw.replace(",", ""))
     } catch (_: Exception) {
         null
     }
 
+private fun millisOf(date: LocalDate): Long =
+    date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private fun paiseOf(amount: BigDecimal, credit: Boolean): Long =
+    (if (credit) amount else amount.negate()).multiply(BigDecimal(100)).longValueExact()
+
+private fun cleanDescription(raw: String): String =
+    AMOUNT_TOKEN.replace(raw, " ").replace(Regex("""\s+"""), " ").trim().take(120)
+
+// ---------- HSBC ----------
+
 /**
- * Credit-card engine. Card statements print transaction tables whose rows are
- * frequently split across several PDF text lines (date on one line, merchant
- * on the next). So: a date-led line starts a record and following non-date
- * lines are joined to it until the next date-led line. The last amount token
- * on the joined record is the transaction amount.
+ * HSBC credit card. Rows: `12JUL MERCHANT ... 165.00` / `13JUL CASHBACK CREDIT 952.00 CR`.
+ * Date has no year — taken from the statement period ("13 JUL 2026  To 12 AUG 2026").
+ * One statement can list several cards; rows for all of them are parsed.
  */
+class HsbcCcParser : StatementParser {
+    override val bankName = "HSBC Credit Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean =
+        text.contains("HSBC", ignoreCase = true) &&
+            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
+
+    private val row = Regex("""^(\d{2})(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(.+?)\s+([\d,]+\.\d{2})\s*(CR)?$""", RegexOption.IGNORE_CASE)
+    private val periodEnd = Regex("""To\s+(\d{2})\s+([A-Za-z]{3})\s+(\d{4})""")
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val pe = periodEnd.find(text)
+        val endMonth = pe?.let { MONTHS[it.groupValues[2].uppercase()] } ?: LocalDate.now().monthValue
+        val endYear = pe?.groupValues?.get(3)?.toIntOrNull() ?: LocalDate.now().year
+        val out = mutableListOf<ParsedTxn>()
+        for (line in text.lines()) {
+            val m = row.matchEntire(line.trim()) ?: continue
+            val month = MONTHS[m.groupValues[2].uppercase()] ?: continue
+            val year = if (month > endMonth) endYear - 1 else endYear
+            val amount = parseAmount(m.groupValues[4]) ?: continue
+            val desc = cleanDescription(m.groupValues[3])
+            if (desc.isEmpty()) continue
+            val paise = paiseOf(amount, credit = m.groupValues[5].isNotEmpty())
+            if (paise != 0L) out += ParsedTxn(millisOf(LocalDate.of(year, month, m.groupValues[1].toInt())), desc, paise)
+        }
+        return out
+    }
+}
+
+// ---------- SBI Card ----------
+
+/**
+ * SBI Card. Rows: `03 Jul 26 CARD CASHBACK CREDIT 252.00 C` — trailing
+ * `C` = credit (money in), `D` = debit (money out).
+ */
+class SbiCardParser : StatementParser {
+    override val bankName = "SBI Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean =
+        text.contains("SBI Card", ignoreCase = true) || text.contains("SBICARD", ignoreCase = true)
+
+    private val row = Regex("""^(\d{2}\s+[A-Za-z]{3}\s+\d{2})\s+(.+?)\s+([\d,]+\.\d{2})\s+([CD])$""")
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val out = mutableListOf<ParsedTxn>()
+        for (line in text.lines()) {
+            val m = row.matchEntire(line.trim()) ?: continue
+            val date = parseDate(m.groupValues[1]) ?: continue
+            val amount = parseAmount(m.groupValues[3]) ?: continue
+            val desc = cleanDescription(m.groupValues[2])
+            if (desc.isEmpty()) continue
+            val paise = paiseOf(amount, credit = m.groupValues[4] == "C")
+            if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+        }
+        return out
+    }
+}
+
+// ---------- Axis ----------
+
+/**
+ * Axis credit card (verified on Flipkart Axis VISA). PDF text extraction emits
+ * the table column-major: a DATE block, then a TRANSACTION DETAILS block, then
+ * an AMOUNT block. Rows are rebuilt by zipping the three blocks by index.
+ * Amounts carry `Dr` (debit) / `Cr` (credit).
+ */
+class AxisCcParser : StatementParser {
+    override val bankName = "Axis Credit Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean =
+        text.contains("AXIS", ignoreCase = true) &&
+            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
+
+    private val dateLine = Regex("""^\d{2}/\d{2}/\d{4}$""")
+    private val cardLine = Regex("""^\d{6}\*{6}\d{4}$""")
+    private val amountLine = Regex("""^([\d,]+\.\d{2})\s+(Dr|Cr)$""")
+
+    private fun block(lines: List<String>, start: String, end: String): List<String> {
+        val si = lines.indexOfFirst { it == start }
+        if (si < 0) return emptyList()
+        val ei = lines.withIndex().indexOfFirst { (i, l) -> l == end && i > si }
+        if (ei < 0) return emptyList()
+        return lines.subList(si + 1, ei)
+    }
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val lines = text.lines().map { it.trim() }
+        val dates = block(lines, "DATE", "TRANSACTION DETAILS")
+            .filter { dateLine.matches(it) }
+        val descs = block(lines, "TRANSACTION DETAILS", "MERCHANT CATEGORY")
+            .filter { it.isNotEmpty() && !cardLine.matches(it) }
+        val amounts = mutableListOf<Pair<BigDecimal, Boolean>>()
+        val ai = lines.withIndex().indexOfFirst { (_, l) -> l == "CASHBACK EARNED" }
+        if (ai >= 0) {
+            for (l in lines.subList(ai + 1, lines.size)) {
+                if (l.isEmpty()) continue
+                val m = amountLine.matchEntire(l) ?: break
+                val a = parseAmount(m.groupValues[1]) ?: break
+                amounts += a to (m.groupValues[2] == "Cr")
+            }
+        }
+        val n = minOf(dates.size, descs.size, amounts.size)
+        if (n == 0) return emptyList()
+        val out = mutableListOf<ParsedTxn>()
+        for (i in 0 until n) {
+            val date = parseDate(dates[i]) ?: continue
+            val desc = descs[i].take(120)
+            if (desc.isEmpty()) continue
+            val (amount, credit) = amounts[i]
+            val paise = paiseOf(amount, credit)
+            if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+        }
+        return out
+    }
+}
+
+// ---------- HDFC ----------
+
+/**
+ * HDFC credit card. Rows look like:
+ *   `04/09/2026| 08:02 BPPY CC PAYMENT ... (Ref# ...) +  C 47,572.00 l`  (credit)
+ *   `11/09/2026| 12:40 YOUTUBEGOOGLEMUMBAI + 4  C 299.00 l`              (debit)
+ * The `+` before the ₹ (`C`) amount marks a credit; `+ <digits>` is reward
+ * points on a debit. Payment rows can wrap across lines, so continuation lines
+ * are joined first.
+ */
+class HdfcCcParser : StatementParser {
+    override val bankName = "HDFC Credit Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean =
+        text.contains("HDFC", ignoreCase = true) &&
+            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
+
+    private val rowStart = Regex("""^\d{2}/\d{2}/\d{4}\|""")
+    private val row = Regex("""^(\d{2}/\d{2}/\d{4})\|\s*\d{2}:\d{2}\s+(.+?)\s+\+\s+(?:(\d+)\s+)?C\s+([\d,]+\.\d{2})""")
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val records = mutableListOf<String>()
+        val cur = StringBuilder()
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            if (rowStart.containsMatchIn(line)) {
+                if (cur.isNotEmpty()) records += cur.toString()
+                cur.clear()
+                cur.append(line)
+            } else if (cur.isNotEmpty()) {
+                cur.append(' ').append(line)
+            }
+        }
+        if (cur.isNotEmpty()) records += cur.toString()
+        val out = mutableListOf<ParsedTxn>()
+        for (rec in records) {
+            val m = row.find(rec) ?: continue
+            val date = parseDate(m.groupValues[1]) ?: continue
+            val amount = parseAmount(m.groupValues[4]) ?: continue
+            val desc = cleanDescription(m.groupValues[2])
+            if (desc.isEmpty()) continue
+            // No reward-points group => the bare "+" is the credit marker.
+            val paise = paiseOf(amount, credit = m.groupValues[3].isEmpty())
+            if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+        }
+        return out
+    }
+}
+
+// ---------- ICICI ----------
+
+/**
+ * ICICI credit card. Rows:
+ *   `02/09/2026 14098290487 AMAZON PAY IN E COMMERC BANGALORE`
+ *   `IN`
+ *   `35 704.00`
+ * A date+serial line starts a record; a `<reward-points> <amount> [CR]` line
+ * ends it (the amount can also sit on the date line itself, e.g. payments).
+ * Trailing `CR` = credit (money in).
+ */
+class IciciCcParser : StatementParser {
+    override val bankName = "ICICI Credit Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean =
+        text.contains("ICICI", ignoreCase = true) &&
+            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
+
+    private val rowStart = Regex("""^(\d{2}/\d{2}/\d{4})\s+\d+\s+(.+)$""")
+    private val amountLine = Regex("""^(-?\d+)\s+([\d,]+\.\d{2})(\s+CR)?$""")
+    private val trailingAmount = Regex("""-?\d+\s+[\d,]+\.\d{2}(\s+CR)?$""")
+
+    private fun emit(dateRaw: String, descRaw: String, out: MutableList<ParsedTxn>) {
+        val m = trailingAmount.find(descRaw.trim()) ?: return
+        val credit = m.value.trimEnd().endsWith("CR", ignoreCase = true)
+        // "<reward-points> <amount> [CR]" — the amount is the last numeric token.
+        val numPart = m.value.replace(Regex("""\s*CR\s*$""", RegexOption.IGNORE_CASE), "")
+            .trim().split(Regex("""\s+""")).last()
+        val amount = parseAmount(numPart) ?: return
+        val desc = cleanDescription(trailingAmount.replace(descRaw, "").trim())
+        if (desc.isEmpty()) return
+        val date = parseDate(dateRaw) ?: return
+        val paise = paiseOf(amount, credit)
+        if (paise != 0L) out += ParsedTxn(millisOf(date), desc, paise)
+    }
+
+    override fun parse(text: String): List<ParsedTxn> {
+        val out = mutableListOf<ParsedTxn>()
+        var curDate: String? = null
+        val curDesc = StringBuilder()
+        fun flush() {
+            if (curDate != null && curDesc.isNotEmpty()) emit(curDate!!, curDesc.toString(), out)
+            curDate = null
+            curDesc.clear()
+        }
+        for (raw in text.lines()) {
+            val line = raw.trim()
+            if (line.isEmpty()) continue
+            val start = rowStart.matchEntire(line)
+            if (start != null) {
+                flush()
+                curDate = start.groupValues[1]
+                curDesc.append(start.groupValues[2])
+                continue
+            }
+            if (curDate != null) {
+                if (amountLine.matchEntire(line) != null) {
+                    curDesc.append(' ').append(line)
+                    flush()
+                } else {
+                    curDesc.append(' ').append(line)
+                }
+            }
+        }
+        flush()
+        return out
+    }
+}
+
+// ---------- IndusInd (beta: layout not yet verified) ----------
+
+/**
+ * IndusInd credit card. Password format confirmed; table layout not yet seen on
+ * a real statement, so this falls back to the generic engine until verified.
+ */
+class IndusIndCcParser : StatementParser {
+    override val bankName = "IndusInd Credit Card"
+    override val kind = StatementKind.CREDIT_CARD
+    override fun detect(text: String): Boolean = text.contains("IndusInd", ignoreCase = true)
+    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
+}
+
+// ---------- Generic fallback ----------
+
+/**
+ * Generic credit-card engine. Card statements print transaction tables whose
+ * rows are frequently split across several PDF text lines (date on one line,
+ * merchant on the next). So: a date-led line starts a record and following
+ * non-date lines are joined to it until the next date-led line. The last
+ * amount token on the joined record is the transaction amount.
+ */
+private val DATE_LEAD = Regex("""^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{1,2}\s+[A-Za-z]{3,9}\s+\d{2,4}|\d{4}-\d{2}-\d{2})\s+(.*)$""")
+
 private fun parseCcLines(lines: List<String>): List<ParsedTxn> {
-    val zone = ZoneId.systemDefault()
     val records = mutableListOf<String>()
     val cur = StringBuilder()
     for (rawLine in lines) {
@@ -108,12 +384,10 @@ private fun parseCcLines(lines: List<String>): List<ParsedTxn> {
         if (amounts.isEmpty()) continue
         val amount = amounts.last()
         val signed = if (CR_MARKER.containsMatchIn(rest)) amount else amount.negate()
-        val description = AMOUNT_TOKEN.replace(rest, " ").replace(Regex("""\s+"""), " ").trim()
-            .take(120)
+        val description = cleanDescription(rest)
         if (description.isEmpty()) continue
-        val millis = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val paise = signed.multiply(BigDecimal(100)).longValueExact()
-        if (paise != 0L) out += ParsedTxn(millis, description, paise)
+        if (paise != 0L) out += ParsedTxn(millisOf(date), description, paise)
     }
     return out
 }
@@ -124,7 +398,6 @@ private fun parseCcLines(lines: List<String>): List<ParsedTxn> {
  * fallback.
  */
 private fun parseBankLines(lines: List<String>): List<ParsedTxn> {
-    val zone = ZoneId.systemDefault()
     val out = mutableListOf<ParsedTxn>()
     var prevBalance: BigDecimal? = null
     for (rawLine in lines) {
@@ -149,53 +422,10 @@ private fun parseBankLines(lines: List<String>): List<ParsedTxn> {
             if (CR_MARKER.containsMatchIn(rest)) amount else amount.negate()
         }
         if (balance != null) prevBalance = balance
-        val millis = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val paise = signed.multiply(BigDecimal(100)).longValueExact()
-        if (paise != 0L) {
-            val description = AMOUNT_TOKEN.replace(rest, " ").replace(Regex("""\s+"""), " ")
-                .trim().take(120)
-            out += ParsedTxn(millis, description, paise)
-        }
+        if (paise != 0L) out += ParsedTxn(millisOf(date), cleanDescription(rest), paise)
     }
     return out
-}
-
-// ---------- Credit-card parsers (phase 1) ----------
-
-class HdfcCcParser : StatementParser {
-    override val bankName = "HDFC Credit Card"
-    override val kind = StatementKind.CREDIT_CARD
-    override fun detect(text: String): Boolean =
-        text.contains("HDFC", ignoreCase = true) &&
-            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
-    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
-}
-
-class IciciCcParser : StatementParser {
-    override val bankName = "ICICI Credit Card"
-    override val kind = StatementKind.CREDIT_CARD
-    override fun detect(text: String): Boolean =
-        text.contains("ICICI", ignoreCase = true) &&
-            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
-    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
-}
-
-class SbiCardParser : StatementParser {
-    override val bankName = "SBI Card"
-    override val kind = StatementKind.CREDIT_CARD
-    override fun detect(text: String): Boolean =
-        text.contains("SBI Card", ignoreCase = true) ||
-            text.contains("SBICARD", ignoreCase = true)
-    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
-}
-
-class AxisCcParser : StatementParser {
-    override val bankName = "Axis Credit Card"
-    override val kind = StatementKind.CREDIT_CARD
-    override fun detect(text: String): Boolean =
-        text.contains("AXIS", ignoreCase = true) &&
-            (text.contains("credit card", ignoreCase = true) || text.contains("card statement", ignoreCase = true))
-    override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
 }
 
 /** Last resort for credit-card statements: any date-led rows with amounts. */
@@ -206,11 +436,25 @@ class GenericCcParser : StatementParser {
     override fun parse(text: String): List<ParsedTxn> = parseCcLines(text.lines())
 }
 
-val CC_PARSERS: List<StatementParser> =
-    listOf(HdfcCcParser(), IciciCcParser(), SbiCardParser(), AxisCcParser(), GenericCcParser())
+val CC_PARSERS: List<StatementParser> = listOf(
+    HsbcCcParser(), SbiCardParser(), AxisCcParser(),
+    HdfcCcParser(), IciciCcParser(), IndusIndCcParser(),
+    GenericCcParser(),
+)
 
 fun detectCcParser(text: String): StatementParser =
     CC_PARSERS.first { it.detect(text) }
+
+/**
+ * Parse with fallback: if the detected bank parser finds nothing (e.g. an
+ * unseen layout variant), try the generic engine before giving up.
+ */
+fun parseCcStatement(text: String): Pair<String, List<ParsedTxn>> {
+    val parser = detectCcParser(text)
+    val txns = parser.parse(text)
+    if (txns.isNotEmpty() || parser is GenericCcParser) return parser.bankName to txns
+    return "Credit Card" to GenericCcParser().parse(text)
+}
 
 /** Hash for dedupe: date + abs amount + normalized description. */
 fun txnHash(dateMillis: Long, amountPaise: Long, description: String): String {
