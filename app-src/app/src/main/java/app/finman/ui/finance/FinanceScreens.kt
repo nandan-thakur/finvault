@@ -59,6 +59,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
 import app.finman.data.ImportedStatement
@@ -402,6 +403,7 @@ private sealed interface ImportState {
         val fileName: String,
         val bankName: String,
         val txns: List<ParsedTxn>,
+        val period: Pair<Long, Long>?,
     ) : ImportState
     data class Done(val imported: Int, val skipped: Int) : ImportState
     data class Error(val message: String) : ImportState
@@ -422,7 +424,7 @@ private suspend fun runImport(
             PdfTextExtractor.extract(context, input, password)
         } ?: throw IllegalStateException("Could not read the PDF.")
         if (text.isBlank()) throw IllegalStateException("No text found in this PDF (scanned image?).")
-        val (bankName, txns) = when (kind) {
+        val (bankName, txns, period) = when (kind) {
             StatementKind.CREDIT_CARD -> parseCcStatement(text)
             StatementKind.BANK -> throw IllegalStateException("Bank statements aren't supported yet — credit cards first.")
         }
@@ -432,7 +434,7 @@ private suspend fun runImport(
         // Dedupe preview against existing hashes.
         val fresh = txns.filter { dao.hashExists(txnHash(it.dateMillis, it.amountPaise, it.description)) == 0 }
         withContext(Dispatchers.Main) {
-            setState(ImportState.Preview(uri, fileName, bankName, fresh.ifEmpty { txns }))
+            setState(ImportState.Preview(uri, fileName, bankName, fresh.ifEmpty { txns }, period))
         }
     } catch (e: PdfLockedException) {
         withContext(Dispatchers.Main) { setState(ImportState.NeedsPassword(uri, fileName, null, kind)) }
@@ -453,6 +455,8 @@ private suspend fun commitImport(
             fileName = preview.fileName,
             importedAt = System.currentTimeMillis(),
             txnCount = preview.txns.size.toLong(),
+            periodStart = preview.period?.first,
+            periodEnd = preview.period?.second,
         ),
     )
     var skipped = 0
@@ -524,34 +528,113 @@ private fun RangeSel.label(zone: ZoneId): String {
     }
 }
 
+// ---- Filters: one tidy row (period + card/statement), owned independently per tab ----
+
+private sealed interface CardFilter {
+    data object All : CardFilter
+    data class Bank(val bankName: String) : CardFilter
+    data class Statement(val statementId: Long) : CardFilter
+}
+
+private fun periodLabelOf(start: Long?, end: Long?): String? {
+    if (start == null || end == null) return null
+    val zone = ZoneId.systemDefault()
+    val f = Instant.ofEpochMilli(start).atZone(zone).toLocalDate()
+    val t = Instant.ofEpochMilli(end).atZone(zone).toLocalDate().minusDays(1)
+    val short = DateTimeFormatter.ofPattern("d MMM")
+    val withYear = DateTimeFormatter.ofPattern("d MMM yyyy")
+    return "${f.format(short)} – ${t.format(if (f.year == t.year) short else withYear)}"
+}
+
+private fun ImportedStatement.periodLabel(): String? = periodLabelOf(periodStart, periodEnd)
+
+private fun CardFilter.label(statements: List<ImportedStatement>): String = when (this) {
+    is CardFilter.All -> "All cards"
+    is CardFilter.Bank -> bankName
+    is CardFilter.Statement -> statements.find { it.id == statementId }
+        ?.let { s -> "${s.bankName} · ${s.periodLabel() ?: s.fileName.take(20)}" }
+        ?: "Statement"
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PeriodBar(sel: RangeSel, onChange: (RangeSel) -> Unit) {
+private fun FilterBar(
+    range: RangeSel,
+    onRangeChange: (RangeSel) -> Unit,
+    cardFilter: CardFilter,
+    onCardFilterChange: (CardFilter) -> Unit,
+    statements: List<ImportedStatement>,
+) {
     val zone = ZoneId.systemDefault()
+    var periodOpen by remember { mutableStateOf(false) }
+    var cardOpen by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
-    val presets = listOf(
-        PeriodPreset.THIS_MONTH to "This month",
-        PeriodPreset.LAST_MONTH to "Last month",
-        PeriodPreset.LAST_3M to "3M",
-        PeriodPreset.LAST_6M to "6M",
-    )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(presets) { (p, name) ->
-            FilterChip(
-                selected = sel.preset == p,
-                onClick = { onChange(presetRange(p, zone)) },
-                label = { Text(name) },
-            )
+    val banks = remember(statements) { statements.map { it.bankName }.distinct() }
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+            OutlinedButton(onClick = { periodOpen = true }) {
+                Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(range.label(zone), maxLines = 1)
+            }
+            DropdownMenu(expanded = periodOpen, onDismissRequest = { periodOpen = false }) {
+                listOf(
+                    PeriodPreset.THIS_MONTH to "This month",
+                    PeriodPreset.LAST_MONTH to "Last month",
+                    PeriodPreset.LAST_3M to "Last 3 months",
+                    PeriodPreset.LAST_6M to "Last 6 months",
+                ).forEach { (p, name) ->
+                    DropdownMenuItem(
+                        text = { Text(name) },
+                        onClick = { onRangeChange(presetRange(p, zone)); periodOpen = false },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("Custom range…") },
+                    onClick = { periodOpen = false; showPicker = true },
+                )
+            }
         }
-        item {
-            FilterChip(
-                selected = sel.preset == PeriodPreset.CUSTOM,
-                onClick = { showPicker = true },
-                label = { Text(if (sel.preset == PeriodPreset.CUSTOM) sel.label(zone) else "Custom") },
-                leadingIcon = {
-                    Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-            )
+        Box(modifier = Modifier.weight(1f)) {
+            OutlinedButton(
+                onClick = { cardOpen = true },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    cardFilter.label(statements),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            DropdownMenu(
+                expanded = cardOpen,
+                onDismissRequest = { cardOpen = false },
+                modifier = Modifier.fillMaxWidth(0.85f),
+            ) {
+                DropdownMenuItem(
+                    text = { Text("All cards") },
+                    onClick = { onCardFilterChange(CardFilter.All); cardOpen = false },
+                )
+                banks.forEach { b ->
+                    DropdownMenuItem(
+                        text = { Text(b, fontWeight = FontWeight.Bold) },
+                        onClick = { onCardFilterChange(CardFilter.Bank(b)); cardOpen = false },
+                    )
+                    statements.filter { it.bankName == b }.forEach { s ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    s.periodLabel() ?: s.fileName.take(28),
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            },
+                            onClick = { onCardFilterChange(CardFilter.Statement(s.id)); cardOpen = false },
+                        )
+                    }
+                }
+            }
         }
     }
     if (showPicker) {
@@ -569,7 +652,7 @@ private fun PeriodBar(sel: RangeSel, onChange: (RangeSel) -> Unit) {
                             .atStartOfDay(zone).toInstant().toEpochMilli()
                         val to = Instant.ofEpochMilli(e).atZone(ZoneOffset.UTC).toLocalDate().plusDays(1)
                             .atStartOfDay(zone).toInstant().toEpochMilli()
-                        onChange(RangeSel(from, to, PeriodPreset.CUSTOM))
+                        onRangeChange(RangeSel(from, to, PeriodPreset.CUSTOM))
                     }
                     showPicker = false
                 }) { Text("OK") }
@@ -578,28 +661,8 @@ private fun PeriodBar(sel: RangeSel, onChange: (RangeSel) -> Unit) {
                 TextButton(onClick = { showPicker = false }) { Text("Cancel") }
             },
         ) {
-            DateRangePicker(state = state)
-        }
-    }
-}
-
-@Composable
-private fun BankChips(banks: List<String>, selected: String?, onSelect: (String?) -> Unit) {
-    if (banks.size <= 1) return
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            FilterChip(
-                selected = selected == null,
-                onClick = { onSelect(null) },
-                label = { Text("All cards") },
-            )
-        }
-        items(banks) { b ->
-            FilterChip(
-                selected = selected == b,
-                onClick = { onSelect(if (selected == b) null else b) },
-                label = { Text(b) },
-            )
+            // Fixed height: without it the calendar grows past the top of the screen.
+            DateRangePicker(state = state, modifier = Modifier.height(440.dp))
         }
     }
 }
@@ -614,11 +677,15 @@ private fun isPaymentLike(description: String): Boolean =
 private fun DashboardSection(dao: app.finman.data.FinanceDao) {
     val zone = ZoneId.systemDefault()
     var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
-    var bank by remember { mutableStateOf<String?>(null) }
-    val banks by dao.observeDistinctBanks().collectAsState(initial = emptyList())
+    var cardFilter by remember { mutableStateOf<CardFilter>(CardFilter.All) }
+    val statements by dao.observeStatements().collectAsState(initial = emptyList())
     val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
-    val filtered = remember(txns, bank) {
-        if (bank == null) txns else txns.filter { it.bankName == bank }
+    val filtered = remember(txns, cardFilter) {
+        when (val cf = cardFilter) {
+            is CardFilter.All -> txns
+            is CardFilter.Bank -> txns.filter { it.bankName == cf.bankName }
+            is CardFilter.Statement -> txns.filter { it.statementId == cf.statementId }
+        }
     }
 
     val spent = filtered.filter { it.amountPaise < 0 }.sumOf { -it.amountPaise }
@@ -639,9 +706,13 @@ private fun DashboardSection(dao: app.finman.data.FinanceDao) {
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            PeriodBar(range, onChange = { range = it })
-            Spacer(Modifier.height(8.dp))
-            BankChips(banks, bank, onSelect = { bank = it })
+            FilterBar(
+                range = range,
+                onRangeChange = { range = it },
+                cardFilter = cardFilter,
+                onCardFilterChange = { cardFilter = it },
+                statements = statements,
+            )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
                 SummaryCard("Spent", spent, MaterialTheme.colorScheme.error, Modifier.weight(1f))
@@ -748,15 +819,19 @@ private enum class TxnTypeFilter { ALL, SPENT, RECEIVED }
 private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
     val zone = ZoneId.systemDefault()
     var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
-    var bank by remember { mutableStateOf<String?>(null) }
+    var cardFilter by remember { mutableStateOf<CardFilter>(CardFilter.All) }
     var type by remember { mutableStateOf(TxnTypeFilter.ALL) }
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<Txn?>(null) }
-    val banks by dao.observeDistinctBanks().collectAsState(initial = emptyList())
+    val statements by dao.observeStatements().collectAsState(initial = emptyList())
     val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
-    val filtered = remember(txns, bank, type, query) {
+    val filtered = remember(txns, cardFilter, type, query) {
         txns.filter { t ->
-            (bank == null || t.bankName == bank) &&
+            (when (val cf = cardFilter) {
+                is CardFilter.All -> true
+                is CardFilter.Bank -> t.bankName == cf.bankName
+                is CardFilter.Statement -> t.statementId == cf.statementId
+            }) &&
                 when (type) {
                     TxnTypeFilter.ALL -> true
                     TxnTypeFilter.SPENT -> t.amountPaise < 0
@@ -770,7 +845,13 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
     val dateFmt = DateTimeFormatter.ofPattern("d MMM")
 
     Column(modifier = Modifier.fillMaxSize()) {
-        PeriodBar(range, onChange = { range = it })
+        FilterBar(
+            range = range,
+            onRangeChange = { range = it },
+            cardFilter = cardFilter,
+            onCardFilterChange = { cardFilter = it },
+            statements = statements,
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = query,
@@ -811,8 +892,6 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
                 )
             }
         }
-        Spacer(Modifier.height(8.dp))
-        BankChips(banks, bank, onSelect = { bank = it })
         Spacer(Modifier.height(4.dp))
         Text(
             "${filtered.size} transactions · ${range.label(zone)}",
@@ -937,6 +1016,13 @@ private fun StatementsSection(dao: app.finman.data.FinanceDao) {
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${s.bankName} statement", fontWeight = FontWeight.Medium)
+                            s.periodLabel()?.let { period ->
+                                Text(
+                                    period,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
                             Text(
                                 "${s.fileName.take(30)} · ${s.txnCount} txns · ${date.format(dateFmt)}",
                                 style = MaterialTheme.typography.bodySmall,

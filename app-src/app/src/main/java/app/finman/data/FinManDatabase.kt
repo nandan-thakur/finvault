@@ -20,7 +20,7 @@ import net.sqlcipher.database.SupportFactory
         CardEntry::class, PasswordEntry::class, IdEntry::class,
         DocumentEntry::class, ImportedStatement::class, Txn::class,
     ],
-    version = 4,
+    version = 5,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -78,6 +78,13 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `statements` ADD COLUMN `periodStart` INTEGER")
+                db.execSQL("ALTER TABLE `statements` ADD COLUMN `periodEnd` INTEGER")
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -92,7 +99,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
         }
 

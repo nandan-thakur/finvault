@@ -472,15 +472,44 @@ fun detectCcParser(text: String): StatementParser =
  * Parse with fallback: if the detected bank parser finds nothing (e.g. an
  * unseen layout variant), try the generic engine before giving up.
  */
-fun parseCcStatement(text: String): Pair<String, List<ParsedTxn>> {
+fun parseCcStatement(text: String): Triple<String, List<ParsedTxn>, Pair<Long, Long>?> {
     val parser = detectCcParser(text)
     val txns = parser.parse(text)
-    if (txns.isNotEmpty() || parser is GenericCcParser) return parser.bankName to txns
-    return "Credit Card" to GenericCcParser().parse(text)
+    val period = extractStatementPeriod(text)
+    if (txns.isNotEmpty() || parser is GenericCcParser) return Triple(parser.bankName, txns, period)
+    return Triple("Credit Card", GenericCcParser().parse(text), period)
 }
 
 /** Hash for dedupe: date + abs amount + normalized description. */
 fun txnHash(dateMillis: Long, amountPaise: Long, description: String): String {
     val norm = description.lowercase().replace(Regex("""[^a-z0-9]"""), "")
     return "$dateMillis|${kotlin.math.abs(amountPaise)}|$norm".hashCode().toString(16)
+}
+
+private val PERIOD_SLASH = Regex("""(\d{2}/\d{2}/\d{4})\s+[Tt]o\s+(\d{2}/\d{2}/\d{4})""")
+private val PERIOD_DMON = Regex("""(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})\s+[Tt]o\s+(\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4})""")
+
+/**
+ * Statement (billing-cycle) period, e.g. "23/04/2026 To 22/05/2026" or
+ * "13 JUL 2026 To 12 AUG 2026". Returns (startInclusive, endExclusive) millis,
+ * or null when the layout doesn't print one. A match on a line mentioning
+ * "period" is preferred; otherwise the first date-To-date pair wins.
+ */
+fun extractStatementPeriod(text: String): Pair<Long, Long>? {
+    var fallback: Pair<String, String>? = null
+    for (line in text.lines()) {
+        val m = PERIOD_SLASH.find(line) ?: PERIOD_DMON.find(line) ?: continue
+        val p = m.groupValues[1] to m.groupValues[2]
+        if ("period" in line.lowercase()) {
+            fallback = p
+            break
+        }
+        if (fallback == null) fallback = p
+    }
+    val (s, e) = fallback ?: return null
+    val start = parseDate(s) ?: return null
+    val end = parseDate(e) ?: return null
+    val zone = ZoneId.systemDefault()
+    return start.atStartOfDay(zone).toInstant().toEpochMilli() to
+        end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
 }

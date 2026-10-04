@@ -21,6 +21,21 @@
 7. **Trend on dashboard.** Per-month spend bars inside the selected period
    (cap 8 bars), alongside the existing category bars and top merchants.
 
+## v2 (2026-10-04, from device feedback)
+1. **Date picker cutoff fixed.** `DateRangePicker` gets a fixed 440dp height —
+   without it the dialog grows past the top of the screen.
+2. **Filters simplified.** The two scrolling chip rows (period presets + bank
+   chips) are replaced by a single `FilterBar`: one row, two dropdown buttons —
+   period (This month / Last month / 3M / 6M / Custom range…) and card/statement.
+3. **Statement periods stored + filterable.** `extractStatementPeriod()` reads the
+   billing cycle ("23/04/2026 To 22/05/2026", "13 JUL 2026 To 12 AUG 2026")
+   during import; `ImportedStatement` gained nullable `periodStart`/`periodEnd`
+   (DB v4→v5 migration, no data loss). The card dropdown lists each bank plus
+   its statements ("HDFC Credit Card · 23 Apr – 22 May"); dashboard and
+   transactions can filter by a single statement. Statements tab shows the
+   period under the bank name. Old imports without a period just show the file
+   name — no breakage.
+
 ## Explicitly out of this build
 - Tap-category/merchant drill-down into the filtered list (next iteration).
 - Statement-cycle (billing-cycle) periods instead of calendar months.
