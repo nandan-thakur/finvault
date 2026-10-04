@@ -1,0 +1,512 @@
+package app.finman.import
+
+import android.content.Context
+import android.net.Uri
+import app.finman.data.CardEntry
+import app.finman.data.FinManDatabase
+import app.finman.data.IdEntry
+import app.finman.data.PasswordEntry
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Imports logins + cards (+ notes/IDs) from other password managers.
+ *
+ * Supported exports (all plaintext — the user deletes the file after import):
+ * - Bitwarden: unencrypted JSON export (Tools → Export Vault, .json)
+ * - 1Password: 1PUX unencrypted export (.1pux zip) or CSV export
+ * - Dashlane: "Export your data to a CSV file" (zip of per-category CSVs)
+ * - Bitwarden CSV (lossy upstream: logins + notes only)
+ *
+ * Detection is by content, not file extension. Encrypted exports are refused
+ * with a clear message rather than misparsed.
+ */
+data class PmImportDraft(
+    val sourceName: String,
+    val logins: List<PasswordEntry>,
+    val cards: List<CardEntry>,
+    val ids: List<IdEntry>,
+    val skipped: Int,
+)
+
+sealed class PmImportException(message: String) : Exception(message) {
+    class UnsupportedFormat :
+        PmImportException("Couldn't recognize this file. Export an unencrypted JSON/CSV from Bitwarden, a 1PUX/CSV from 1Password, or the CSV zip from Dashlane.")
+    class EncryptedExport :
+        PmImportException("This export is encrypted. Export it again without a password (unencrypted) to import it here — then delete the file.")
+    class ParseFailed(detail: String) :
+        PmImportException("Couldn't read this export ($detail).")
+}
+
+fun parsePmExport(displayName: String, bytes: ByteArray): PmImportDraft {
+    if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
+        return parseZipExport(displayName, bytes)
+    }
+    val text = bytes.toString(Charsets.UTF_8).trimStart()
+    return when {
+        text.startsWith("{") -> parseBitwardenJson(displayName, text)
+        else -> parseCsvExport(displayName, text)
+    }
+}
+
+// ---------- ZIP (1PUX / Dashlane) ----------
+
+private fun readZipEntries(bytes: ByteArray): Map<String, ByteArray> {
+    val out = mutableMapOf<String, ByteArray>()
+    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+        var e = zip.nextEntry
+        while (e != null) {
+            if (!e.isDirectory) out[e.name.lowercase()] = zip.readBytes()
+            zip.closeEntry()
+            e = zip.nextEntry
+        }
+    }
+    return out
+}
+
+private fun parseZipExport(displayName: String, bytes: ByteArray): PmImportDraft {
+    val entries = try {
+        readZipEntries(bytes)
+    } catch (e: Exception) {
+        throw PmImportException.ParseFailed("not a readable zip")
+    }
+    return when {
+        entries.keys.any { it.endsWith("export.data") } -> parseOnePux(displayName, entries)
+        entries.keys.any { it.endsWith("credentials.csv") || it.endsWith("payments.csv") } ->
+            parseDashlaneZip(displayName, entries)
+        else -> throw PmImportException.UnsupportedFormat()
+    }
+}
+
+// ---------- Bitwarden JSON ----------
+
+private fun parseBitwardenJson(displayName: String, text: String): PmImportDraft {
+    val root = try {
+        JSONObject(text)
+    } catch (e: Exception) {
+        throw PmImportException.ParseFailed("invalid JSON")
+    }
+    if (root.optBoolean("encrypted", false)) throw PmImportException.EncryptedExport()
+    val items = root.optJSONArray("items") ?: throw PmImportException.UnsupportedFormat()
+    val logins = mutableListOf<PasswordEntry>()
+    val cards = mutableListOf<CardEntry>()
+    val ids = mutableListOf<IdEntry>()
+    var skipped = 0
+    for (i in 0 until items.length()) {
+        val item = items.optJSONObject(i) ?: continue
+        val name = item.optString("name", "").ifBlank { "Untitled" }
+        val notes = item.optString("notes", "")
+        when (item.optInt("type", 0)) {
+            1 -> { // login
+                val login = item.optJSONObject("login")
+                val uris = login?.optJSONArray("uris")
+                val url = (0 until (uris?.length() ?: 0))
+                    .mapNotNull { uris?.optJSONObject(it)?.optString("uri", "")?.ifBlank { null } }
+                    .firstOrNull().orEmpty()
+                val totp = login?.optString("totp", "").orEmpty()
+                val fullNotes = if (totp.isNotBlank()) {
+                    (notes + "\nTOTP: $totp").trim()
+                } else notes
+                logins += PasswordEntry(
+                    title = name,
+                    username = login?.optString("username", "").orEmpty(),
+                    password = login?.optString("password", "").orEmpty(),
+                    url = url,
+                    notes = fullNotes,
+                )
+            }
+            2 -> { // secure note → login entry with notes only
+                logins += PasswordEntry(title = "[Note] $name", username = "", password = "", notes = notes)
+            }
+            3 -> { // card
+                val card = item.optJSONObject("card")
+                val month = card?.optString("expMonth", "")?.toIntOrNull()?.takeIf { it in 1..12 } ?: 1
+                val yearRaw = card?.optString("expYear", "")?.toIntOrNull()
+                val year = when {
+                    yearRaw == null -> 2000
+                    yearRaw < 100 -> 2000 + yearRaw
+                    else -> yearRaw
+                }
+                val brand = card?.optString("brand", "").orEmpty()
+                cards += CardEntry(
+                    label = name,
+                    holderName = card?.optString("cardholderName", "").orEmpty(),
+                    number = card?.optString("number", "").orEmpty().filter(Char::isDigit),
+                    expiryMonth = month,
+                    expiryYear = year,
+                    cvv = card?.optString("code", "").orEmpty(),
+                    notes = if (brand.isNotBlank()) brand else "",
+                )
+            }
+            4 -> { // identity
+                val id = item.optJSONObject("identity")
+                val fullName = listOf(
+                    id?.optString("firstName", ""), id?.optString("middleName", ""), id?.optString("lastName", ""),
+                ).filter { it?.isNotBlank() == true }.joinToString(" ")
+                val addr = listOf(
+                    id?.optString("address1", ""), id?.optString("address2", ""), id?.optString("city", ""),
+                    id?.optString("state", ""), id?.optString("postalCode", ""), id?.optString("country", ""),
+                ).filter { it?.isNotBlank() == true }.joinToString(", ")
+                ids += IdEntry(
+                    idType = "Other",
+                    label = name,
+                    idNumber = "",
+                    nameOnId = fullName,
+                    notes = listOf(addr, notes).filter { it.isNotBlank() }.joinToString("\n"),
+                )
+            }
+            else -> skipped++
+        }
+    }
+    return PmImportDraft("Bitwarden", logins, cards, ids, skipped)
+}
+
+// ---------- 1Password 1PUX ----------
+
+private fun JSONObject.optNested(vararg keys: String): JSONObject? {
+    var cur: JSONObject? = this
+    for (k in keys) cur = cur?.optJSONObject(k)
+    return cur
+}
+
+private fun parseOnePux(displayName: String, entries: Map<String, ByteArray>): PmImportDraft {
+    val dataBytes = entries.entries.first { it.key.endsWith("export.data") }.value
+    val root = try {
+        JSONObject(dataBytes.toString(Charsets.UTF_8))
+    } catch (e: Exception) {
+        throw PmImportException.ParseFailed("invalid export.data")
+    }
+    val logins = mutableListOf<PasswordEntry>()
+    val cards = mutableListOf<CardEntry>()
+    val ids = mutableListOf<IdEntry>()
+    var skipped = 0
+    val accounts = root.optJSONArray("accounts") ?: JSONArray()
+    for (a in 0 until accounts.length()) {
+        val vaults = accounts.optJSONObject(a)?.optJSONArray("vaults") ?: continue
+        for (v in 0 until vaults.length()) {
+            val items = vaults.optJSONObject(v)?.optJSONArray("items") ?: continue
+            for (i in 0 until items.length()) {
+                val item = items.optJSONObject(i) ?: continue
+                val overview = item.optJSONObject("overview")
+                val title = overview?.optString("title", "")?.ifBlank { "Untitled" } ?: "Untitled"
+                val details = item.optJSONObject("details")
+                val notesPlain = details?.optString("notesPlain", "").orEmpty()
+                when (item.optString("categoryUuid", "")) {
+                    "001" -> { // login
+                        val fields = details?.optJSONArray("loginFields")
+                        var username = ""
+                        var password = ""
+                        for (f in 0 until (fields?.length() ?: 0)) {
+                            val lf = fields?.optJSONObject(f) ?: continue
+                            when (lf.optString("designation", "")) {
+                                "username" -> username = lf.optString("value", "")
+                                "password" -> password = lf.optString("value", "")
+                            }
+                        }
+                        var url = overview?.optString("url", "").orEmpty()
+                        if (url.isBlank()) {
+                            url = overview?.optJSONArray("urls")?.optJSONObject(0)
+                                ?.optString("url", "").orEmpty()
+                        }
+                        logins += PasswordEntry(
+                            title = title, username = username, password = password,
+                            url = url, notes = notesPlain + totpNotes(details),
+                        )
+                    }
+                    "002" -> { // credit card
+                        var holder = ""
+                        var number = ""
+                        var brand = ""
+                        var cvv = ""
+                        var month = 1
+                        var year = 2000
+                        val sections = details?.optJSONArray("sections")
+                        for (s in 0 until (sections?.length() ?: 0)) {
+                            val flds = sections?.optJSONObject(s)?.optJSONArray("fields") ?: continue
+                            for (f in 0 until flds.length()) {
+                                val value = flds.optJSONObject(f)?.optJSONObject("value") ?: continue
+                                when {
+                                    value.has("creditCardNumber") ->
+                                        number = value.optString("creditCardNumber", "").filter(Char::isDigit)
+                                    value.has("string") && holder.isEmpty() ->
+                                        holder = value.optString("string", "")
+                                    value.has("creditCardType") ->
+                                        brand = value.optString("creditCardType", "")
+                                    value.has("monthYear") -> {
+                                        val ym = value.optInt("monthYear", 0)
+                                        if (ym > 0) {
+                                            year = ym / 100
+                                            month = (ym % 100).takeIf { it in 1..12 } ?: 1
+                                        }
+                                    }
+                                    value.has("concealed") && cvv.isEmpty() ->
+                                        cvv = value.optString("concealed", "")
+                                    value.has("totp") -> Unit // appended to notes below
+                                }
+                            }
+                        }
+                        val extra = (if (brand.isNotBlank()) brand else "") + totpNotes(details)
+                        cards += CardEntry(
+                            label = title, holderName = holder, number = number,
+                            expiryMonth = month, expiryYear = year, cvv = cvv,
+                            notes = extra.trim(),
+                        )
+                    }
+                    "003" -> { // secure note
+                        logins += PasswordEntry(
+                            title = "[Note] $title", username = "", password = "",
+                            notes = (notesPlain + totpNotes(details)).trim(),
+                        )
+                    }
+                    "004" -> { // identity
+                        ids += IdEntry(
+                            idType = "Other", label = title, idNumber = "",
+                            nameOnId = overview?.optString("subtitle", "").orEmpty(),
+                            notes = (notesPlain + totpNotes(details)).trim(),
+                        )
+                    }
+                    else -> skipped++
+                }
+            }
+        }
+    }
+    return PmImportDraft("1Password", logins, cards, ids, skipped)
+}
+
+/** Collects TOTP secrets from 1Password section fields into a notes suffix. */
+private fun totpNotes(details: JSONObject?): String {
+    if (details == null) return ""
+    val sb = StringBuilder()
+    val sections = details.optJSONArray("sections") ?: return ""
+    for (s in 0 until sections.length()) {
+        val flds = sections.optJSONObject(s)?.optJSONArray("fields") ?: continue
+        for (f in 0 until flds.length()) {
+            val value = flds.optJSONObject(f)?.optJSONObject("value") ?: continue
+            if (value.has("totp")) {
+                val secret = value.optString("totp", "")
+                if (secret.isNotBlank()) sb.append("\nTOTP: $secret")
+            }
+        }
+    }
+    return sb.toString()
+}
+
+// ---------- CSV (1Password / Bitwarden / Dashlane single) ----------
+
+/** Minimal RFC-4180 reader: quotes, escaped quotes, CRLF. */
+private fun parseCsvRows(text: String): List<List<String>> {
+    val rows = mutableListOf<List<String>>()
+    var row = mutableListOf<String>()
+    val cur = StringBuilder()
+    var inQuotes = false
+    var i = 0
+    while (i < text.length) {
+        val c = text[i]
+        when {
+            inQuotes && c == '"' && i + 1 < text.length && text[i + 1] == '"' -> {
+                cur.append('"'); i += 2
+            }
+            c == '"' -> { inQuotes = !inQuotes; i++ }
+            !inQuotes && c == ',' -> { row += cur.toString(); cur.clear(); i++ }
+            !inQuotes && (c == '\n' || c == '\r') -> {
+                row += cur.toString(); cur.clear()
+                if (row.any { it.isNotEmpty() }) rows += row
+                row = mutableListOf()
+                i++
+                if (c == '\r' && i < text.length && text[i] == '\n') i++
+            }
+            else -> { cur.append(c); i++ }
+        }
+    }
+    row += cur.toString()
+    if (row.any { it.isNotEmpty() }) rows += row
+    return rows
+}
+
+private fun parseCsvExport(displayName: String, text: String): PmImportDraft {
+    val rows = parseCsvRows(text)
+    if (rows.isEmpty()) throw PmImportException.UnsupportedFormat()
+    val header = rows[0].map { it.trim().lowercase() }
+    return when {
+        "login_username" in header -> parseBitwardenCsv(header, rows.drop(1))
+        header.getOrNull(0) == "title" && "website" in header -> parseOnePasswordCsv(header, rows.drop(1))
+        else -> throw PmImportException.UnsupportedFormat()
+    }
+}
+
+private fun col(header: List<String>, vararg names: String): Int =
+    names.firstNotNullOfOrNull { n -> header.indexOf(n).takeIf { it >= 0 } } ?: -1
+
+private fun List<String>.getC(i: Int): String = if (i in indices) this[i] else ""
+
+private fun parseOnePasswordCsv(header: List<String>, rows: List<List<String>>): PmImportDraft {
+    val t = col(header, "title"); val w = col(header, "website")
+    val u = col(header, "username"); val p = col(header, "password")
+    val n = col(header, "notes"); val otp = col(header, "one-time password", "one time password")
+    val logins = rows.mapNotNull { r ->
+        val title = r.getC(t).ifBlank { return@mapNotNull null }
+        val notes = r.getC(n)
+        val secret = r.getC(otp)
+        PasswordEntry(
+            title = title, username = r.getC(u), password = r.getC(p), url = r.getC(w),
+            notes = (notes + if (secret.isNotBlank()) "\nTOTP: $secret" else "").trim(),
+        )
+    }
+    return PmImportDraft("1Password CSV", logins, emptyList(), emptyList(), 0)
+}
+
+private fun parseBitwardenCsv(header: List<String>, rows: List<List<String>>): PmImportDraft {
+    val type = col(header, "type"); val name = col(header, "name")
+    val notes = col(header, "notes"); val uri = col(header, "login_uri")
+    val user = col(header, "login_username"); val pass = col(header, "login_password")
+    val totp = col(header, "login_totp")
+    val logins = mutableListOf<PasswordEntry>()
+    var skipped = 0
+    for (r in rows) {
+        val title = r.getC(name).ifBlank { continue }
+        when (r.getC(type).lowercase()) {
+            "login" -> {
+                val secret = r.getC(totp)
+                val noteText = r.getC(notes)
+                logins += PasswordEntry(
+                    title = title, username = r.getC(user), password = r.getC(pass),
+                    url = r.getC(uri),
+                    notes = (noteText + if (secret.isNotBlank()) "\nTOTP: $secret" else "").trim(),
+                )
+            }
+            "note" -> logins += PasswordEntry(
+                title = "[Note] $title", username = "", password = "", notes = r.getC(notes),
+            )
+            else -> skipped++
+        }
+    }
+    return PmImportDraft("Bitwarden CSV", logins, emptyList(), emptyList(), 0)
+}
+
+// ---------- Dashlane ZIP ----------
+
+private fun parseDashlaneZip(displayName: String, entries: Map<String, ByteArray>): PmImportDraft {
+    fun csv(name: String): List<List<String>> {
+        val bytes = entries.entries.firstOrNull { it.key.endsWith(name) }?.value
+            ?: return emptyList()
+        return parseCsvRows(bytes.toString(Charsets.UTF_8))
+    }
+    val logins = mutableListOf<PasswordEntry>()
+    val cards = mutableListOf<CardEntry>()
+    val ids = mutableListOf<IdEntry>()
+    var skipped = 0
+
+    val creds = csv("credentials.csv")
+    if (creds.isNotEmpty()) {
+        val h = creds[0].map { it.trim().lowercase() }
+        val title = col(h, "title"); val user = col(h, "username")
+        val pass = col(h, "password"); val note = col(h, "note")
+        val url = col(h, "url"); val otp = col(h, "otpsecret", "otpurl")
+        for (r in creds.drop(1)) {
+            val t = r.getC(title).ifBlank { continue }
+            val secret = r.getC(otp)
+            logins += PasswordEntry(
+                title = t, username = r.getC(user), password = r.getC(pass), url = r.getC(url),
+                notes = (r.getC(note) + if (secret.isNotBlank()) "\nTOTP: $secret" else "").trim(),
+            )
+        }
+    }
+
+    val payments = csv("payments.csv")
+    if (payments.isNotEmpty()) {
+        val h = payments[0].map { it.trim().lowercase() }
+        val type = col(h, "type"); val name = col(h, "account_name")
+        val holder = col(h, "account_holder"); val num = col(h, "cc_number")
+        val code = col(h, "code"); val em = col(h, "expiration_month"); val ey = col(h, "expiration_year")
+        val bank = col(h, "issuing_bank")
+        for (r in payments.drop(1)) {
+            val isCard = r.getC(type).contains("card", ignoreCase = true) || r.getC(num).isNotBlank()
+            if (!isCard) {
+                skipped++ // bank accounts: no vault type for these yet
+                continue
+            }
+            cards += CardEntry(
+                label = r.getC(name).ifBlank { "Card" },
+                holderName = r.getC(holder),
+                number = r.getC(num).filter(Char::isDigit),
+                expiryMonth = r.getC(em).toIntOrNull()?.takeIf { it in 1..12 } ?: 1,
+                expiryYear = r.getC(ey).toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: 2000,
+                cvv = r.getC(code),
+                notes = r.getC(bank),
+            )
+        }
+    }
+
+    val notes = csv("securenotes.csv")
+    if (notes.isNotEmpty()) {
+        val h = notes[0].map { it.trim().lowercase() }
+        val title = col(h, "title"); val note = col(h, "note")
+        for (r in notes.drop(1)) {
+            val t = r.getC(title).ifBlank { continue }
+            logins += PasswordEntry(title = "[Note] $t", username = "", password = "", notes = r.getC(note))
+        }
+    }
+
+    val idsCsv = csv("ids.csv")
+    if (idsCsv.isNotEmpty()) {
+        val h = idsCsv[0].map { it.trim().lowercase() }
+        val type = col(h, "type"); val number = col(h, "number"); val name = col(h, "name")
+        val exp = col(h, "expiration_date")
+        for (r in idsCsv.drop(1)) {
+            val t = r.getC(name).ifBlank { continue }
+            ids += IdEntry(
+                idType = when (r.getC(type).lowercase()) {
+                    "passport" -> "Passport"
+                    "license", "driving_license" -> "Driving Licence"
+                    else -> "Other"
+                },
+                label = t, idNumber = r.getC(number), validTill = r.getC(exp),
+            )
+        }
+    }
+
+    return PmImportDraft("Dashlane", logins, cards, ids, skipped)
+}
+
+// ---------- Commit to the vault (with dedupe) ----------
+
+/**
+ * Inserts the draft into the vault, skipping exact duplicates
+ * (same title+username for logins, same number for cards, same label+number for IDs).
+ * Returns Triple(insertedLogins, insertedCards, insertedIds).
+ */
+suspend fun commitPmImport(context: Context, draft: PmImportDraft): Triple<Int, Int, Int> {
+    val dao = FinManDatabase.get(context).vaultDao()
+    val existingLogins = dao.getAllPasswords().map { it.title to it.username }.toSet()
+    val existingCards = dao.getAllCards().map { it.number }.toSet()
+    val existingIds = dao.getAllIds().map { it.label to it.idNumber }.toSet()
+
+    var li = 0
+    var ci = 0
+    var ii = 0
+    for (e in draft.logins) {
+        if (e.title to e.username !in existingLogins) {
+            dao.insertPassword(e); li++
+        }
+    }
+    for (e in draft.cards) {
+        if (e.number.isNotBlank() && e.number !in existingCards) {
+            dao.insertCard(e); ci++
+        } else if (e.number.isBlank()) {
+            dao.insertCard(e); ci++
+        }
+    }
+    for (e in draft.ids) {
+        if (e.label to e.idNumber !in existingIds) {
+            dao.insertId(e); ii++
+        }
+    }
+    return Triple(li, ci, ii)
+}
+
+/** Reads the picked file fully (exports are small plaintext files). */
+fun readExportBytes(context: Context, uri: Uri): ByteArray =
+    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        ?: throw PmImportException.ParseFailed("couldn't read the file")

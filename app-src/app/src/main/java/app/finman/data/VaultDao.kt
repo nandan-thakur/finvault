@@ -53,6 +53,9 @@ interface VaultDao {
     @Query("SELECT * FROM ids WHERE id = :id")
     suspend fun getId(id: Long): IdEntry?
 
+    @Query("SELECT * FROM ids")
+    suspend fun getAllIds(): List<IdEntry>
+
     @Insert
     suspend fun insertId(entry: IdEntry): Long
 
