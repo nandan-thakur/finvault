@@ -52,6 +52,12 @@ interface FinanceDao {
     @Query("SELECT * FROM txns WHERE date >= :from AND date < :to ORDER BY date DESC")
     fun observeTxnsInRange(from: Long, to: Long): Flow<List<Txn>>
 
+    @Query("SELECT DISTINCT bankName FROM txns ORDER BY bankName")
+    fun observeDistinctBanks(): Flow<List<String>>
+
+    @Query("SELECT * FROM statements WHERE id = :id")
+    suspend fun getStatement(id: Long): ImportedStatement?
+
     @Query("SELECT COUNT(*) FROM txns WHERE hash = :hash")
     suspend fun hashExists(hash: String): Int
 

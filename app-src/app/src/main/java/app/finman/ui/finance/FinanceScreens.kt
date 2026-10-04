@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,19 +15,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DateRangePicker
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +45,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.rememberDateRangePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,10 +81,12 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.UploadFile
 
@@ -86,7 +98,6 @@ fun MoneyTab() {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).financeDao() }
     var section by remember { mutableStateOf(MoneySection.DASHBOARD) }
-    var month by remember { mutableStateOf(YearMonth.now()) }
     var importState by remember { mutableStateOf<ImportState>(ImportState.Idle) }
     val scope = rememberCoroutineScope()
 
@@ -109,8 +120,8 @@ fun MoneyTab() {
             MoneySectionTabs(section) { section = it }
             Spacer(Modifier.height(8.dp))
             when (section) {
-                MoneySection.DASHBOARD -> DashboardSection(dao, month, onMonthChange = { month = it })
-                MoneySection.TRANSACTIONS -> TransactionsSection(dao, month)
+                MoneySection.DASHBOARD -> DashboardSection(dao)
+                MoneySection.TRANSACTIONS -> TransactionsSection(dao)
                 MoneySection.STATEMENTS -> StatementsSection(dao)
             }
         }
@@ -466,45 +477,198 @@ private suspend fun commitImport(
     return skipped
 }
 
+// ---- Period selection (each tab owns its own) ----
+
+private enum class PeriodPreset { THIS_MONTH, LAST_MONTH, LAST_3M, LAST_6M, CUSTOM }
+
+private data class RangeSel(val from: Long, val to: Long, val preset: PeriodPreset)
+
+private fun monthRange(month: YearMonth, zone: ZoneId, preset: PeriodPreset): RangeSel {
+    val from = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return RangeSel(from, to, preset)
+}
+
+private fun presetRange(preset: PeriodPreset, zone: ZoneId): RangeSel {
+    val now = YearMonth.now()
+    return when (preset) {
+        PeriodPreset.THIS_MONTH -> monthRange(now, zone, preset)
+        PeriodPreset.LAST_MONTH -> monthRange(now.minusMonths(1), zone, preset)
+        PeriodPreset.LAST_3M -> RangeSel(
+            now.minusMonths(2).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            now.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            preset,
+        )
+        PeriodPreset.LAST_6M -> RangeSel(
+            now.minusMonths(5).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            now.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli(),
+            preset,
+        )
+        PeriodPreset.CUSTOM -> monthRange(now, zone, preset)
+    }
+}
+
+private fun RangeSel.label(zone: ZoneId): String {
+    val short = DateTimeFormatter.ofPattern("d MMM")
+    val withYear = DateTimeFormatter.ofPattern("d MMM yyyy")
+    return when (preset) {
+        PeriodPreset.THIS_MONTH -> "This month"
+        PeriodPreset.LAST_MONTH -> "Last month"
+        PeriodPreset.LAST_3M -> "Last 3 months"
+        PeriodPreset.LAST_6M -> "Last 6 months"
+        PeriodPreset.CUSTOM -> {
+            val f = Instant.ofEpochMilli(from).atZone(zone).toLocalDate()
+            val t = Instant.ofEpochMilli(to).atZone(zone).toLocalDate().minusDays(1)
+            "${f.format(short)} – ${t.format(if (f.year == t.year) short else withYear)}"
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PeriodBar(sel: RangeSel, onChange: (RangeSel) -> Unit) {
+    val zone = ZoneId.systemDefault()
+    var showPicker by remember { mutableStateOf(false) }
+    val presets = listOf(
+        PeriodPreset.THIS_MONTH to "This month",
+        PeriodPreset.LAST_MONTH to "Last month",
+        PeriodPreset.LAST_3M to "3M",
+        PeriodPreset.LAST_6M to "6M",
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        items(presets) { (p, name) ->
+            FilterChip(
+                selected = sel.preset == p,
+                onClick = { onChange(presetRange(p, zone)) },
+                label = { Text(name) },
+            )
+        }
+        item {
+            FilterChip(
+                selected = sel.preset == PeriodPreset.CUSTOM,
+                onClick = { showPicker = true },
+                label = { Text(if (sel.preset == PeriodPreset.CUSTOM) sel.label(zone) else "Custom") },
+                leadingIcon = {
+                    Icon(Icons.Filled.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                },
+            )
+        }
+    }
+    if (showPicker) {
+        val state = rememberDateRangePickerState()
+        DatePickerDialog(
+            onDismissRequest = { showPicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    val s = state.selectedStartDateMillis
+                    val e = state.selectedEndDateMillis
+                    if (s != null && e != null) {
+                        // Picker millis are UTC midnights; normalize to local start-of-day
+                        // so boundary-day transactions aren't dropped.
+                        val from = Instant.ofEpochMilli(s).atZone(ZoneOffset.UTC).toLocalDate()
+                            .atStartOfDay(zone).toInstant().toEpochMilli()
+                        val to = Instant.ofEpochMilli(e).atZone(ZoneOffset.UTC).toLocalDate().plusDays(1)
+                            .atStartOfDay(zone).toInstant().toEpochMilli()
+                        onChange(RangeSel(from, to, PeriodPreset.CUSTOM))
+                    }
+                    showPicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPicker = false }) { Text("Cancel") }
+            },
+        ) {
+            DateRangePicker(state = state)
+        }
+    }
+}
+
+@Composable
+private fun BankChips(banks: List<String>, selected: String?, onSelect: (String?) -> Unit) {
+    if (banks.size <= 1) return
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text("All cards") },
+            )
+        }
+        items(banks) { b ->
+            FilterChip(
+                selected = selected == b,
+                onClick = { onSelect(if (selected == b) null else b) },
+                label = { Text(b) },
+            )
+        }
+    }
+}
+
+/** Card-payment credits (BBPS/BPPY "PAYMENT" rows) are transfers, not income. */
+private fun isPaymentLike(description: String): Boolean =
+    description.contains("payment", ignoreCase = true)
+
 // ---- Dashboard ----
 
 @Composable
-private fun DashboardSection(
-    dao: app.finman.data.FinanceDao,
-    month: YearMonth,
-    onMonthChange: (YearMonth) -> Unit,
-) {
+private fun DashboardSection(dao: app.finman.data.FinanceDao) {
     val zone = ZoneId.systemDefault()
-    val from = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val to = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val txns by dao.observeTxnsInRange(from, to).collectAsState(initial = emptyList())
+    var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
+    var bank by remember { mutableStateOf<String?>(null) }
+    val banks by dao.observeDistinctBanks().collectAsState(initial = emptyList())
+    val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
+    val filtered = remember(txns, bank) {
+        if (bank == null) txns else txns.filter { it.bankName == bank }
+    }
 
-    val spent = txns.filter { it.amountPaise < 0 }.sumOf { -it.amountPaise }
-    val received = txns.filter { it.amountPaise > 0 }.sumOf { it.amountPaise }
-    val byCategory = txns.filter { it.amountPaise < 0 }
+    val spent = filtered.filter { it.amountPaise < 0 }.sumOf { -it.amountPaise }
+    val payments = filtered.filter { it.amountPaise > 0 && isPaymentLike(it.description) }.sumOf { it.amountPaise }
+    val received = filtered.filter { it.amountPaise > 0 && !isPaymentLike(it.description) }.sumOf { it.amountPaise }
+    val trend = filtered.filter { it.amountPaise < 0 }
+        .groupBy { YearMonth.from(Instant.ofEpochMilli(it.date).atZone(zone).toLocalDate()) }
+        .mapValues { (_, v) -> v.sumOf { -it.amountPaise } }
+        .toList().sortedBy { it.first }.takeLast(8)
+    val byCategory = filtered.filter { it.amountPaise < 0 }
         .groupBy { it.category }
         .mapValues { (_, v) -> v.sumOf { -it.amountPaise } }
         .toList().sortedByDescending { it.second }
-    val topMerchants = txns.filter { it.amountPaise < 0 }
+    val topMerchants = filtered.filter { it.amountPaise < 0 }
         .groupBy { it.description }
         .mapValues { (_, v) -> v.sumOf { -it.amountPaise } }
         .toList().sortedByDescending { it.second }.take(5)
 
     LazyColumn(modifier = Modifier.fillMaxSize()) {
         item {
-            MonthSelector(month, onMonthChange)
+            PeriodBar(range, onChange = { range = it })
+            Spacer(Modifier.height(8.dp))
+            BankChips(banks, bank, onSelect = { bank = it })
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
-                SummaryCard("Spent", spent, true, Modifier.weight(1f))
+                SummaryCard("Spent", spent, MaterialTheme.colorScheme.error, Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                SummaryCard("Received", received, false, Modifier.weight(1f))
+                SummaryCard("Received", received, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                SummaryCard("Payments", payments, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
             }
             Spacer(Modifier.height(16.dp))
+            if (trend.size > 1) {
+                Text("Trend", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                val tmax = trend.maxOf { it.second }.coerceAtLeast(1)
+                trend.forEach { (m, amt) ->
+                    CategoryBar(
+                        m.format(DateTimeFormatter.ofPattern("MMM yy")),
+                        amt,
+                        amt.toFloat() / tmax,
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            }
             Text("By category", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
         }
         if (byCategory.isEmpty()) {
-            item { EmptyListHint("No spending this month.\nTap + to import a statement PDF.", Icons.Filled.PieChart) }
+            item { EmptyListHint("No spending in this period.\nTap + to import a statement PDF.", Icons.Filled.PieChart) }
         } else {
             val max = byCategory.first().second.coerceAtLeast(1)
             items(byCategory) { (cat, amt) ->
@@ -530,33 +694,21 @@ private fun DashboardSection(
 }
 
 @Composable
-private fun MonthSelector(month: YearMonth, onChange: (YearMonth) -> Unit) {
-    val label = month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(onClick = { onChange(month.minusMonths(1)) }) {
-            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous month")
-        }
-        Text(label, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-        IconButton(onClick = { onChange(month.plusMonths(1)) }) {
-            Icon(Icons.Filled.ChevronRight, contentDescription = "Next month")
-        }
-    }
-}
-
-@Composable
-private fun SummaryCard(title: String, paise: Long, isSpend: Boolean, modifier: Modifier = Modifier) {
+private fun SummaryCard(
+    title: String,
+    paise: Long,
+    color: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
     Card(modifier = modifier) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, style = MaterialTheme.typography.bodySmall)
+        Column(Modifier.padding(12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodySmall, maxLines = 1)
             Text(
                 formatRupees(paise),
-                style = MaterialTheme.typography.headlineSmall,
+                style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isSpend) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
+                color = color,
+                maxLines = 1,
             )
         }
     }
@@ -590,43 +742,176 @@ private fun CategoryBar(category: String, paise: Long, fraction: Float) {
 
 // ---- Transactions ----
 
+private enum class TxnTypeFilter { ALL, SPENT, RECEIVED }
+
 @Composable
-private fun TransactionsSection(dao: app.finman.data.FinanceDao, month: YearMonth) {
+private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
     val zone = ZoneId.systemDefault()
-    val from = month.atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val to = month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    val txns by dao.observeTxnsInRange(from, to).collectAsState(initial = emptyList())
+    var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
+    var bank by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf(TxnTypeFilter.ALL) }
+    var query by remember { mutableStateOf("") }
+    var detail by remember { mutableStateOf<Txn?>(null) }
+    val banks by dao.observeDistinctBanks().collectAsState(initial = emptyList())
+    val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
+    val filtered = remember(txns, bank, type, query) {
+        txns.filter { t ->
+            (bank == null || t.bankName == bank) &&
+                when (type) {
+                    TxnTypeFilter.ALL -> true
+                    TxnTypeFilter.SPENT -> t.amountPaise < 0
+                    TxnTypeFilter.RECEIVED -> t.amountPaise > 0
+                } &&
+                (query.isBlank() ||
+                    t.description.contains(query, ignoreCase = true) ||
+                    t.category.contains(query, ignoreCase = true))
+        }
+    }
     val dateFmt = DateTimeFormatter.ofPattern("d MMM")
 
-    if (txns.isEmpty()) {
-        EmptyListHint("No transactions in ${month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))}.")
-    } else {
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(txns, key = { it.id }) { t ->
-                val date = Instant.ofEpochMilli(t.date).atZone(zone).toLocalDate()
-                Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+    Column(modifier = Modifier.fillMaxSize()) {
+        PeriodBar(range, onChange = { range = it })
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Search transactions") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                    }
+                }
+            },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                FilterChip(
+                    selected = type == TxnTypeFilter.ALL,
+                    onClick = { type = TxnTypeFilter.ALL },
+                    label = { Text("All") },
+                )
+            }
+            item {
+                FilterChip(
+                    selected = type == TxnTypeFilter.SPENT,
+                    onClick = { type = TxnTypeFilter.SPENT },
+                    label = { Text("Spending") },
+                )
+            }
+            item {
+                FilterChip(
+                    selected = type == TxnTypeFilter.RECEIVED,
+                    onClick = { type = TxnTypeFilter.RECEIVED },
+                    label = { Text("Income") },
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        BankChips(banks, bank, onSelect = { bank = it })
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${filtered.size} transactions · ${range.label(zone)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (filtered.isEmpty()) {
+            EmptyListHint("No transactions match.\nTry a wider period or clear the filters.")
+        } else {
+            LazyColumn(modifier = Modifier.fillMaxSize().weight(1f)) {
+                items(filtered, key = { it.id }) { t ->
+                    val date = Instant.ofEpochMilli(t.date).atZone(zone).toLocalDate()
+                    Card(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        onClick = { detail = t },
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(t.description.take(40), fontWeight = FontWeight.Medium)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(t.description.take(40), fontWeight = FontWeight.Medium)
+                                Text(
+                                    "${date.format(dateFmt)} · ${t.category} · ${t.bankName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                             Text(
-                                "${date.format(dateFmt)} · ${t.category} · ${t.bankName}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                (if (t.amountPaise < 0) "−" else "+") + formatRupees(abs(t.amountPaise)),
+                                fontWeight = FontWeight.Bold,
+                                color = if (t.amountPaise < 0) MaterialTheme.colorScheme.error
+                                else MaterialTheme.colorScheme.primary,
                             )
                         }
-                        Text(
-                            (if (t.amountPaise < 0) "−" else "+") + formatRupees(kotlin.math.abs(t.amountPaise)),
-                            fontWeight = FontWeight.Bold,
-                            color = if (t.amountPaise < 0) MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.primary,
-                        )
                     }
                 }
             }
         }
+    }
+
+    detail?.let { t ->
+        TxnDetailDialog(dao, t, onDismiss = { detail = null })
+    }
+}
+
+@Composable
+private fun TxnDetailDialog(
+    dao: app.finman.data.FinanceDao,
+    txn: Txn,
+    onDismiss: () -> Unit,
+) {
+    var statement by remember { mutableStateOf<ImportedStatement?>(null) }
+    LaunchedEffect(txn.id) {
+        statement = withContext(Dispatchers.IO) { dao.getStatement(txn.statementId) }
+    }
+    val zone = ZoneId.systemDefault()
+    val dateFmt = DateTimeFormatter.ofPattern("d MMM yyyy")
+    val date = Instant.ofEpochMilli(txn.date).atZone(zone).toLocalDate()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(txn.description.take(80)) },
+        text = {
+            Column {
+                DetailRow("Amount", (if (txn.amountPaise < 0) "−" else "+") + formatRupees(abs(txn.amountPaise)))
+                DetailRow("Date", date.format(dateFmt))
+                DetailRow("Category", txn.category)
+                DetailRow("Card", txn.bankName)
+                statement?.let { s ->
+                    DetailRow("Statement", s.fileName.take(40))
+                    DetailRow(
+                        "Imported",
+                        Instant.ofEpochMilli(s.importedAt).atZone(zone).toLocalDate().format(dateFmt),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun DetailRow(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            value,
+            modifier = Modifier.weight(2f),
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Medium,
+        )
     }
 }
 

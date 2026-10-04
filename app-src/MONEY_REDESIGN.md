@@ -1,0 +1,40 @@
+# Money tab redesign — plan (2026-10-04)
+
+## Decisions (from Nandan's asks + app research)
+1. **Independent period per tab.** Dashboard and Transactions each own their period
+   selector. The old shared-month confusion goes away; each page shows its own
+   scope clearly. (Research suggested one shared chip on both tabs, but Nandan
+   explicitly found the shared month confusing, so independence wins.)
+2. **Presets + custom range.** Chips: This month / Last month / 3M / 6M / Custom.
+   Custom opens a Material3 date-range picker. Replaces the month-only arrows.
+3. **Bank/card as a first-class filter.** "All" + one chip per bank present in the
+   data. Filters dashboard stats and the transaction list. Rows keep showing the
+   bank name.
+4. **Statement attribution.** Tapping a transaction opens a detail sheet showing
+   the statement file it came from and when it was imported (data model already
+   stores `statementId` + `bankName` per txn).
+5. **Search on Transactions.** Free text across description + category, combinable
+   with bank, type (All / Spending / Income) and period filters.
+6. **Payments ≠ income.** Credit rows that look like card payments (description
+   contains "PAYMENT", e.g. BBPS/BPPY) were inflating "Received". They now get
+   their own **Payments** summary bucket, excluded from Received.
+7. **Trend on dashboard.** Per-month spend bars inside the selected period
+   (cap 8 bars), alongside the existing category bars and top merchants.
+
+## Explicitly out of this build
+- Tap-category/merchant drill-down into the filtered list (next iteration).
+- Statement-cycle (billing-cycle) periods instead of calendar months.
+- CRED-style anomaly flags (duplicates, subscriptions).
+- Card-last-4 chips (we don't store card numbers yet — only bank names).
+- Export to Excel/CSV.
+
+## Build notes
+- `observeTxnsInRange(from, to)` already supports arbitrary ranges — no DAO
+  range changes needed.
+- New DAO methods only (no schema change, no migration): distinct bank names,
+  statement lookup by id.
+- `DateRangePicker` is `@ExperimentalMaterial3Api` in the pinned Material3
+  version — use `@OptIn`, and the stable `DropdownMenu`/`FilterChip` components
+  (lesson from the `ExposedDropdownMenu` compile failure).
+- Picker returns UTC-midnight millis; normalize to local start-of-day before
+  querying, or boundary days get dropped.
