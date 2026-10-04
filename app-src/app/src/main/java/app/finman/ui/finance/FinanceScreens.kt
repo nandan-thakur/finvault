@@ -806,6 +806,31 @@ private fun FilterBar(
     }
 }
 
+/** When a statement is picked, jump the period to its billing cycle so the
+ * choice actually shows something. Returns null when the statement has no
+ * stored period (older imports). */
+private fun rangeForStatement(statements: List<ImportedStatement>, filter: CardFilter): RangeSel? {
+    val id = (filter as? CardFilter.Statement)?.statementId ?: return null
+    val s = statements.find { it.id == id } ?: return null
+    val ps = s.periodStart ?: return null
+    val pe = s.periodEnd ?: return null
+    return RangeSel(ps, pe, PeriodPreset.CUSTOM)
+}
+
+/** Explains an empty result when a statement filter is active but its cycle
+ * lies outside the selected period. */
+private fun emptyHintFor(
+    statements: List<ImportedStatement>,
+    cardFilter: CardFilter,
+    fallback: String,
+): String {
+    if (cardFilter !is CardFilter.Statement) return fallback
+    val label = statements.find { it.id == cardFilter.statementId }?.periodLabel()
+    return if (label != null)
+        "This statement covers $label —\noutside the selected period.\nChange the period above or pick another statement."
+    else fallback
+}
+
 /** Card-payment credits (BBPS/BPPY "PAYMENT" rows) are transfers, not income. */
 private fun isPaymentLike(description: String): Boolean =
     description.contains("payment", ignoreCase = true)
@@ -849,7 +874,10 @@ private fun DashboardSection(dao: app.finman.data.FinanceDao) {
                 range = range,
                 onRangeChange = { range = it },
                 cardFilter = cardFilter,
-                onCardFilterChange = { cardFilter = it },
+                onCardFilterChange = {
+                    cardFilter = it
+                    rangeForStatement(statements, it)?.let { r -> range = r }
+                },
                 statements = statements,
             )
             Spacer(Modifier.height(8.dp))
@@ -878,7 +906,13 @@ private fun DashboardSection(dao: app.finman.data.FinanceDao) {
             Spacer(Modifier.height(8.dp))
         }
         if (byCategory.isEmpty()) {
-            item { EmptyListHint("No spending in this period.\nTap + to import a statement PDF.", Icons.Filled.PieChart) }
+            item {
+                val hint = when {
+                    statements.isEmpty() -> "No statements imported yet.\nTap + to import a statement PDF."
+                    else -> emptyHintFor(statements, cardFilter, "No spending in this period.")
+                }
+                EmptyListHint(hint, Icons.Filled.PieChart)
+            }
         } else {
             val max = byCategory.first().second.coerceAtLeast(1)
             items(byCategory) { (cat, amt) ->
@@ -988,7 +1022,10 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
             range = range,
             onRangeChange = { range = it },
             cardFilter = cardFilter,
-            onCardFilterChange = { cardFilter = it },
+            onCardFilterChange = {
+                cardFilter = it
+                rangeForStatement(statements, it)?.let { r -> range = r }
+            },
             statements = statements,
         )
         Spacer(Modifier.height(8.dp))
@@ -1039,7 +1076,13 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
         )
         Spacer(Modifier.height(4.dp))
         if (filtered.isEmpty()) {
-            EmptyListHint("No transactions match.\nTry a wider period or clear the filters.")
+            EmptyListHint(
+                emptyHintFor(
+                    statements,
+                    cardFilter,
+                    "No transactions match.\nTry a wider period or clear the filters.",
+                ),
+            )
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize().weight(1f)) {
                 items(filtered, key = { it.id }) { t ->
