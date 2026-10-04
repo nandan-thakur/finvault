@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
 
 /** Full settings screen: security, autofill, backup, about. */
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? Activity
     var screenshotsAllowed by remember { mutableStateOf(ScreenshotPolicy.isAllowed(context)) }
@@ -97,19 +97,22 @@ fun SettingsScreen(onBack: () -> Unit) {
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        if (showBack) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+                Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             }
-            Text("Settings", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         }
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
         ) {
             SettingsSection("Security") {
                 Row(
@@ -288,7 +291,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 8.dp))
+    Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             content()

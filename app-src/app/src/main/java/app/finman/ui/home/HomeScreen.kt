@@ -1,54 +1,49 @@
 package app.finman.ui.home
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Card
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.finman.data.FinManDatabase
-import app.finman.ui.components.EmptyListHint
 import app.finman.ui.docs.DocumentsTab
 import app.finman.ui.finance.MoneyTab
-import app.finman.util.maskPan
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Key
-import androidx.compose.material.icons.filled.Badge
+import app.finman.ui.settings.SettingsScreen
 
-private enum class VaultTab(val title: String) {
-    HOME("Home"), CARDS("Cards"), PASSWORDS("Passwords"), IDS("IDs"), DOCS("Docs"), MONEY("Money")
+private enum class BottomTab(val title: String, val icon: ImageVector) {
+    HOME("Home", Icons.Filled.Home),
+    VAULT("Vault", Icons.Filled.Shield),
+    DOCS("Docs", Icons.Filled.Description),
+    MONEY("Money", Icons.Filled.AccountBalanceWallet),
+    SETTINGS("Settings", Icons.Filled.Settings),
 }
 
-/** Main vault screen: tabs for home / cards / passwords / IDs / docs / money. */
+/** Main screen: bottom navigation across Home / Vault / Docs / Money / Settings. */
 @Composable
 fun HomeScreen(
     onOpenCard: (Long) -> Unit,
@@ -58,24 +53,51 @@ fun HomeScreen(
     onOpenId: (Long) -> Unit,
     onAddId: () -> Unit,
     onScanCard: () -> Unit,
-    onOpenSettings: () -> Unit,
     onLock: () -> Unit,
 ) {
-    val context = LocalContext.current
-    val dao = remember { FinManDatabase.get(context).vaultDao() }
-    var tab by remember { mutableIntStateOf(0) }
-    val tabs = VaultTab.entries
+    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
+    var vaultSection by rememberSaveable { mutableIntStateOf(0) }
+    val tab = BottomTab.entries[tabIndex]
 
     Scaffold(
+        topBar = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "FinMan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onLock) {
+                    Icon(Icons.Filled.Lock, contentDescription = "Lock vault")
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar {
+                BottomTab.entries.forEachIndexed { i, t ->
+                    NavigationBarItem(
+                        selected = tabIndex == i,
+                        onClick = { tabIndex = i },
+                        icon = { Icon(t.icon, contentDescription = t.title) },
+                        label = { Text(t.title) },
+                    )
+                }
+            }
+        },
         floatingActionButton = {
-            if (tabs[tab] == VaultTab.CARDS || tabs[tab] == VaultTab.PASSWORDS || tabs[tab] == VaultTab.IDS) {
+            if (tab == BottomTab.VAULT) {
                 FloatingActionButton(
                     onClick = {
-                        when (tabs[tab]) {
-                            VaultTab.CARDS -> onAddCard()
-                            VaultTab.PASSWORDS -> onAddPassword()
-                            VaultTab.IDS -> onAddId()
-                            else -> Unit
+                        when (vaultSection) {
+                            0 -> onAddCard()
+                            1 -> onAddPassword()
+                            else -> onAddId()
                         }
                     },
                 ) {
@@ -84,152 +106,34 @@ fun HomeScreen(
             }
         },
     ) { padding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .padding(horizontal = 16.dp),
+                .padding(padding),
         ) {
-            Spacer(Modifier.height(8.dp))
-            VaultTopBar(
-                title = "FinMan",
-                onLock = onLock,
-                onSettings = onOpenSettings,
-            )
-            TabRow(selectedTabIndex = tab) {
-                tabs.forEachIndexed { i, t ->
-                    Tab(
-                        selected = tab == i,
-                        onClick = { tab = i },
-                        text = { Text(t.title) },
-                    )
-                }
+            when (tab) {
+                BottomTab.HOME -> HomeTab(
+                    onScanCard = onScanCard,
+                    onAddCard = onAddCard,
+                    onAddPassword = onAddPassword,
+                    onAddId = onAddId,
+                    onImportStatement = { tabIndex = BottomTab.MONEY.ordinal },
+                    onOpenSettings = { tabIndex = BottomTab.SETTINGS.ordinal },
+                    onOpenCard = onOpenCard,
+                    onOpenPassword = onOpenPassword,
+                    onOpenId = onOpenId,
+                )
+                BottomTab.VAULT -> VaultTab(
+                    section = vaultSection,
+                    onSectionChange = { vaultSection = it },
+                    onOpenCard = onOpenCard,
+                    onOpenPassword = onOpenPassword,
+                    onOpenId = onOpenId,
+                )
+                BottomTab.DOCS -> DocumentsTab()
+                BottomTab.MONEY -> MoneyTab()
+                BottomTab.SETTINGS -> SettingsScreen(showBack = false)
             }
-            Spacer(Modifier.height(8.dp))
-            when (tabs[tab]) {
-                VaultTab.HOME -> {
-                    HomeTab(
-                        onScanCard = onScanCard,
-                        onAddCard = onAddCard,
-                        onAddPassword = onAddPassword,
-                        onAddId = onAddId,
-                        onImportStatement = { tab = tabs.indexOf(VaultTab.MONEY) },
-                        onOpenSettings = onOpenSettings,
-                        onOpenCard = onOpenCard,
-                        onOpenPassword = onOpenPassword,
-                        onOpenId = onOpenId,
-                    )
-                }
-                VaultTab.CARDS -> {
-                    val cards by dao.observeCards().collectAsState(initial = emptyList())
-                    if (cards.isEmpty()) {
-                        EmptyListHint("No cards yet.\nTap + to add your first card.", Icons.Filled.CreditCard)
-                    } else {
-                        LazyColumn {
-                            items(cards, key = { it.id }) { card ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .clickable { onOpenCard(card.id) },
-                                ) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(card.label, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            maskPan(card.number),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                VaultTab.PASSWORDS -> {
-                    val passwords by dao.observePasswords().collectAsState(initial = emptyList())
-                    if (passwords.isEmpty()) {
-                        EmptyListHint("No passwords yet.\nTap + to add your first login.", Icons.Filled.Key)
-                    } else {
-                        LazyColumn {
-                            items(passwords, key = { it.id }) { pw ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .clickable { onOpenPassword(pw.id) },
-                                ) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(pw.title, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            pw.username,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                VaultTab.IDS -> {
-                    val ids by dao.observeIds().collectAsState(initial = emptyList())
-                    if (ids.isEmpty()) {
-                        EmptyListHint("No IDs yet.\nTap + to add your first ID.", Icons.Filled.Badge)
-                    } else {
-                        LazyColumn {
-                            items(ids, key = { it.id }) { id ->
-                                Card(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .clickable { onOpenId(id.id) },
-                                ) {
-                                    Column(Modifier.padding(16.dp)) {
-                                        Text(id.label, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            id.idType,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                VaultTab.DOCS -> {
-                    DocumentsTab()
-                }
-                VaultTab.MONEY -> {
-                    MoneyTab()
-                }
-            }
-        }
-    }
-
-}
-
-/** Small top bar with title + settings + lock buttons. */
-@Composable
-private fun VaultTopBar(title: String, onLock: () -> Unit, onSettings: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = onSettings) {
-            Icon(Icons.Filled.Settings, contentDescription = "Settings")
-        }
-        IconButton(onClick = onLock) {
-            Icon(Icons.Filled.Lock, contentDescription = "Lock vault")
         }
     }
 }
