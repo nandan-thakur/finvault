@@ -44,11 +44,17 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
 import app.finman.data.FinanceDao
+import app.finman.data.FetchAttention
 import app.finman.data.GmailSender
 import app.finman.data.Person
 import app.finman.data.StatementCard
 import app.finman.finance.CC_BANK_SPECS
+import app.finman.finance.PrepareOutcome
 import app.finman.finance.cardDisplayLabel
+import app.finman.finance.commitPreparedImport
+import app.finman.finance.dismissAttention
+import app.finman.finance.fetchDir
+import app.finman.finance.prepareStatementImport
 import app.finman.ui.components.FieldSpacer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,12 +81,14 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
     val cards by dao.observeCards().collectAsState(initial = emptyList())
     val persons by dao.observePersons().collectAsState(initial = emptyList())
     val senders by dao.observeSenders().collectAsState(initial = emptyList())
+    val attention by dao.observeAttention().collectAsState(initial = emptyList())
 
     var detailCard by remember { mutableStateOf<StatementCard?>(null) }
     var showAddCard by remember { mutableStateOf(false) }
     var showAddPerson by remember { mutableStateOf(false) }
     var renamePerson by remember { mutableStateOf<Person?>(null) }
     var deletePerson by remember { mutableStateOf<Person?>(null) }
+    var retryItem by remember { mutableStateOf<FetchAttention?>(null) }
 
     fun personName(id: Long?): String =
         persons.find { it.id == id }?.name ?: "Unassigned"
@@ -152,6 +160,52 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
                 }
             }
             Spacer(Modifier.height(8.dp))
+
+            // ---- Needs attention (Gmail fetch failures) ----
+            if (attention.isNotEmpty()) {
+                Text("Needs attention", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(8.dp)) {
+                        attention.forEach { item ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.bankName, fontWeight = FontWeight.Medium)
+                                    Text(
+                                        item.fileName.take(32),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    Text(
+                                        if (item.reason == "unlock")
+                                            "Couldn't unlock — the saved passwords didn't work."
+                                        else "Couldn't read any transactions from this statement.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(onClick = { retryItem = item }) { Text("Enter password") }
+                                    TextButton(onClick = {
+                                        scope.launch(Dispatchers.IO) {
+                                            dismissAttention(context, dao, item)
+                                        }
+                                    }) { Text("Dismiss") }
+                                }
+                            }
+                        }
+                        Text(
+                            "Enter the password once — FinMan saves it to the card and imports the statement.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+            }
 
             // ---- Persons ----
             Text("Persons", fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
@@ -277,6 +331,13 @@ fun StatementsScreen(onBack: () -> Unit = {}) {
             persons = persons,
             dao = dao,
             onDismiss = { deletePerson = null },
+        )
+    }
+    retryItem?.let { item ->
+        RetryAttentionDialog(
+            item = item,
+            dao = dao,
+            onDismiss = { retryItem = null },
         )
     }
 }
@@ -762,6 +823,88 @@ fun AssignCardPersonDialog(
         },
         dismissButton = {
             TextButton(onClick = onSkip) { Text("Skip") }
+        },
+    )
+}
+
+/** Retry a queued statement with a freshly entered password. On success the
+ * password is saved to the card, the statement imports, and the queue item
+ * (plus its stored PDF) is removed. */
+@Composable
+private fun RetryAttentionDialog(
+    item: FetchAttention,
+    dao: FinanceDao,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var password by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    var trying by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!trying) onDismiss() },
+        title = { Text(item.bankName) },
+        text = {
+            Column {
+                Text(item.fileName.take(40), style = MaterialTheme.typography.bodySmall)
+                FieldSpacer()
+                OutlinedTextField(
+                    value = password,
+                    onValueChange = { password = it; error = null },
+                    label = { Text("Statement password") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    FieldSpacer()
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    trying = true
+                    error = null
+                    scope.launch(Dispatchers.IO) {
+                        val spec = CC_BANK_SPECS.find { it.id == item.bankId }
+                        val outcome = try {
+                            prepareStatementImport(
+                                dao, context, item.fileName, item.bankId, spec?.displayName,
+                                typedPassword = password, savePassword = true,
+                            ) { java.io.File(fetchDir(context), item.storedName).inputStream() }
+                        } catch (e: Exception) {
+                            PrepareOutcome.Failed(e.message ?: "unexpected error")
+                        }
+                        when (outcome) {
+                            is PrepareOutcome.Ok -> {
+                                val p = outcome.prepared
+                                commitPreparedImport(
+                                    dao, p.bankName, item.fileName, p.txns, p.period, p.card?.id,
+                                )
+                                dismissAttention(context, dao, item)
+                                withContext(Dispatchers.Main) { onDismiss() }
+                            }
+                            is PrepareOutcome.Locked ->
+                                withContext(Dispatchers.Main) {
+                                    trying = false
+                                    error = "That password didn't work."
+                                }
+                            is PrepareOutcome.Failed ->
+                                withContext(Dispatchers.Main) {
+                                    trying = false
+                                    error = outcome.message
+                                }
+                        }
+                    }
+                },
+                enabled = !trying && password.isNotBlank(),
+            ) { Text(if (trying) "Trying…" else "Unlock & import") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, enabled = !trying) { Text("Cancel") }
         },
     )
 }
