@@ -19,9 +19,9 @@ import net.sqlcipher.database.SupportFactory
     entities = [
         CardEntry::class, PasswordEntry::class, IdEntry::class,
         DocumentEntry::class, ImportedStatement::class, Txn::class,
-        BankPassword::class,
+        Person::class, StatementCard::class, GmailSender::class,
     ],
-    version = 6,
+    version = 7,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -95,6 +95,74 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v6 → v7: statement settings manager. One-password-per-bank
+         * (`bank_passwords`) becomes per-card passwords on `statement_cards`;
+         * adds `persons` and dormant `gmail_senders`; links statements to cards.
+         */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `persons` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `isDefault` INTEGER NOT NULL DEFAULT 0)""".trimIndent(),
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `statement_cards` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `bankId` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `last4` TEXT,
+                        `nickname` TEXT,
+                        `personId` INTEGER,
+                        `password` TEXT,
+                        `lastUsedAt` INTEGER NOT NULL DEFAULT 0,
+                        `createdAt` INTEGER NOT NULL)""".trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_statement_cards_bankId_last4` " +
+                        "ON `statement_cards` (`bankId`, `last4`)",
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `gmail_senders` (
+                        `bankId` TEXT NOT NULL,
+                        `sender` TEXT NOT NULL,
+                        PRIMARY KEY(`bankId`))""".trimIndent(),
+                )
+                db.execSQL("ALTER TABLE `statements` ADD COLUMN `cardId` INTEGER")
+                val now = System.currentTimeMillis()
+                // Default person.
+                db.execSQL("INSERT INTO `persons` (`name`, `isDefault`) VALUES ('Me', 1)")
+                // Carry each remembered bank password onto one provisional card
+                // for that bank (identity refined on next import).
+                db.execSQL(
+                    """INSERT INTO `statement_cards`
+                        (`bankId`, `bankName`, `last4`, `nickname`, `personId`, `password`, `lastUsedAt`, `createdAt`)
+                        SELECT `bankId`, `bankId`, NULL, NULL,
+                            (SELECT `id` FROM `persons` WHERE `isDefault` = 1),
+                            `password`, $now, $now
+                        FROM `bank_passwords`""".trimIndent(),
+                )
+                // Known statement senders (editable later in Settings → Statements).
+                val senders = listOf(
+                    "icici_cc" to "credit_cards@icici.bank.in",
+                    "axis_cc" to "cc.statements@axis.bank.in",
+                    "indusind_cc" to "creditcard.estatements@indusind.com",
+                    "hdfc_cc" to "Emailstatements.cards@hdfcbank.bank.in",
+                    "hsbc_cc" to "creditcardstatement@mail.hsbc.co.in",
+                    "sbi_card" to "Statements@sbicard.com",
+                )
+                for ((bankId, sender) in senders) {
+                    db.execSQL(
+                        "INSERT OR REPLACE INTO `gmail_senders` (`bankId`, `sender`) VALUES (?, ?)",
+                        arrayOf(bankId, sender),
+                    )
+                }
+                db.execSQL("DROP TABLE IF EXISTS `bank_passwords`")
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -109,7 +177,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
         }
 

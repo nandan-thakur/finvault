@@ -4,6 +4,7 @@ import android.app.Activity
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -94,6 +95,12 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
         ActivityResultContracts.GetContent(),
     ) { uri ->
         if (uri != null) importUri = uri
+    }
+
+    var showStatements by remember { mutableStateOf(false) }
+    if (showStatements) {
+        StatementsScreen(onBack = { showStatements = false })
+        return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -200,6 +207,26 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
 
             SettingsSection("Import") {
                 ImportSection()
+            }
+
+            SettingsSection("Statements") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showStatements = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Statement cards & people", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Which card is whose, saved statement passwords, Gmail senders.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Text("›", style = MaterialTheme.typography.headlineSmall)
+                }
             }
 
             SettingsSection("Backup") {

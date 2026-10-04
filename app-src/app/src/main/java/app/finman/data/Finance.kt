@@ -7,10 +7,13 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 /** A statement PDF the user imported. [periodStart]/[periodEnd] are the billing-cycle
- * bounds in millis (end exclusive), null when the layout didn't print a period. */
+ * bounds in millis (end exclusive), null when the layout didn't print a period.
+ * [cardId] links to the [StatementCard] it was imported for (null for imports
+ * that predate card tracking). */
 @Entity(tableName = "statements")
 data class ImportedStatement(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -20,6 +23,7 @@ data class ImportedStatement(
     val txnCount: Long,
     val periodStart: Long? = null,
     val periodEnd: Long? = null,
+    val cardId: Long? = null,
 )
 
 /**
@@ -41,13 +45,44 @@ data class Txn(
     val bankName: String,
 )
 
-/** A statement PDF password the user chose to remember, keyed by bank spec id
- * (e.g. "hdfc_cc"). Stored in the encrypted vault database; only the final
- * password is kept, never the name/DOB/mobile it was derived from. */
-@Entity(tableName = "bank_passwords")
-data class BankPassword(
+/** A person whose cards FinMan tracks. "Me" is seeded by default; family members
+ * get their own entries so multi-person statements attribute correctly. */
+@Entity(tableName = "persons")
+data class Person(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val isDefault: Boolean = false,
+)
+
+/**
+ * One tracked credit card (later: bank account). Identity is bank + auto-detected
+ * last digits; [nickname] is the optional user label ("Regalia"). Holds the one
+ * saved statement password for this card — the encrypted DB is the only place a
+ * password lives, and it is never displayed, only "Saved ✓".
+ * [lastUsedAt] orders password tries most-recently-used first.
+ */
+@Entity(
+    tableName = "statement_cards",
+    indices = [Index(value = ["bankId", "last4"])],
+)
+data class StatementCard(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val bankId: String,
+    val bankName: String,
+    val last4: String?,
+    val nickname: String?,
+    val personId: Long?,
+    val password: String?,
+    val lastUsedAt: Long = 0,
+    val createdAt: Long,
+)
+
+/** A Gmail sender address a bank sends statements from — dormant config for the
+ * future fetcher. Prefilled with the known senders; editable. */
+@Entity(tableName = "gmail_senders")
+data class GmailSender(
     @PrimaryKey val bankId: String,
-    val password: String,
+    val sender: String,
 )
 
 /** Min/max txn dates for one statement (nulls when it has no txns). */
@@ -73,14 +108,60 @@ interface FinanceDao {
     @Query("SELECT * FROM statements WHERE id = :id")
     suspend fun getStatement(id: Long): ImportedStatement?
 
+    @Query("UPDATE statements SET cardId = :cardId WHERE id = :id")
+    suspend fun setStatementCard(id: Long, cardId: Long?)
+
+    // ---- Persons ----
+    @Insert
+    suspend fun insertPerson(p: Person): Long
+
+    @Query("SELECT * FROM persons ORDER BY isDefault DESC, name")
+    fun observePersons(): Flow<List<Person>>
+
+    @Query("SELECT * FROM persons ORDER BY isDefault DESC, name")
+    suspend fun getPersons(): List<Person>
+
+    @Update
+    suspend fun updatePerson(p: Person)
+
+    @Query("DELETE FROM persons WHERE id = :id")
+    suspend fun deletePerson(id: Long)
+
+    @Query("SELECT COUNT(*) FROM statement_cards WHERE personId = :personId")
+    suspend fun cardCountForPerson(personId: Long): Int
+
+    @Query("UPDATE statement_cards SET personId = :personId WHERE personId = :fromId")
+    suspend fun reassignCards(fromId: Long, personId: Long?)
+
+    // ---- Statement cards ----
+    @Insert
+    suspend fun insertCard(c: StatementCard): Long
+
+    @Query("SELECT * FROM statement_cards ORDER BY bankName, last4")
+    fun observeCards(): Flow<List<StatementCard>>
+
+    @Query("SELECT * FROM statement_cards WHERE bankId = :bankId ORDER BY lastUsedAt DESC")
+    suspend fun cardsForBank(bankId: String): List<StatementCard>
+
+    @Query("SELECT * FROM statement_cards WHERE id = :id")
+    suspend fun getCard(id: Long): StatementCard?
+
+    @Update
+    suspend fun updateCard(c: StatementCard)
+
+    @Query("DELETE FROM statement_cards WHERE id = :id")
+    suspend fun deleteCard(id: Long)
+
+    /** Unlink a card from its statements (transactions are untouched). */
+    @Query("UPDATE statements SET cardId = NULL WHERE cardId = :cardId")
+    suspend fun unlinkCard(cardId: Long)
+
+    // ---- Gmail senders (dormant config for the future fetcher) ----
+    @Query("SELECT * FROM gmail_senders ORDER BY bankId")
+    fun observeSenders(): Flow<List<GmailSender>>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun saveBankPassword(p: BankPassword)
-
-    @Query("SELECT password FROM bank_passwords WHERE bankId = :bankId")
-    suspend fun getBankPassword(bankId: String): String?
-
-    @Query("DELETE FROM bank_passwords WHERE bankId = :bankId")
-    suspend fun deleteBankPassword(bankId: String)
+    suspend fun saveSender(s: GmailSender)
 
     @Query("SELECT MIN(date) AS min, MAX(date) AS max FROM txns WHERE statementId = :statementId")
     suspend fun txnDateBounds(statementId: Long): DateBounds?
