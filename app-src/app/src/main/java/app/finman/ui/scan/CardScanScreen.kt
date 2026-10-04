@@ -25,6 +25,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -83,6 +84,38 @@ fun CardScanScreen(
     val delivered = remember { AtomicBoolean(false) }
     val recognizer = remember { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
     val bgExecutor = remember { Executors.newSingleThreadExecutor() }
+
+    // Gallery fallback: pick a card photo and run the same OCR pipeline on it.
+    var galleryBusy by remember { mutableStateOf(false) }
+    val galleryPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        galleryBusy = true
+        status = "Reading card photo…"
+        try {
+            val image = InputImage.fromFilePath(context, uri)
+            recognizer.process(image)
+                .addOnSuccessListener { visionText ->
+                    galleryBusy = false
+                    val result = extractCardData(visionText.text)
+                    if (result != null) {
+                        deliver(result)
+                    } else {
+                        status = "No card number found in that photo. Try a clearer shot."
+                    }
+                }
+                .addOnFailureListener {
+                    galleryBusy = false
+                    modelError = true
+                    status = "Couldn't start the text scanner " +
+                        "(first scan needs internet to fetch the model)."
+                }
+        } catch (_: Exception) {
+            galleryBusy = false
+            status = "Couldn't read that image."
+        }
+    }
 
     LaunchedEffect(Unit) {
         if (!hasPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
@@ -201,6 +234,16 @@ fun CardScanScreen(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+        OutlinedButton(
+            onClick = { galleryPicker.launch("image/*") },
+            enabled = !galleryBusy,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+        ) {
+            Text(if (galleryBusy) "Reading…" else "Choose from gallery instead")
+        }
+        Spacer(Modifier.height(16.dp))
     }
 }
 
