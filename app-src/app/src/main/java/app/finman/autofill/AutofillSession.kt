@@ -5,7 +5,7 @@ import android.provider.Settings
 
 /** True when the user picked FinMan as the system autofill service. */
 fun isAutofillEnabled(context: Context): Boolean {
-    val svc = Settings.Secure.getString(context.contentResolver, Settings.Secure.AUTOFILL_SERVICE)
+    val svc = Settings.Secure.getString(context.contentResolver, "autofill_service")
     return svc != null && svc.contains(context.packageName)
 }
 
