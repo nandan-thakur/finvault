@@ -19,6 +19,7 @@ import org.json.JSONObject
  * - 1Password: 1PUX unencrypted export (.1pux zip) or CSV export
  * - Dashlane: "Export your data to a CSV file" (zip of per-category CSVs)
  * - Bitwarden CSV (lossy upstream: logins + notes only)
+ * - NordPass: CSV export (Settings → Export vault, .csv)
  *
  * Detection is by content, not file extension. Encrypted exports are refused
  * with a clear message rather than misparsed.
@@ -33,7 +34,7 @@ data class PmImportDraft(
 
 sealed class PmImportException(message: String) : Exception(message) {
     class UnsupportedFormat :
-        PmImportException("Couldn't recognize this file. Export an unencrypted JSON/CSV from Bitwarden, a 1PUX/CSV from 1Password, or the CSV zip from Dashlane.")
+        PmImportException("Couldn't recognize this file. Export an unencrypted JSON/CSV from Bitwarden, a 1PUX/CSV from 1Password, the CSV zip from Dashlane, or the CSV from NordPass.")
     class EncryptedExport :
         PmImportException("This export is encrypted. Export it again without a password (unencrypted) to import it here — then delete the file.")
     class ParseFailed(detail: String) :
@@ -330,6 +331,7 @@ private fun parseCsvExport(displayName: String, text: String): PmImportDraft {
     if (rows.isEmpty()) throw PmImportException.UnsupportedFormat()
     val header = rows[0].map { it.trim().lowercase() }
     return when {
+        "cardholdername" in header && "cardnumber" in header -> parseNordPassCsv(header, rows.drop(1))
         "login_username" in header -> parseBitwardenCsv(header, rows.drop(1))
         header.getOrNull(0) == "title" && "website" in header -> parseOnePasswordCsv(header, rows.drop(1))
         else -> throw PmImportException.UnsupportedFormat()
@@ -384,6 +386,65 @@ private fun parseBitwardenCsv(header: List<String>, rows: List<List<String>>): P
         }
     }
     return PmImportDraft("Bitwarden CSV", logins, emptyList(), emptyList(), 0)
+}
+
+// ---------- NordPass CSV ----------
+
+private fun parseMmYy(raw: String): Pair<Int, Int> {
+    val parts = raw.trim().split("/")
+    val month = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..12 } ?: 1
+    val yearRaw = parts.getOrNull(1)?.toIntOrNull()
+    val year = when {
+        yearRaw == null -> 2000
+        yearRaw < 100 -> 2000 + yearRaw
+        else -> yearRaw
+    }
+    return month to year
+}
+
+private fun parseNordPassCsv(header: List<String>, rows: List<List<String>>): PmImportDraft {
+    val name = col(header, "name")
+    val url = col(header, "url")
+    val user = col(header, "username")
+    val pass = col(header, "password")
+    val note = col(header, "note")
+    val holder = col(header, "cardholdername")
+    val num = col(header, "cardnumber")
+    val cvc = col(header, "cvc")
+    val pin = col(header, "pin")
+    val exp = col(header, "expirydate")
+    val type = col(header, "type")
+    val logins = mutableListOf<PasswordEntry>()
+    val cards = mutableListOf<CardEntry>()
+    var skipped = 0
+    for (r in rows) {
+        val title = r.getC(name).trim()
+        if (title.isBlank()) continue
+        when (r.getC(type).trim().lowercase()) {
+            "password" -> logins += PasswordEntry(
+                title = title,
+                username = r.getC(user).trim(),
+                password = r.getC(pass),
+                url = r.getC(url).trim(),
+                notes = r.getC(note).trim(),
+            )
+            "credit_card" -> {
+                val (month, year) = parseMmYy(r.getC(exp))
+                cards += CardEntry(
+                    label = title,
+                    holderName = r.getC(holder).trim(),
+                    number = r.getC(num).filter(Char::isDigit),
+                    expiryMonth = month,
+                    expiryYear = year,
+                    cvv = r.getC(cvc).trim(),
+                    pin = r.getC(pin).trim(),
+                    notes = r.getC(note).trim(),
+                )
+            }
+            else -> skipped++ // "folder" rows and anything else
+        }
+    }
+    return PmImportDraft("NordPass", logins, cards, emptyList(), skipped)
 }
 
 // ---------- Dashlane ZIP ----------
