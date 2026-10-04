@@ -90,6 +90,7 @@ import java.time.YearMonth
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -107,6 +108,16 @@ fun MoneyTab() {
     var section by remember { mutableStateOf(MoneySection.DASHBOARD) }
     var importState by remember { mutableStateOf<ImportState>(ImportState.Idle) }
     val scope = rememberCoroutineScope()
+
+    // Statements + compact display labels ("HDFC_10Mar26-09Apr26"), shared by
+    // the dashboard and transactions filters.
+    val statements by dao.observeStatements().collectAsState(initial = emptyList())
+    var stmtLabels by remember { mutableStateOf<Map<Long, String>>(emptyMap()) }
+    LaunchedEffect(statements) {
+        stmtLabels = withContext(Dispatchers.IO) {
+            statements.associate { it.id to statementDisplayLabel(dao, it) }
+        }
+    }
 
     var showImportChoice by remember { mutableStateOf(false) }
     var showBankPicker by remember { mutableStateOf(false) }
@@ -131,8 +142,8 @@ fun MoneyTab() {
             MoneySectionTabs(section) { section = it }
             Spacer(Modifier.height(8.dp))
             when (section) {
-                MoneySection.DASHBOARD -> DashboardSection(dao)
-                MoneySection.TRANSACTIONS -> TransactionsSection(dao)
+                MoneySection.DASHBOARD -> DashboardSection(dao, statements, stmtLabels)
+                MoneySection.TRANSACTIONS -> TransactionsSection(dao, statements, stmtLabels)
                 MoneySection.STATEMENTS -> StatementsSection(dao)
             }
         }
@@ -687,12 +698,10 @@ private fun periodLabelOf(start: Long?, end: Long?): String? {
 
 private fun ImportedStatement.periodLabel(): String? = periodLabelOf(periodStart, periodEnd)
 
-private fun CardFilter.label(statements: List<ImportedStatement>): String = when (this) {
+private fun CardFilter.label(stmtLabels: Map<Long, String>): String = when (this) {
     is CardFilter.All -> "All cards"
     is CardFilter.Bank -> bankName
-    is CardFilter.Statement -> statements.find { it.id == statementId }
-        ?.let { s -> "${s.bankName} · ${s.periodLabel() ?: s.fileName.take(20)}" }
-        ?: "Statement"
+    is CardFilter.Statement -> stmtLabels[statementId] ?: "Statement"
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -703,6 +712,7 @@ private fun FilterBar(
     cardFilter: CardFilter,
     onCardFilterChange: (CardFilter) -> Unit,
     statements: List<ImportedStatement>,
+    stmtLabels: Map<Long, String>,
 ) {
     val zone = ZoneId.systemDefault()
     var periodOpen by remember { mutableStateOf(false) }
@@ -741,7 +751,7 @@ private fun FilterBar(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    cardFilter.label(statements),
+                    cardFilter.label(stmtLabels),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
@@ -765,7 +775,7 @@ private fun FilterBar(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    s.periodLabel() ?: s.fileName.take(28),
+                                    stmtLabels[s.id] ?: s.bankName,
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             },
@@ -806,29 +816,53 @@ private fun FilterBar(
     }
 }
 
-/** When a statement is picked, jump the period to its billing cycle so the
- * choice actually shows something. Returns null when the statement has no
- * stored period (older imports). */
-private fun rangeForStatement(statements: List<ImportedStatement>, filter: CardFilter): RangeSel? {
-    val id = (filter as? CardFilter.Statement)?.statementId ?: return null
-    val s = statements.find { it.id == id } ?: return null
-    val ps = s.periodStart ?: return null
-    val pe = s.periodEnd ?: return null
-    return RangeSel(ps, pe, PeriodPreset.CUSTOM)
+/** Billing-cycle range for a statement: the stored period first, else the span
+ * of its own transactions (covers statements imported before periods were
+ * saved). Returns (startInclusive, endExclusive) or null. */
+private suspend fun statementRangeMillis(
+    dao: app.finman.data.FinanceDao,
+    s: ImportedStatement,
+): Pair<Long, Long>? {
+    if (s.periodStart != null && s.periodEnd != null) return s.periodStart to s.periodEnd
+    val b = dao.txnDateBounds(s.id)
+    val mn = b?.min ?: return null
+    val mx = b?.max ?: return null
+    val zone = ZoneId.systemDefault()
+    val from = Instant.ofEpochMilli(mn).atZone(zone).toLocalDate().atStartOfDay(zone).toInstant().toEpochMilli()
+    val to = Instant.ofEpochMilli(mx).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    return from to to
+}
+
+/** Compact statement label for dropdowns: HDFC_10Mar26-09Apr26. Never shows
+ * the raw file name (which contains the masked card number). */
+private suspend fun statementDisplayLabel(
+    dao: app.finman.data.FinanceDao,
+    s: ImportedStatement,
+): String {
+    val bank = s.bankName.removeSuffix(" Credit Card")
+    val r = statementRangeMillis(dao, s)
+    val zone = ZoneId.systemDefault()
+    val fmt = DateTimeFormatter.ofPattern("ddMMMyy", Locale.ENGLISH)
+    val period = if (r != null) {
+        val f = Instant.ofEpochMilli(r.first).atZone(zone).toLocalDate()
+        val t = Instant.ofEpochMilli(r.second).atZone(zone).toLocalDate().minusDays(1)
+        "${f.format(fmt)}-${t.format(fmt)}"
+    } else {
+        "Imported" + Instant.ofEpochMilli(s.importedAt).atZone(zone).toLocalDate().format(fmt)
+    }
+    return "${bank}_${period}"
 }
 
 /** Explains an empty result when a statement filter is active but its cycle
  * lies outside the selected period. */
 private fun emptyHintFor(
-    statements: List<ImportedStatement>,
+    stmtLabels: Map<Long, String>,
     cardFilter: CardFilter,
     fallback: String,
 ): String {
     if (cardFilter !is CardFilter.Statement) return fallback
-    val label = statements.find { it.id == cardFilter.statementId }?.periodLabel()
-    return if (label != null)
-        "This statement covers $label —\noutside the selected period.\nChange the period above or pick another statement."
-    else fallback
+    val label = stmtLabels[cardFilter.statementId] ?: return fallback
+    return "This statement ($label) is outside\nthe selected period.\nChange the period above or pick another statement."
 }
 
 /** Card-payment credits (BBPS/BPPY "PAYMENT" rows) are transfers, not income. */
@@ -838,11 +872,15 @@ private fun isPaymentLike(description: String): Boolean =
 // ---- Dashboard ----
 
 @Composable
-private fun DashboardSection(dao: app.finman.data.FinanceDao) {
+private fun DashboardSection(
+    dao: app.finman.data.FinanceDao,
+    statements: List<ImportedStatement>,
+    stmtLabels: Map<Long, String>,
+) {
     val zone = ZoneId.systemDefault()
+    val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
     var cardFilter by remember { mutableStateOf<CardFilter>(CardFilter.All) }
-    val statements by dao.observeStatements().collectAsState(initial = emptyList())
     val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
     val filtered = remember(txns, cardFilter) {
         when (val cf = cardFilter) {
@@ -874,11 +912,22 @@ private fun DashboardSection(dao: app.finman.data.FinanceDao) {
                 range = range,
                 onRangeChange = { range = it },
                 cardFilter = cardFilter,
-                onCardFilterChange = {
-                    cardFilter = it
-                    rangeForStatement(statements, it)?.let { r -> range = r }
+                onCardFilterChange = { cf ->
+                    cardFilter = cf
+                    scope.launch {
+                        val st = (cf as? CardFilter.Statement)?.statementId?.let { sid ->
+                            statements.find { s -> s.id == sid }
+                        }
+                        val r = st?.let { s ->
+                            statementRangeMillis(dao, s)?.let { (a, b) ->
+                                RangeSel(a, b, PeriodPreset.CUSTOM)
+                            }
+                        }
+                        if (r != null) range = r
+                    }
                 },
                 statements = statements,
+                stmtLabels = stmtLabels,
             )
             Spacer(Modifier.height(8.dp))
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -909,7 +958,7 @@ private fun DashboardSection(dao: app.finman.data.FinanceDao) {
             item {
                 val hint = when {
                     statements.isEmpty() -> "No statements imported yet.\nTap + to import a statement PDF."
-                    else -> emptyHintFor(statements, cardFilter, "No spending in this period.")
+                    else -> emptyHintFor(stmtLabels, cardFilter, "No spending in this period.")
                 }
                 EmptyListHint(hint, Icons.Filled.PieChart)
             }
@@ -989,14 +1038,18 @@ private fun CategoryBar(category: String, paise: Long, fraction: Float) {
 private enum class TxnTypeFilter { ALL, SPENT, RECEIVED }
 
 @Composable
-private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
+private fun TransactionsSection(
+    dao: app.finman.data.FinanceDao,
+    statements: List<ImportedStatement>,
+    stmtLabels: Map<Long, String>,
+) {
     val zone = ZoneId.systemDefault()
+    val scope = rememberCoroutineScope()
     var range by remember { mutableStateOf(presetRange(PeriodPreset.THIS_MONTH, zone)) }
     var cardFilter by remember { mutableStateOf<CardFilter>(CardFilter.All) }
     var type by remember { mutableStateOf(TxnTypeFilter.ALL) }
     var query by remember { mutableStateOf("") }
     var detail by remember { mutableStateOf<Txn?>(null) }
-    val statements by dao.observeStatements().collectAsState(initial = emptyList())
     val txns by dao.observeTxnsInRange(range.from, range.to).collectAsState(initial = emptyList())
     val filtered = remember(txns, cardFilter, type, query) {
         txns.filter { t ->
@@ -1022,11 +1075,22 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
             range = range,
             onRangeChange = { range = it },
             cardFilter = cardFilter,
-            onCardFilterChange = {
-                cardFilter = it
-                rangeForStatement(statements, it)?.let { r -> range = r }
+            onCardFilterChange = { cf ->
+                cardFilter = cf
+                scope.launch {
+                    val st = (cf as? CardFilter.Statement)?.statementId?.let { sid ->
+                        statements.find { s -> s.id == sid }
+                    }
+                    val r = st?.let { s ->
+                        statementRangeMillis(dao, s)?.let { (a, b) ->
+                            RangeSel(a, b, PeriodPreset.CUSTOM)
+                        }
+                    }
+                    if (r != null) range = r
+                }
             },
             statements = statements,
+            stmtLabels = stmtLabels,
         )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -1078,7 +1142,7 @@ private fun TransactionsSection(dao: app.finman.data.FinanceDao) {
         if (filtered.isEmpty()) {
             EmptyListHint(
                 emptyHintFor(
-                    statements,
+                    stmtLabels,
                     cardFilter,
                     "No transactions match.\nTry a wider period or clear the filters.",
                 ),
