@@ -50,6 +50,9 @@ data class BankPassword(
     val password: String,
 )
 
+/** Min/max txn dates for one statement (nulls when it has no txns). */
+data class DateBounds(val min: Long?, val max: Long?)
+
 @Dao
 interface FinanceDao {
     @Insert
@@ -78,6 +81,9 @@ interface FinanceDao {
 
     @Query("DELETE FROM bank_passwords WHERE bankId = :bankId")
     suspend fun deleteBankPassword(bankId: String)
+
+    @Query("SELECT MIN(date) AS min, MAX(date) AS max FROM txns WHERE statementId = :statementId")
+    suspend fun txnDateBounds(statementId: Long): DateBounds?
 
     @Query("SELECT COUNT(*) FROM txns WHERE hash = :hash")
     suspend fun hashExists(hash: String): Int
