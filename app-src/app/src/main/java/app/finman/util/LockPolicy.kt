@@ -11,6 +11,7 @@ import android.content.Context
 object LockPolicy {
     private const val PREFS = "finman_lock"
     private const val KEY_TIMEOUT = "timeout_ms"
+    private const val KEY_WEAK_BIOMETRICS = "weak_biometrics"
 
     const val IMMEDIATE = 0L
     const val ONE_MINUTE = 60_000L
@@ -34,4 +35,16 @@ object LockPolicy {
 
     fun labelFor(ms: Long): String =
         OPTIONS.firstOrNull { it.first == ms }?.second ?: "After 1 minute"
+
+    /**
+     * Whether Class-2 ("weak") biometrics — i.e. 2D face unlock on phones like
+     * the vivo X300 Pro — may open the vault alongside fingerprint. Off by
+     * default: 2D face can be spoofed by a photo.
+     */
+    fun isWeakBiometricsAllowed(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_WEAK_BIOMETRICS, false)
+
+    fun setWeakBiometricsAllowed(context: Context, allowed: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WEAK_BIOMETRICS, allowed).apply()
+    }
 }

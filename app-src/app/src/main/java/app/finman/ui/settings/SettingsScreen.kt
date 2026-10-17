@@ -63,6 +63,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
     var screenshotsAllowed by remember { mutableStateOf(ScreenshotPolicy.isAllowed(context)) }
     var lockTimeout by remember { mutableStateOf(LockPolicy.getTimeoutMs(context)) }
     var lockMenuOpen by remember { mutableStateOf(false) }
+    var faceUnlockAllowed by remember { mutableStateOf(LockPolicy.isWeakBiometricsAllowed(context)) }
 
     // Manual file backup state
     var showExportPass by remember { mutableStateOf(false) }
@@ -176,6 +177,27 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                             )
                         }
                     }
+                }
+                FieldSpacer()
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Face unlock", fontWeight = FontWeight.Medium)
+                        Text(
+                            "Also allow 2D face unlock to open the vault. Less secure than fingerprint — a photo can fool it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = faceUnlockAllowed,
+                        onCheckedChange = { checked ->
+                            faceUnlockAllowed = checked
+                            LockPolicy.setWeakBiometricsAllowed(context, checked)
+                        },
+                    )
                 }
             }
 
