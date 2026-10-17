@@ -1,23 +1,33 @@
 package app.finman.security
 
+import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import app.finman.util.LockPolicy
 
 /**
- * App-level biometric gate. Allows strong biometrics with device
- * PIN/pattern/password as fallback. Note: when DEVICE_CREDENTIAL is allowed,
- * no CryptoObject may be attached (platform restriction) — see [CryptoManager]
- * for the at-rest story.
+ * App-level biometric gate. Fingerprint (strong) always allowed, with device
+ * PIN/pattern/password as fallback. When the user opts in via
+ * [LockPolicy.isWeakBiometricsAllowed] (Settings → Face unlock), Class-2
+ * biometrics — 2D face unlock — are also accepted.
+ *
+ * Note: when DEVICE_CREDENTIAL is allowed, no CryptoObject may be attached
+ * (platform restriction) — see [CryptoManager] for the at-rest story.
  */
 object BiometricHelper {
-    const val AUTHENTICATORS = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+    fun authenticators(context: Context): Int {
+        var a = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+        if (LockPolicy.isWeakBiometricsAllowed(context)) a = a or BIOMETRIC_WEAK
+        return a
+    }
 
     fun canAuthenticate(activity: FragmentActivity): Int =
-        BiometricManager.from(activity).canAuthenticate(AUTHENTICATORS)
+        BiometricManager.from(activity).canAuthenticate(authenticators(activity))
 
     fun authenticate(
         activity: FragmentActivity,
@@ -60,7 +70,7 @@ object BiometricHelper {
             BiometricPrompt.PromptInfo.Builder()
                 .setTitle(title)
                 .setSubtitle(subtitle)
-                .setAllowedAuthenticators(AUTHENTICATORS)
+                .setAllowedAuthenticators(authenticators(activity))
                 .build(),
         )
     }
