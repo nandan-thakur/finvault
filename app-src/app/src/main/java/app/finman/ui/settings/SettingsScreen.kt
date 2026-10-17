@@ -186,7 +186,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Face unlock", fontWeight = FontWeight.Medium)
                         Text(
-                            "Try face unlock first when opening the vault, then fall back to fingerprint. Less secure than fingerprint — a photo can fool it.",
+                            "Also allow 2D face unlock to open the vault. Less secure than fingerprint — a photo can fool it.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
