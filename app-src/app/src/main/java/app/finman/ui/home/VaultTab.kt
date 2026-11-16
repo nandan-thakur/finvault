@@ -1,6 +1,6 @@
-package app.finman.ui.home
-
 @file:OptIn(ExperimentalFoundationApi::class)
+
+package app.finman.ui.home
 
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
