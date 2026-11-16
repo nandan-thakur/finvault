@@ -240,7 +240,7 @@ fun HomeTab(
         // Vault health — counters are tappable and jump to Vault → that type.
         Card(
             modifier = Modifier.fillMaxWidth(),
-            tonalElevation = 0.dp,
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -311,7 +311,7 @@ fun HomeTab(
             Spacer(Modifier.height(16.dp))
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                tonalElevation = 0.dp,
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -420,7 +420,7 @@ private fun SecurityBanner(onOpenSettings: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onOpenSettings),
-        tonalElevation = 0.dp,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
     ) {
         Row(
@@ -518,7 +518,7 @@ private fun FirstRunChecklist(hasVaultItems: Boolean, onOpenSettings: () -> Unit
     Spacer(Modifier.height(12.dp))
     Card(
         modifier = Modifier.fillMaxWidth(),
-        tonalElevation = 0.dp,
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
