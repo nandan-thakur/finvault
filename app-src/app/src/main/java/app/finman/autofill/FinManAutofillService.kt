@@ -217,7 +217,7 @@ class FinManAutofillService : AutofillService() {
                 applicationContext, 1, intent,
                 android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
             )
-            callback.onSuccess(sender)
+            callback.onSuccess(sender.intentSender)
         } catch (e: Exception) {
             runCatching { callback.onFailure("FinMan save error") }
         }
