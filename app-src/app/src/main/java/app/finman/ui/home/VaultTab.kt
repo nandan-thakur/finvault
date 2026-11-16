@@ -3,12 +3,14 @@
 package app.finman.ui.home
 
 import android.content.Context
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,38 +20,49 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -60,6 +73,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,15 +97,6 @@ import app.finman.util.maskPan
  * gap between FAB and content edge) + 16dp breathing room = 88dp.
  */
 val VaultFabClearance = 88.dp
-
-/** Vault type filter. Ordinals are persisted via rememberSaveable. */
-enum class VaultFilter(val label: String) {
-    ALL("All"),
-    CARDS("Cards"),
-    LOGINS("Logins"),
-    IDS("IDs"),
-    DOCS("Docs"),
-}
 
 private enum class CardSort(val label: String) {
     AZ("A–Z"),
@@ -300,19 +305,34 @@ fun VaultSectionHeader(text: String) {
     )
 }
 
+/** Category metadata for the landing list and category views: 0 Cards, 1 Logins, 2 IDs, 3 Docs. */
+private data class VaultCategory(
+    val title: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val count: Int,
+)
+
 /**
- * Vault: persistent search, filter pills with live counts, card sub-filters,
- * favourites pinned on top, sort, and sticky headers. Docs live here as the
- * 4th segment (see [DocumentsTab]) instead of a separate bottom tab.
+ * Vault: a 1Password-style Categories landing, a thin 44dp search bar,
+ * cross-category search results grouped by category, and per-category
+ * lists. Card sub-filters (owner / type / bank / network) live in a bottom
+ * sheet opened from the Cards category; Logins, IDs and Docs have no
+ * sub-filters, only Sort. Docs live here as the 4th category (see
+ * [DocumentsTab]) instead of a separate bottom tab. There is deliberately
+ * no mixed all-items list and no category pill row.
  *
- * `filter` is hoisted in HomeScreen (the Home counters and the FAB target
- * both set it); `section` is the last-selected concrete type and drives the
- * FAB action — selecting "All" leaves it untouched.
+ * `requestedSection` is a one-shot request from HomeScreen (-1 = none):
+ * Home counters and Browse-vault cards set it so the Vault tab opens
+ * directly into that category. VaultTab consumes it via
+ * [onRequestedSectionConsumed]; backing out of a category to the landing
+ * leaves it consumed. [onSectionChange] reports the currently open
+ * category so HomeScreen's FAB adds the right type.
  */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VaultTab(
-    filter: Int,
-    onFilterChange: (Int) -> Unit,
+    requestedSection: Int,
+    onRequestedSectionConsumed: () -> Unit,
     onSectionChange: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
@@ -336,9 +356,13 @@ fun VaultTab(
     var sort by rememberSaveable { mutableIntStateOf(CardSort.AZ.ordinal) }
     var favVersion by remember { mutableIntStateOf(0) }
     var searchVersion by remember { mutableIntStateOf(0) }
+    // null = Categories landing; 0–3 = that category's item list.
+    var selectedSection by rememberSaveable { mutableStateOf<Int?>(null) }
+    var showFilterSheet by rememberSaveable { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState()
     // List states are saveable so the inner NavHost's saveState/restoreState
     // brings the scroll position back when switching tabs.
-    val allListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val searchListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val cardsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val loginsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val idsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
@@ -346,9 +370,30 @@ fun VaultTab(
     val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val recentSearches = remember(searchVersion) { VaultUiPrefs.recentSearches(context) }
 
-    val activeFilter = VaultFilter.entries.getOrElse(filter) { VaultFilter.ALL }
     val activeSort = CardSort.entries.getOrElse(sort) { CardSort.AZ }
     val searching = query.isNotBlank()
+    val activeFilterCount = (if (ownerFilter != 0) 1 else 0) +
+        (if (typeFilter != 0) 1 else 0) +
+        (if (bankFilter != "All") 1 else 0) +
+        (if (networkFilter != "All") 1 else 0)
+
+    // Consume a one-shot open-into-category request from Home.
+    LaunchedEffect(requestedSection) {
+        if (requestedSection in 0..3) {
+            selectedSection = requestedSection
+            onSectionChange(requestedSection)
+            onRequestedSectionConsumed()
+        }
+    }
+    // System Back from a category returns to the Categories landing, not Home.
+    BackHandler(enabled = selectedSection != null) { selectedSection = null }
+
+    val categories = listOf(
+        VaultCategory("Credit Cards", Icons.Filled.CreditCard, cards.size),
+        VaultCategory("Logins", Icons.Filled.Key, passwords.size),
+        VaultCategory("IDs", Icons.Filled.Badge, ids.size),
+        VaultCategory("Docs", Icons.Filled.Description, docs.size),
+    )
 
     val visibleCards = cards
         .filter { card ->
@@ -399,30 +444,29 @@ fun VaultTab(
         }
     }
 
+    val toggleFav: (String, Long) -> Unit = { kind, id ->
+        VaultUiPrefs.toggleFavourite(context, kind, id)
+        favVersion++
+    }
+    fun openCategory(index: Int) {
+        selectedSection = index
+        onSectionChange(index)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .padding(horizontal = 16.dp),
     ) {
-        if (activeFilter != VaultFilter.DOCS) {
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                placeholder = { Text("Search cards, logins, IDs, or docs…") },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                        }
-                    }
-                },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 12.dp),
+        val section = selectedSection
+        if (section != null) {
+            CategoryHeader(title = categories[section].title, onBack = { selectedSection = null })
+        }
+        if (section != 3) {
+            ThinSearchBar(
+                query = query,
+                onQueryChange = { query = it },
+                onSearchSubmit = { submitSearch() },
             )
             if (query.isBlank() && recentSearches.isNotEmpty()) {
                 LazyRow(
@@ -449,136 +493,72 @@ fun VaultTab(
             }
         }
 
-        // Filter pills with live counts — never hardcoded.
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-        ) {
-            items(VaultFilter.entries) { f ->
-                val count = when (f) {
-                    VaultFilter.ALL -> cards.size + passwords.size + ids.size + docs.size
-                    VaultFilter.CARDS -> cards.size
-                    VaultFilter.LOGINS -> passwords.size
-                    VaultFilter.IDS -> ids.size
-                    VaultFilter.DOCS -> docs.size
-                }
-                FilterChip(
-                    selected = activeFilter == f,
-                    onClick = {
-                        onFilterChange(f.ordinal)
-                        if (f != VaultFilter.ALL) {
-                            onSectionChange(
-                                when (f) {
-                                    VaultFilter.CARDS -> 0
-                                    VaultFilter.LOGINS -> 1
-                                    VaultFilter.IDS -> 2
-                                    VaultFilter.DOCS -> 3
-                                    else -> 0
-                                },
-                            )
-                        }
-                    },
-                    label = { Text("${f.label} · $count") },
-                )
-            }
-        }
-
-        if (activeFilter == VaultFilter.CARDS) {
-            // Card sub-filters: owner, Credit/Debit, bank, network.
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                item {
-                    Text(
-                        "Owner",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                listOf("All" to 0, "Nandan" to 1, "Anshika" to 2).forEach { (label, value) ->
-                    item {
-                        FilterChip(
-                            selected = ownerFilter == value,
-                            onClick = { ownerFilter = value },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-                item {
-                    Text(
-                        "Type",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                listOf("All" to 0, "Credit" to 1, "Debit" to 2).forEach { (label, value) ->
-                    item {
-                        FilterChip(
-                            selected = typeFilter == value,
-                            onClick = { typeFilter = value },
-                            label = { Text(label) },
-                        )
-                    }
-                }
-            }
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp),
-            ) {
-                item {
-                    Text(
-                        "Bank",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                banksPresent.forEach { bank ->
-                    item {
-                        FilterChip(
-                            selected = bankFilter == bank,
-                            onClick = { bankFilter = bank },
-                            label = { Text(bank) },
-                        )
-                    }
-                }
-                item {
-                    Text(
-                        "Network",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                networksPresent.forEach { network ->
-                    item {
-                        FilterChip(
-                            selected = networkFilter == network,
-                            onClick = { networkFilter = network },
-                            label = { Text(network) },
-                        )
-                    }
-                }
-            }
-        }
-
-        when (activeFilter) {
-            VaultFilter.DOCS -> {
+        when {
+            section == 3 -> {
                 // Docs has its own search + category chips inside DocumentsTab;
-                // the Vault search field above is hidden for this segment.
+                // the Vault search field above is hidden for this category.
                 DocumentsTab(
                     modifier = Modifier.weight(1f),
                     onShowMessage = onShowMessage,
                 )
             }
+            section == null && !searching -> {
+                // Categories landing — no mixed all-items list.
+                Spacer(Modifier.height(16.dp))
+                Text("Categories", fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                categories.forEachIndexed { index, category ->
+                    VaultCategoryCard(
+                        category = category,
+                        onClick = { openCategory(index) },
+                    )
+                }
+            }
+            section == null -> {
+                // Searching from the landing: cross-category results grouped
+                // by category with VaultSectionHeader headers.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "$totalVisible result${if (totalVisible == 1) "" else "s"} for “${query.trim()}”",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
+                }
+                if (totalVisible == 0) {
+                    EmptyListHint(
+                        "No results for “${query.trim()}”.",
+                        Icons.Filled.CreditCard,
+                    )
+                } else {
+                    SearchResultsList(
+                        visibleCards = visibleCards,
+                        visiblePasswords = visiblePasswords,
+                        visibleIds = visibleIds,
+                        visibleDocs = visibleDocs,
+                        listState = searchListState,
+                        favourites = favourites,
+                        onToggleFavourite = toggleFav,
+                        onOpenCard = onOpenCard,
+                        onOpenPassword = onOpenPassword,
+                        onOpenId = onOpenId,
+                        onOpenDoc = onOpenDoc,
+                    )
+                }
+            }
             else -> {
+                // One category's item list; the thin search filters within it.
+                val sectionCount = when (section) {
+                    0 -> visibleCards.size
+                    1 -> visiblePasswords.size
+                    else -> visibleIds.size
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -587,141 +567,35 @@ fun VaultTab(
                 ) {
                     Text(
                         text = if (searching) {
-                            "$totalVisible result${if (totalVisible == 1) "" else "s"} for “${query.trim()}”"
+                            "$sectionCount result${if (sectionCount == 1) "" else "s"} for “${query.trim()}”"
                         } else {
-                            "$totalVisible item${if (totalVisible == 1) "" else "s"}"
+                            "$sectionCount item${if (sectionCount == 1) "" else "s"}"
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
+                    if (section == 0) {
+                        // Cards only: sub-filters live in a bottom sheet.
+                        OutlinedButton(
+                            onClick = { showFilterSheet = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                            modifier = Modifier.height(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.Tune,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
+                        }
+                        Spacer(Modifier.width(8.dp))
+                    }
                     SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
                 }
-                val toggleFav: (String, Long) -> Unit = { kind, id ->
-                    VaultUiPrefs.toggleFavourite(context, kind, id)
-                    favVersion++
-                }
-                when (activeFilter) {
-                    VaultFilter.ALL -> {
-                        if (totalVisible == 0) {
-                            EmptyListHint(
-                                if (searching) "No results for “${query.trim()}”."
-                                else "Vault is empty.\nTap + to add your first item.",
-                                Icons.Filled.CreditCard,
-                            )
-                        } else {
-                            LazyColumn(
-                                state = allListState,
-                                contentPadding = PaddingValues(bottom = VaultFabClearance),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                // Favourites pinned on top within each group.
-                                val (favCards, restCards) = visibleCards.partition {
-                                    VaultUiPrefs.favouriteKey("CARD", it.id) in favourites
-                                }
-                                val (favPasswords, restPasswords) = visiblePasswords.partition {
-                                    VaultUiPrefs.favouriteKey("LOGIN", it.id) in favourites
-                                }
-                                val (favIds, restIds) = visibleIds.partition {
-                                    VaultUiPrefs.favouriteKey("ID", it.id) in favourites
-                                }
-                                val (favDocs, restDocs) = visibleDocs.partition {
-                                    VaultUiPrefs.favouriteKey("DOC", it.id) in favourites
-                                }
-                                if (visibleCards.isNotEmpty()) {
-                                    stickyHeader { VaultSectionHeader("Cards · ${visibleCards.size}") }
-                                    if (favCards.isNotEmpty()) {
-                                        stickyHeader { VaultSectionHeader("Pinned") }
-                                        items(favCards, key = { "c${it.id}" }) { card ->
-                                            CardRow(
-                                                card = card,
-                                                isFavourite = true,
-                                                onToggleFavourite = { toggleFav("CARD", card.id) },
-                                                onOpen = { onOpenCard(card.id) },
-                                            )
-                                        }
-                                    }
-                                    items(restCards, key = { "c${it.id}" }) { card ->
-                                        CardRow(
-                                            card = card,
-                                            isFavourite = false,
-                                            onToggleFavourite = { toggleFav("CARD", card.id) },
-                                            onOpen = { onOpenCard(card.id) },
-                                        )
-                                    }
-                                }
-                                if (visiblePasswords.isNotEmpty()) {
-                                    stickyHeader { VaultSectionHeader("Logins · ${visiblePasswords.size}") }
-                                    if (favPasswords.isNotEmpty()) {
-                                        stickyHeader { VaultSectionHeader("Pinned") }
-                                        items(favPasswords, key = { "p${it.id}" }) { pw ->
-                                            LoginRow(
-                                                pw = pw,
-                                                isFavourite = true,
-                                                onToggleFavourite = { toggleFav("LOGIN", pw.id) },
-                                                onOpen = { onOpenPassword(pw.id) },
-                                            )
-                                        }
-                                    }
-                                    items(restPasswords, key = { "p${it.id}" }) { pw ->
-                                        LoginRow(
-                                            pw = pw,
-                                            isFavourite = false,
-                                            onToggleFavourite = { toggleFav("LOGIN", pw.id) },
-                                            onOpen = { onOpenPassword(pw.id) },
-                                        )
-                                    }
-                                }
-                                if (visibleIds.isNotEmpty()) {
-                                    stickyHeader { VaultSectionHeader("IDs · ${visibleIds.size}") }
-                                    if (favIds.isNotEmpty()) {
-                                        stickyHeader { VaultSectionHeader("Pinned") }
-                                        items(favIds, key = { "i${it.id}" }) { id ->
-                                            IdRow(
-                                                id = id,
-                                                isFavourite = true,
-                                                onToggleFavourite = { toggleFav("ID", id.id) },
-                                                onOpen = { onOpenId(id.id) },
-                                            )
-                                        }
-                                    }
-                                    items(restIds, key = { "i${it.id}" }) { id ->
-                                        IdRow(
-                                            id = id,
-                                            isFavourite = false,
-                                            onToggleFavourite = { toggleFav("ID", id.id) },
-                                            onOpen = { onOpenId(id.id) },
-                                        )
-                                    }
-                                }
-                                if (visibleDocs.isNotEmpty()) {
-                                    stickyHeader { VaultSectionHeader("Docs · ${visibleDocs.size}") }
-                                    if (favDocs.isNotEmpty()) {
-                                        stickyHeader { VaultSectionHeader("Pinned") }
-                                        items(favDocs, key = { "d${it.id}" }) { doc ->
-                                            DocumentRow(
-                                                doc = doc,
-                                                onOpen = { onOpenDoc(doc) },
-                                                onDelete = null, // delete lives in the Docs segment
-                                                isFavourite = true,
-                                                onToggleFavourite = { toggleFav("DOC", doc.id) },
-                                            )
-                                        }
-                                    }
-                                    items(restDocs, key = { "d${it.id}" }) { doc ->
-                                        DocumentRow(
-                                            doc = doc,
-                                            onOpen = { onOpenDoc(doc) },
-                                            onDelete = null, // delete lives in the Docs segment
-                                            isFavourite = false,
-                                            onToggleFavourite = { toggleFav("DOC", doc.id) },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    VaultFilter.CARDS -> {
+                when (section) {
+                    0 -> {
                         CardList(
                             cards = visibleCards,
                             listState = cardsListState,
@@ -733,7 +607,7 @@ fun VaultTab(
                             query = query.trim(),
                         )
                     }
-                    VaultFilter.LOGINS -> {
+                    1 -> {
                         if (visiblePasswords.isEmpty()) {
                             EmptyListHint(
                                 if (searching) "No logins match “${query.trim()}”."
@@ -764,7 +638,7 @@ fun VaultTab(
                             }
                         }
                     }
-                    VaultFilter.IDS -> {
+                    else -> {
                         if (visibleIds.isEmpty()) {
                             EmptyListHint(
                                 if (searching) "No IDs match “${query.trim()}”."
@@ -795,8 +669,363 @@ fun VaultTab(
                             }
                         }
                     }
-                    VaultFilter.DOCS -> Unit // handled above
                 }
+            }
+        }
+    }
+
+    if (showFilterSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showFilterSheet = false },
+            sheetState = sheetState,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 32.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Filters",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(
+                        onClick = {
+                            ownerFilter = 0
+                            typeFilter = 0
+                            bankFilter = "All"
+                            networkFilter = "All"
+                        },
+                    ) { Text("Clear all") }
+                }
+                FilterGroup(
+                    label = "Owner",
+                    options = listOf("All", "Nandan", "Anshika"),
+                    selectedIndex = ownerFilter,
+                    onSelect = { ownerFilter = it },
+                )
+                FilterGroup(
+                    label = "Type",
+                    options = listOf("All", "Credit", "Debit"),
+                    selectedIndex = typeFilter,
+                    onSelect = { typeFilter = it },
+                )
+                FilterGroup(
+                    label = "Bank",
+                    options = banksPresent,
+                    selectedIndex = banksPresent.indexOf(bankFilter).coerceAtLeast(0),
+                    onSelect = { bankFilter = banksPresent[it] },
+                )
+                FilterGroup(
+                    label = "Network",
+                    options = networksPresent,
+                    selectedIndex = networksPresent.indexOf(networkFilter).coerceAtLeast(0),
+                    onSelect = { networkFilter = networksPresent[it] },
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Show results") }
+            }
+        }
+    }
+}
+
+/**
+ * Compact single-line search bar, ~44dp tall: a rounded Surface around a
+ * BasicTextField with a search icon, placeholder and a clear button. The
+ * old OutlinedTextField rendered much taller on this screen.
+ */
+@Composable
+private fun ThinSearchBar(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    onSearchSubmit: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(22.dp),
+        tonalElevation = 0.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .height(44.dp)
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.Search,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Box(modifier = Modifier.weight(1f)) {
+                BasicTextField(
+                    value = query,
+                    onValueChange = onQueryChange,
+                    singleLine = true,
+                    textStyle = TextStyle(
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { onSearchSubmit() }),
+                    decorationBox = { innerTextField ->
+                        Box {
+                            if (query.isEmpty()) {
+                                Text(
+                                    "Search cards, logins, IDs, or docs…",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            innerTextField()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (query.isNotEmpty()) {
+                IconButton(
+                    onClick = { onQueryChange("") },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.Clear,
+                        contentDescription = "Clear search",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Back arrow + category title at the top of a category view. */
+@Composable
+private fun CategoryHeader(title: String, onBack: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Filled.ArrowBack, contentDescription = "Back to categories")
+        }
+        Text(
+            title,
+            style = MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** One selectable category card on the landing: icon, title, live count, chevron. */
+@Composable
+private fun VaultCategoryCard(category: VaultCategory, onClick: () -> Unit) {
+    androidx.compose.material3.Card(
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                category.icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(category.title, fontWeight = FontWeight.Bold)
+                Text(
+                    "${category.count} ${if (category.count == 1) "item" else "items"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One chip group inside the card-filter bottom sheet. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterGroup(
+    label: String,
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        options.forEachIndexed { index, option ->
+            FilterChip(
+                selected = selectedIndex == index,
+                onClick = { onSelect(index) },
+                label = { Text(option) },
+            )
+        }
+    }
+}
+
+/**
+ * Cross-category search results: one group per category with a
+ * VaultSectionHeader ("Cards · n", …), favourites pinned on top of each
+ * group, reusing CardRow / LoginRow / IdRow / DocumentRow.
+ */
+@Composable
+private fun SearchResultsList(
+    visibleCards: List<CardEntry>,
+    visiblePasswords: List<PasswordEntry>,
+    visibleIds: List<IdEntry>,
+    visibleDocs: List<DocumentEntry>,
+    listState: LazyListState,
+    favourites: Set<String>,
+    onToggleFavourite: (String, Long) -> Unit,
+    onOpenCard: (Long) -> Unit,
+    onOpenPassword: (Long) -> Unit,
+    onOpenId: (Long) -> Unit,
+    onOpenDoc: (DocumentEntry) -> Unit,
+) {
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(bottom = VaultFabClearance),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        // Favourites pinned on top within each group.
+        val (favCards, restCards) = visibleCards.partition {
+            VaultUiPrefs.favouriteKey("CARD", it.id) in favourites
+        }
+        val (favPasswords, restPasswords) = visiblePasswords.partition {
+            VaultUiPrefs.favouriteKey("LOGIN", it.id) in favourites
+        }
+        val (favIds, restIds) = visibleIds.partition {
+            VaultUiPrefs.favouriteKey("ID", it.id) in favourites
+        }
+        val (favDocs, restDocs) = visibleDocs.partition {
+            VaultUiPrefs.favouriteKey("DOC", it.id) in favourites
+        }
+        if (visibleCards.isNotEmpty()) {
+            stickyHeader { VaultSectionHeader("Cards · ${visibleCards.size}") }
+            if (favCards.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+                items(favCards, key = { "c${it.id}" }) { card ->
+                    CardRow(
+                        card = card,
+                        isFavourite = true,
+                        onToggleFavourite = { onToggleFavourite("CARD", card.id) },
+                        onOpen = { onOpenCard(card.id) },
+                    )
+                }
+            }
+            items(restCards, key = { "c${it.id}" }) { card ->
+                CardRow(
+                    card = card,
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite("CARD", card.id) },
+                    onOpen = { onOpenCard(card.id) },
+                )
+            }
+        }
+        if (visiblePasswords.isNotEmpty()) {
+            stickyHeader { VaultSectionHeader("Logins · ${visiblePasswords.size}") }
+            if (favPasswords.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+                items(favPasswords, key = { "p${it.id}" }) { pw ->
+                    LoginRow(
+                        pw = pw,
+                        isFavourite = true,
+                        onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
+                        onOpen = { onOpenPassword(pw.id) },
+                    )
+                }
+            }
+            items(restPasswords, key = { "p${it.id}" }) { pw ->
+                LoginRow(
+                    pw = pw,
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
+                    onOpen = { onOpenPassword(pw.id) },
+                )
+            }
+        }
+        if (visibleIds.isNotEmpty()) {
+            stickyHeader { VaultSectionHeader("IDs · ${visibleIds.size}") }
+            if (favIds.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+                items(favIds, key = { "i${it.id}" }) { id ->
+                    IdRow(
+                        id = id,
+                        isFavourite = true,
+                        onToggleFavourite = { onToggleFavourite("ID", id.id) },
+                        onOpen = { onOpenId(id.id) },
+                    )
+                }
+            }
+            items(restIds, key = { "i${it.id}" }) { id ->
+                IdRow(
+                    id = id,
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite("ID", id.id) },
+                    onOpen = { onOpenId(id.id) },
+                )
+            }
+        }
+        if (visibleDocs.isNotEmpty()) {
+            stickyHeader { VaultSectionHeader("Docs · ${visibleDocs.size}") }
+            if (favDocs.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+                items(favDocs, key = { "d${it.id}" }) { doc ->
+                    DocumentRow(
+                        doc = doc,
+                        onOpen = { onOpenDoc(doc) },
+                        onDelete = null, // delete lives in the Docs category
+                        isFavourite = true,
+                        onToggleFavourite = { onToggleFavourite("DOC", doc.id) },
+                    )
+                }
+            }
+            items(restDocs, key = { "d${it.id}" }) { doc ->
+                DocumentRow(
+                    doc = doc,
+                    onOpen = { onOpenDoc(doc) },
+                    onDelete = null, // delete lives in the Docs category
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite("DOC", doc.id) },
+                )
             }
         }
     }

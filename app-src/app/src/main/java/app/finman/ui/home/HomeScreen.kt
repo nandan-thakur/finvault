@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Home
@@ -57,15 +58,6 @@ private enum class BottomTab(val route: String, val title: String, val icon: Ima
     SETTINGS(HomeRoutes.SETTINGS, "Settings", Icons.Filled.Settings),
 }
 
-/** Vault filter ordinal for a concrete section: 0 Cards, 1 Logins, 2 IDs, 3 Docs. */
-fun filterForSection(section: Int): Int = when (section) {
-    0 -> VaultFilter.CARDS.ordinal
-    1 -> VaultFilter.LOGINS.ordinal
-    2 -> VaultFilter.IDS.ordinal
-    3 -> VaultFilter.DOCS.ordinal
-    else -> VaultFilter.CARDS.ordinal
-}
-
 /**
  * Main screen: Home / Vault / Settings are real NavHost destinations (a
  * nested NavHost inside the outer "home" destination), so system Back from
@@ -95,10 +87,17 @@ fun HomeScreen(
     val backStackEntry by tabNav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: HomeRoutes.HOME
 
-    // vaultSection is the last-selected concrete type: it drives the FAB.
-    // vaultFilter is the Vault list's view (All/Cards/Logins/IDs/Docs).
-    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection) }
-    var vaultFilter by rememberSaveable { mutableIntStateOf(filterForSection(initialVaultSection)) }
+    // vaultSection is the last-selected concrete category (0 Cards, 1 Logins,
+    // 2 IDs, 3 Docs): it drives the FAB and survives lock/unlock via
+    // MainActivity's lastVaultSectionState. requestedSection is a one-shot
+    // request (-1 = none): Home counters / Browse-vault cards set it so the
+    // Vault tab opens directly into that category; VaultTab consumes it.
+    // Restoring into the Vault tab after a lock/unlock re-opens the last
+    // category; otherwise the Vault tab opens on its Categories landing.
+    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection.coerceIn(0, 3)) }
+    var requestedSection by rememberSaveable {
+        mutableIntStateOf(if (initialTab == HomeRoutes.VAULT) initialVaultSection.coerceIn(0, 3) else -1)
+    }
 
     // Restore the tab the user was on before a lock/unlock cycle.
     LaunchedEffect(Unit) {
@@ -132,6 +131,7 @@ fun HomeScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -192,7 +192,7 @@ fun HomeScreen(
                     onOpenSettings = { selectTab(BottomTab.SETTINGS) },
                     onOpenVaultSection = { section ->
                         vaultSection = section
-                        vaultFilter = filterForSection(section)
+                        requestedSection = section
                         selectTab(BottomTab.VAULT)
                     },
                     onOpenCard = onOpenCard,
@@ -203,8 +203,8 @@ fun HomeScreen(
             }
             composable(HomeRoutes.VAULT) {
                 VaultTab(
-                    filter = vaultFilter,
-                    onFilterChange = { vaultFilter = it },
+                    requestedSection = requestedSection,
+                    onRequestedSectionConsumed = { requestedSection = -1 },
                     onSectionChange = { vaultSection = it },
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,

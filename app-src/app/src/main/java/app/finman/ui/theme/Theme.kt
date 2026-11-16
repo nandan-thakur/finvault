@@ -1,7 +1,9 @@
 package app.finman.ui.theme
 
+import android.content.Context
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -13,6 +15,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /**
  * Full green colour schemes for light and dark.
@@ -194,12 +199,113 @@ object FinSpacing {
 @Composable
 fun FinManTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accent: ThemeAccent = ThemeAccent.GREEN,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
+        colorScheme = colorSchemeFor(darkTheme, accent),
         typography = FinTypography,
         shapes = FinShapes,
         content = content
     )
+}
+
+/** Theme mode: follow the system, or force light / dark. */
+enum class ThemeMode { SYSTEM, LIGHT, DARK }
+
+/** Accent colour. Only the four primary tokens change; the rest of the
+ *  green base scheme (surfaces, containers, text) is untouched. */
+enum class ThemeAccent { GREEN, BLUE, PLUM }
+
+data class ThemeSettings(val mode: ThemeMode, val accent: ThemeAccent)
+
+/**
+ * Persists the theme choice (SharedPreferences "finman_theme") and exposes
+ * it as a StateFlow MainActivity collects to drive [FinManTheme].
+ * The flow is created on first access from the stored prefs.
+ */
+object ThemePrefs {
+    private const val PREFS = "finman_theme"
+    private const val KEY_MODE = "mode"
+    private const val KEY_ACCENT = "accent"
+
+    @Volatile
+    private var flowRef: MutableStateFlow<ThemeSettings>? = null
+
+    fun flow(context: Context): StateFlow<ThemeSettings> {
+        flowRef?.let { return it.asStateFlow() }
+        synchronized(this) {
+            flowRef?.let { return it.asStateFlow() }
+            val flow = MutableStateFlow(snapshot(context.applicationContext))
+            flowRef = flow
+            return flow.asStateFlow()
+        }
+    }
+
+    fun snapshot(context: Context): ThemeSettings {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val mode = runCatching {
+            ThemeMode.valueOf(prefs.getString(KEY_MODE, null) ?: ThemeMode.SYSTEM.name)
+        }.getOrDefault(ThemeMode.SYSTEM)
+        val accent = runCatching {
+            ThemeAccent.valueOf(prefs.getString(KEY_ACCENT, null) ?: ThemeAccent.GREEN.name)
+        }.getOrDefault(ThemeAccent.GREEN)
+        return ThemeSettings(mode, accent)
+    }
+
+    fun setMode(context: Context, mode: ThemeMode) {
+        val appContext = context.applicationContext
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_MODE, mode.name).apply()
+        flowRef?.value = snapshot(appContext)
+    }
+
+    fun setAccent(context: Context, accent: ThemeAccent) {
+        val appContext = context.applicationContext
+        appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_ACCENT, accent.name).apply()
+        flowRef?.value = snapshot(appContext)
+    }
+}
+
+/**
+ * Base green scheme with the accent tokens overridden. GREEN is the
+ * current scheme verbatim; BLUE / PLUM only swap primary,
+ * primaryContainer, onPrimaryContainer and inversePrimary.
+ */
+private fun colorSchemeFor(darkTheme: Boolean, accent: ThemeAccent): ColorScheme {
+    val base = if (darkTheme) DarkColors else LightColors
+    return when (accent) {
+        ThemeAccent.GREEN -> base
+        ThemeAccent.BLUE -> if (darkTheme) {
+            base.copy(
+                primary = Color(0xFF90CAF9),
+                primaryContainer = Color(0xFF0D47A1),
+                onPrimaryContainer = Color(0xFFBBDEFB),
+                inversePrimary = Color(0xFF1565C0),
+            )
+        } else {
+            base.copy(
+                primary = Color(0xFF1565C0),
+                primaryContainer = Color(0xFFBBDEFB),
+                onPrimaryContainer = Color(0xFF001D35),
+                inversePrimary = Color(0xFF90CAF9),
+            )
+        }
+        ThemeAccent.PLUM -> if (darkTheme) {
+            base.copy(
+                primary = Color(0xFFD0BCFF),
+                primaryContainer = Color(0xFF4A148C),
+                onPrimaryContainer = Color(0xFFE9D5FF),
+                inversePrimary = Color(0xFF6A3D9A),
+            )
+        } else {
+            base.copy(
+                primary = Color(0xFF6A3D9A),
+                primaryContainer = Color(0xFFE9D5FF),
+                onPrimaryContainer = Color(0xFF2A0A4A),
+                inversePrimary = Color(0xFFD0BCFF),
+            )
+        }
+    }
 }
