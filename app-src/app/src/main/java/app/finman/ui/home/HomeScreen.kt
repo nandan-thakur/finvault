@@ -1,14 +1,11 @@
 package app.finman.ui.home
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Settings
@@ -20,32 +17,68 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import app.finman.ui.docs.DocumentsTab
-import app.finman.ui.finance.MoneyTab
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import app.finman.data.DocumentEntry
+import app.finman.ui.docs.PickTriggerRegistry
+import app.finman.ui.docs.openDocument
 import app.finman.ui.settings.SettingsScreen
+import kotlinx.coroutines.launch
 
-private enum class BottomTab(val title: String, val icon: ImageVector) {
-    HOME("Home", Icons.Filled.Home),
-    VAULT("Vault", Icons.Filled.Shield),
-    DOCS("Docs", Icons.Filled.Description),
-    MONEY("Money", Icons.Filled.AccountBalanceWallet),
-    SETTINGS("Settings", Icons.Filled.Settings),
+/** Nested tab routes. MainActivity keeps the last one across lock/unlock. */
+object HomeRoutes {
+    const val HOME = "tab_home"
+    const val VAULT = "tab_vault"
+    const val SETTINGS = "tab_settings"
 }
 
-/** Main screen: bottom navigation across Home / Vault / Docs / Money / Settings. */
+private enum class BottomTab(val route: String, val title: String, val icon: ImageVector) {
+    HOME(HomeRoutes.HOME, "Home", Icons.Filled.Home),
+    VAULT(HomeRoutes.VAULT, "Vault", Icons.Filled.Shield),
+    SETTINGS(HomeRoutes.SETTINGS, "Settings", Icons.Filled.Settings),
+}
+
+/** Vault filter ordinal for a concrete section: 0 Cards, 1 Logins, 2 IDs, 3 Docs. */
+fun filterForSection(section: Int): Int = when (section) {
+    0 -> VaultFilter.CARDS.ordinal
+    1 -> VaultFilter.LOGINS.ordinal
+    2 -> VaultFilter.IDS.ordinal
+    3 -> VaultFilter.DOCS.ordinal
+    else -> VaultFilter.CARDS.ordinal
+}
+
+/**
+ * Main screen: Home / Vault / Settings are real NavHost destinations (a
+ * nested NavHost inside the outer "home" destination), so system Back from
+ * Vault or Settings returns to Home instead of exiting the app, and tab
+ * switches preserve scroll position via saveState/restoreState.
+ * Docs lives inside Vault as its 4th segment; there is no Money tab.
+ */
 @Composable
 fun HomeScreen(
+    initialTab: String = HomeRoutes.HOME,
+    initialVaultSection: Int = 0,
+    onTabChanged: (String) -> Unit = {},
+    onVaultSectionChanged: (Int) -> Unit = {},
     onOpenCard: (Long) -> Unit,
     onAddCard: () -> Unit,
     onOpenPassword: (Long) -> Unit,
@@ -55,9 +88,44 @@ fun HomeScreen(
     onScanCard: () -> Unit,
     onLock: () -> Unit,
 ) {
-    var tabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var vaultSection by rememberSaveable { mutableIntStateOf(0) }
-    val tab = BottomTab.entries[tabIndex]
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val tabNav = rememberNavController()
+    val backStackEntry by tabNav.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: HomeRoutes.HOME
+
+    // vaultSection is the last-selected concrete type: it drives the FAB.
+    // vaultFilter is the Vault list's view (All/Cards/Logins/IDs/Docs).
+    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection) }
+    var vaultFilter by rememberSaveable { mutableIntStateOf(filterForSection(initialVaultSection)) }
+
+    // Restore the tab the user was on before a lock/unlock cycle.
+    LaunchedEffect(Unit) {
+        if (initialTab != HomeRoutes.HOME) {
+            tabNav.navigate(initialTab) {
+                popUpTo(HomeRoutes.HOME) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+        }
+    }
+    LaunchedEffect(currentRoute) { onTabChanged(currentRoute) }
+    LaunchedEffect(vaultSection) { onVaultSectionChanged(vaultSection) }
+
+    fun selectTab(tab: BottomTab) {
+        tabNav.navigate(tab.route) {
+            popUpTo(HomeRoutes.HOME) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    fun showMessage(msg: String) {
+        scope.launch { snackbarHostState.showSnackbar(msg) }
+    }
+    fun openDoc(doc: DocumentEntry) {
+        openDocument(context, doc)?.let { showMessage(it) }
+    }
 
     Scaffold(
         topBar = {
@@ -79,11 +147,11 @@ fun HomeScreen(
             }
         },
         bottomBar = {
-            NavigationBar {
-                BottomTab.entries.forEachIndexed { i, t ->
+            NavigationBar(tonalElevation = 0.dp) {
+                BottomTab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = tabIndex == i,
-                        onClick = { tabIndex = i },
+                        selected = currentRoute == t.route,
+                        onClick = { selectTab(t) },
                         icon = { Icon(t.icon, contentDescription = t.title) },
                         label = { Text(t.title) },
                     )
@@ -91,13 +159,14 @@ fun HomeScreen(
             }
         },
         floatingActionButton = {
-            if (tab == BottomTab.VAULT) {
+            if (currentRoute == HomeRoutes.VAULT) {
                 FloatingActionButton(
                     onClick = {
                         when (vaultSection) {
                             0 -> onAddCard()
                             1 -> onAddPassword()
-                            else -> onAddId()
+                            2 -> onAddId()
+                            else -> PickTriggerRegistry.pick()
                         }
                     },
                 ) {
@@ -105,34 +174,47 @@ fun HomeScreen(
                 }
             }
         },
+        snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        Box(
+        NavHost(
+            navController = tabNav,
+            startDestination = HomeRoutes.HOME,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
         ) {
-            when (tab) {
-                BottomTab.HOME -> HomeTab(
+            composable(HomeRoutes.HOME) {
+                HomeTab(
                     onScanCard = onScanCard,
                     onAddCard = onAddCard,
                     onAddPassword = onAddPassword,
                     onAddId = onAddId,
-                    onImportStatement = { tabIndex = BottomTab.MONEY.ordinal },
-                    onOpenSettings = { tabIndex = BottomTab.SETTINGS.ordinal },
+                    onOpenSettings = { selectTab(BottomTab.SETTINGS) },
+                    onOpenVaultSection = { section ->
+                        vaultSection = section
+                        vaultFilter = filterForSection(section)
+                        selectTab(BottomTab.VAULT)
+                    },
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,
                     onOpenId = onOpenId,
+                    onOpenDoc = ::openDoc,
                 )
-                BottomTab.VAULT -> VaultTab(
-                    section = vaultSection,
+            }
+            composable(HomeRoutes.VAULT) {
+                VaultTab(
+                    filter = vaultFilter,
+                    onFilterChange = { vaultFilter = it },
                     onSectionChange = { vaultSection = it },
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,
                     onOpenId = onOpenId,
+                    onOpenDoc = ::openDoc,
+                    onShowMessage = ::showMessage,
                 )
-                BottomTab.DOCS -> DocumentsTab()
-                BottomTab.MONEY -> MoneyTab()
-                BottomTab.SETTINGS -> SettingsScreen(showBack = false)
+            }
+            composable(HomeRoutes.SETTINGS) {
+                SettingsScreen(showBack = false)
             }
         }
     }

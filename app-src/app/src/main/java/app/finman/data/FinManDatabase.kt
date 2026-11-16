@@ -18,16 +18,13 @@ import net.sqlcipher.database.SupportFactory
 @Database(
     entities = [
         CardEntry::class, PasswordEntry::class, IdEntry::class,
-        DocumentEntry::class, ImportedStatement::class, Txn::class,
-        Person::class, StatementCard::class, GmailSender::class,
-        FetchAttention::class,
+        DocumentEntry::class,
     ],
-    version = 9,
+    version = 10,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
     abstract fun documentDao(): DocumentDao
-    abstract fun financeDao(): FinanceDao
 
     companion object {
         private const val DB_NAME = "finman.db"
@@ -183,8 +180,9 @@ abstract class FinManDatabase : RoomDatabase() {
 
         /**
          * Default Gmail senders for statement fetch. v8 → v9 adds the two
-         * bank-account senders; the full list is also seeded on fresh installs
-         * (migrations don't run for a brand-new database).
+         * bank-account senders. Historical only now: Money was removed in
+         * v10 (MIGRATION_9_10 drops `gmail_senders`), so nothing seeds this
+         * on fresh installs any more — the list stays for MIGRATION_8_9.
          */
         private val DEFAULT_SENDERS = listOf(
             "icici_cc" to "credit_cards@icici.bank.in",
@@ -215,6 +213,24 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v9 → v10: Money removed from Finman (moved to Finfolio). Drops the
+         * six Money-only tables. Vault tables (cards, passwords, ids,
+         * documents) are untouched. DEFAULT_SENDERS / seedSenders above are
+         * kept: the historical MIGRATION_8_9 still needs them when a v8
+         * database upgrades through v9 on its way to v10.
+         */
+        private val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("DROP TABLE IF EXISTS `fetch_attention`")
+                db.execSQL("DROP TABLE IF EXISTS `gmail_senders`")
+                db.execSQL("DROP TABLE IF EXISTS `statement_cards`")
+                db.execSQL("DROP TABLE IF EXISTS `persons`")
+                db.execSQL("DROP TABLE IF EXISTS `txns`")
+                db.execSQL("DROP TABLE IF EXISTS `statements`")
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -229,14 +245,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
-                .addCallback(object : RoomDatabase.Callback() {
-                    override fun onCreate(db: SupportSQLiteDatabase) {
-                        // Fresh installs never run migrations — seed the
-                        // fetch senders here too.
-                        seedSenders(db)
-                    }
-                })
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
                 .build()
         }
 

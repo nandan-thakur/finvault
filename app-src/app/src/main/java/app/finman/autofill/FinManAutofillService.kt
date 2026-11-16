@@ -17,10 +17,32 @@ import android.view.autofill.AutofillValue
 import android.widget.RemoteViews
 import app.finman.MainActivity
 import app.finman.R
-import app.finman.data.CardEntry
 import app.finman.data.FinManDatabase
 import app.finman.data.PasswordEntry
 import kotlinx.coroutines.runBlocking
+
+/**
+ * Intent extras for the MainActivity hand-off.
+ *
+ * - [EXTRA_AUTOFILL_AUTH_REQUEST]: set on the locked-state auth intent.
+ *   MainActivity should run its normal biometric unlock and then finish()
+ *   immediately, so the system returns the user to the form that asked to
+ *   autofill (and re-issues the fill request, which then succeeds because
+ *   the unlock refreshed [AutofillSession]). Without this, tapping the
+ *   dataset just opens the whole app and the user never gets back to the form.
+ * - [EXTRA_AUTOFILL_SAVE]*: set on the save-confirm intent from
+ *   [onSaveRequest]. MainActivity should show a "Save this login?"
+ *   confirmation prefilled with the values and insert a [PasswordEntry]
+ *   only on confirmation. Until MainActivity handles these extras, the
+ *   save prompt opens the app without saving (see the note in
+ *   [onSaveRequest]).
+ */
+const val EXTRA_AUTOFILL_AUTH_REQUEST = "app.finman.autofill.AUTH_REQUEST"
+const val EXTRA_AUTOFILL_SAVE = "app.finman.autofill.SAVE"
+const val EXTRA_AUTOFILL_SAVE_TITLE = "app.finman.autofill.SAVE_TITLE"
+const val EXTRA_AUTOFILL_SAVE_USERNAME = "app.finman.autofill.SAVE_USERNAME"
+const val EXTRA_AUTOFILL_SAVE_PASSWORD = "app.finman.autofill.SAVE_PASSWORD"
+const val EXTRA_AUTOFILL_SAVE_DOMAIN = "app.finman.autofill.SAVE_DOMAIN"
 
 /**
  * System autofill for logins and payment cards from the FinMan vault.
@@ -28,6 +50,23 @@ import kotlinx.coroutines.runBlocking
  * Field detection: explicit autofill hints first (USERNAME/PASSWORD,
  * EMAIL_ADDRESS, CREDIT_CARD_*), falling back to inputType for password
  * fields and "field right before the password field" for usernames.
+ *
+ * Matching:
+ * - In a browser the package is just the browser ("chrome"), so the
+ *   request's web domain ([AssistStructure.ViewNode.webDomain]) is used
+ *   instead and matched against each login's URL/title. When a web domain
+ *   is present it is authoritative: package matching is NOT consulted.
+ * - In apps, the package name is matched against login titles/URLs.
+ * - There is NO fall-back-to-all-entries: an unmatched app/site gets a
+ *   single clearly-labelled "No matching login" dataset (which opens the
+ *   app so the login can be added), never every credential in the vault.
+ * - All matches are shown (no 10-cap), logins ranked exact-domain first,
+ *   and every card suggestion carries its last 4 digits so look-alike
+ *   cards ("Amex Gold" vs "Amex Gold Add-on") are distinguishable.
+ *
+ * Inline (keyboard-strip) suggestions are NOT implemented: they need the
+ * androidx.autofill:autofill artifact (InlineSuggestion/InlinePresentation),
+ * which is not in build.gradle — adding that dependency is a follow-up.
  */
 class FinManAutofillService : AutofillService() {
 
@@ -52,10 +91,14 @@ class FinManAutofillService : AutofillService() {
             return
         }
         val fields = mutableListOf<DetectedField>()
+        val webDomains = mutableSetOf<String>()
         for (i in 0 until structure.windowNodeCount) {
-            collectFields(structure.getWindowNodeAt(i).rootViewNode, fields)
+            collectFields(structure.getWindowNodeAt(i).rootViewNode, fields, webDomains)
         }
         val pkg = structure.activityComponent?.packageName ?: ""
+        // Browsers report the site here (e.g. "facebook.com"); apps report none.
+        val webDomain = webDomains.firstOrNull { it.isNotBlank() }
+            ?.lowercase()?.removePrefix("www.")
 
         if (!AutofillSession.isActive(context)) {
             callback.onSuccess(lockedResponse(context, fields))
@@ -83,16 +126,23 @@ class FinManAutofillService : AutofillService() {
             val db = FinManDatabase.get(context)
             if (passwordField != null) {
                 val entries = db.vaultDao().getAllPasswords()
-                val matches = entries.filter { matchesApp(it, pkg) }.ifEmpty { entries }
-                for (e in matches.take(10)) {
-                    dataset(context, e.title, usernameField?.id?.let { mapOf(it to AutofillValue.forText(e.username)) }.orEmpty()
-                        + mapOf(passwordField.id to AutofillValue.forText(e.password)))
-                        ?.let(response::addDataset)
+                val matches = rankLogins(entries, pkg, webDomain)
+                if (matches.isEmpty()) {
+                    // Clearly-labelled "no match" — never the whole vault.
+                    noMatchDataset(context, passwordField.id)?.let(response::addDataset)
+                } else {
+                    for (e in matches) {
+                        val title = if (e.username.isNotEmpty()) "${e.title} — ${e.username}" else e.title
+                        dataset(context, title, usernameField?.id?.let { mapOf(it to AutofillValue.forText(e.username)) }.orEmpty()
+                            + mapOf(passwordField.id to AutofillValue.forText(e.password)))
+                            ?.let(response::addDataset)
+                    }
                 }
             }
             if (cardNumberField != null) {
+                // All cards, alphabetical (DAO order), each with its last 4.
                 val cards = db.vaultDao().getAllCards()
-                for (c in cards.take(10)) {
+                for (c in cards) {
                     val values = mutableMapOf<AutofillId, AutofillValue>()
                     values[cardNumberField.id] = AutofillValue.forText(c.number)
                     cardNameField?.let { values[it.id] = AutofillValue.forText(c.holderName) }
@@ -100,16 +150,77 @@ class FinManAutofillService : AutofillService() {
                         values[it.id] = AutofillValue.forText(expiryForAutofill(c.expiryMonth, c.expiryYear))
                     }
                     cardCvvField?.let { values[it.id] = AutofillValue.forText(c.cvv) }
-                    dataset(context, c.label, values)?.let(response::addDataset)
+                    dataset(context, "${c.label} ••${c.number.takeLast(4)}", values)
+                        ?.let(response::addDataset)
                 }
             }
         }
         callback.onSuccess(response.build())
     }
 
+    /**
+     * "Save this password?" support. The typed values are read from the
+     * save request's structure; if an identical login is already stored,
+     * the request just succeeds silently (no duplicate). Otherwise the
+     * system is asked to launch MainActivity with the [EXTRA_AUTOFILL_SAVE]
+     * extras so the user can confirm the save there — the service never
+     * writes a credential without the user confirming it.
+     *
+     * Follow-up (not this file): MainActivity must handle the
+     * [EXTRA_AUTOFILL_SAVE] extras with a confirm-and-insert UI. Until it
+     * does, tapping the save prompt opens the app without saving.
+     */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
-        // MVP: no save UI; user adds entries in the app.
-        callback.onFailure("Save not supported")
+        try {
+            val structure = request.fillContexts.lastOrNull()?.structure
+                ?: return callback.onFailure("No structure to save")
+            val fields = mutableListOf<DetectedField>()
+            val webDomains = mutableSetOf<String>()
+            for (i in 0 until structure.windowNodeCount) {
+                collectFields(structure.getWindowNodeAt(i).rootViewNode, fields, webDomains)
+            }
+            val pkg = structure.activityComponent?.packageName ?: ""
+            val webDomain = webDomains.firstOrNull { it.isNotBlank() }
+                ?.lowercase()?.removePrefix("www.")
+
+            val passwordField = fields.firstOrNull { it.isPassword }
+            val password = passwordField?.value?.takeIf { it.isNotEmpty() }
+                ?: return callback.onFailure("No password to save")
+            val username = fields.firstOrNull { it.isUsername }?.value
+                ?: passwordField.let { pw ->
+                    fields.filter { it.isText && !it.isPassword }
+                        .lastOrNull { fields.indexOf(it) < fields.indexOf(pw) }
+                }?.value.orEmpty()
+            val title = webDomain ?: pkg.substringAfterLast('.').ifEmpty { pkg }
+            val domain = webDomain ?: pkg
+
+            val alreadySaved = runBlocking {
+                val entries = FinManDatabase.get(applicationContext).vaultDao().getAllPasswords()
+                entries.any {
+                    it.username == username && it.password == password &&
+                        (webDomain == null || matchesDomain(it, webDomain) || matchesApp(it, pkg))
+                }
+            }
+            if (alreadySaved) {
+                callback.onSuccess()
+                return
+            }
+            val intent = Intent(applicationContext, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(EXTRA_AUTOFILL_SAVE, true)
+                putExtra(EXTRA_AUTOFILL_SAVE_TITLE, title)
+                putExtra(EXTRA_AUTOFILL_SAVE_USERNAME, username)
+                putExtra(EXTRA_AUTOFILL_SAVE_PASSWORD, password)
+                putExtra(EXTRA_AUTOFILL_SAVE_DOMAIN, domain)
+            }
+            val sender = android.app.PendingIntent.getActivity(
+                applicationContext, 1, intent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+            )
+            callback.onSuccess(sender)
+        } catch (e: Exception) {
+            runCatching { callback.onFailure("FinMan save error") }
+        }
     }
 
     // ---- helpers ----
@@ -128,7 +239,29 @@ class FinManAutofillService : AutofillService() {
         return builder.build()
     }
 
-    /** Shown when the vault is locked: tapping it opens FinMan to unlock. */
+    /** Labelled "no match" state: opens the app so the login can be added. */
+    private fun noMatchDataset(context: android.content.Context, targetId: AutofillId): Dataset? {
+        val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
+            setTextViewText(R.id.text, "No matching login in FinMan — tap to add one")
+        }
+        val intent = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val sender = android.app.PendingIntent.getActivity(
+            context, 2, intent,
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Dataset.Builder(presentation)
+            .setValue(targetId, AutofillValue.forText(""))
+            .setAuthentication(sender.intentSender)
+            .build()
+    }
+
+    /**
+     * Shown when the vault is locked: tapping it runs the small biometric
+     * unlock and returns straight to the form (see [EXTRA_AUTOFILL_AUTH_REQUEST]).
+     * It no longer just opens the whole app and strands the user there.
+     */
     private fun lockedResponse(
         context: android.content.Context,
         fields: List<DetectedField>,
@@ -140,6 +273,7 @@ class FinManAutofillService : AutofillService() {
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(EXTRA_AUTOFILL_AUTH_REQUEST, true)
         }
         val sender = android.app.PendingIntent.getActivity(
             context, 0, intent,
@@ -159,6 +293,7 @@ private data class DetectedField(
     val id: AutofillId,
     val hints: List<String>,
     val inputType: Int,
+    val value: String? = null,
 ) {
     val isPassword: Boolean
         get() = View.AUTOFILL_HINT_PASSWORD in hints ||
@@ -179,12 +314,75 @@ private data class DetectedField(
         View.AUTOFILL_HINT_NAME in hints
 }
 
-private fun collectFields(node: AssistStructure.ViewNode, out: MutableList<DetectedField>) {
+private fun collectFields(
+    node: AssistStructure.ViewNode,
+    out: MutableList<DetectedField>,
+    webDomains: MutableSet<String>,
+) {
+    node.webDomain?.let { webDomains += it }
     val id = node.autofillId
     if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) {
-        out += DetectedField(id, node.autofillHints?.toList().orEmpty(), node.inputType)
+        out += DetectedField(
+            id,
+            node.autofillHints?.toList().orEmpty(),
+            node.inputType,
+            node.autofillValue?.textValue?.toString(),
+        )
     }
-    for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out)
+    for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out, webDomains)
+}
+
+/** Host part of a URL, e.g. "https://www.facebook.com/x" -> "facebook.com". */
+private fun domainOfUrl(url: String): String {
+    var host = url.trim().lowercase()
+        .removePrefix("https://").removePrefix("http://")
+        .substringBefore('/').substringBefore('?').substringBefore('#')
+    if (host.startsWith("www.")) host = host.removePrefix("www.")
+    return host
+}
+
+private val DOMAIN_STOPWORDS = setOf("www", "com", "in", "co", "app", "mail", "login", "auth")
+
+/**
+ * True when the login belongs to [domain]: its stored URL's host matches
+ * the domain (or a parent of it), or its title shares a token with the
+ * domain ("Facebook" matches "facebook.com").
+ */
+private fun matchesDomain(e: PasswordEntry, domain: String): Boolean {
+    val host = domainOfUrl(e.url)
+    if (host.isNotEmpty()) {
+        if (host == domain || host.endsWith(".$domain") || domain.endsWith(".$host")) return true
+    }
+    val domainTokens = domain.split('.', '-', '_').filter { it.length >= 3 && it !in DOMAIN_STOPWORDS }
+    if (domainTokens.isEmpty()) return false
+    val titleTokens = e.title.lowercase().split(' ', '/', '.', '-', '_').filter { it.length >= 3 }
+    return titleTokens.any { it in domainTokens } || domainTokens.any { it in e.title.lowercase() }
+}
+
+/** Domain-match quality, for ranking: exact host match first. */
+private fun domainMatchScore(e: PasswordEntry, domain: String): Int {
+    val host = domainOfUrl(e.url)
+    return if (host.isNotEmpty() && (host == domain || host.endsWith(".$domain"))) 2 else 1
+}
+
+/**
+ * Ranked login matches. With a web domain (browser) only domain matches
+ * count; otherwise the package name is matched. Never returns the whole
+ * vault: an empty list means "no match".
+ */
+private fun rankLogins(
+    entries: List<PasswordEntry>,
+    pkg: String,
+    webDomain: String?,
+): List<PasswordEntry> {
+    if (webDomain != null) {
+        return entries.filter { matchesDomain(it, webDomain) }
+            .sortedWith(
+                compareByDescending<PasswordEntry> { domainMatchScore(it, webDomain) }
+                    .thenBy { it.title.lowercase() },
+            )
+    }
+    return entries.filter { matchesApp(it, pkg) }.sortedBy { it.title.lowercase() }
 }
 
 /** "amazon" matches com.amazon.mShop...; "hdfc" matches netbanking entries labelled HDFC. */

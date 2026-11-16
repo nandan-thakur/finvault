@@ -1,32 +1,51 @@
 package app.finman
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.core.view.WindowCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import app.finman.autofill.AutofillSession
+import app.finman.autofill.EXTRA_AUTOFILL_AUTH_REQUEST
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE_DOMAIN
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE_PASSWORD
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE_TITLE
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE_USERNAME
 import app.finman.data.FinManDatabase
+import app.finman.data.PasswordEntry
 import app.finman.security.BiometricHelper
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
-import app.finman.autofill.AutofillSession
+import kotlinx.coroutines.launch
 import app.finman.security.FileVault
 import app.finman.ui.LockScreen
 import app.finman.ui.cards.CardDetailScreen
 import app.finman.ui.cards.CardEditScreen
+import app.finman.ui.home.HomeRoutes
 import app.finman.ui.home.HomeScreen
 import app.finman.ui.ids.IdDetailScreen
 import app.finman.ui.ids.IdEditScreen
@@ -55,9 +74,44 @@ class MainActivity : FragmentActivity() {
     private val idScanResultState = mutableStateOf<IdScanResult?>(null)
     private var scanToNewId = false
     private var backgroundedAt: Long = 0L
+    // Last tab + vault section, kept at Activity level so they survive a
+    // lock/unlock cycle: locking disposes the NavHost (which is only composed
+    // after unlock), so the tab cannot live in composition alone. Detail
+    // destinations are NOT preserved — the DB is closed on lock, so after
+    // unlock the user lands back on the last tab, not a stale detail screen.
+    private val lastTabRouteState = mutableStateOf(HomeRoutes.HOME)
+    private val lastVaultSectionState = mutableIntStateOf(0)
+    // Autofill hand-offs from FinManAutofillService (see its EXTRA_* docs):
+    // - auth request: run the biometric unlock, then finish() so the system
+    //   returns to the form and re-issues the fill request.
+    // - save request: confirm-and-insert UI, shown once unlocked.
+    private val autofillAuthState = mutableStateOf(false)
+    private val autofillSaveState = mutableStateOf<AutofillSaveRequest?>(null)
+
+    /** Reads the autofill extras off [intent] into state (onCreate + onNewIntent). */
+    private fun handleAutofillIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_AUTOFILL_AUTH_REQUEST, false)) {
+            autofillAuthState.value = true
+        }
+        if (intent.getBooleanExtra(EXTRA_AUTOFILL_SAVE, false) &&
+            autofillSaveState.value == null
+        ) {
+            autofillSaveState.value = AutofillSaveRequest(
+                title = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_TITLE).orEmpty(),
+                username = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_USERNAME).orEmpty(),
+                password = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_PASSWORD).orEmpty(),
+                domain = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_DOMAIN).orEmpty(),
+            )
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleAutofillIntent(intent)
+        // Edge-to-edge: the app draws behind the system bars (transparent
+        // bars, no white strip) and the Scaffold's insets handle the rest.
+        enableEdgeToEdge()
         // Screenshots blocked by default; user can allow via Settings (e.g. for feedback).
         ScreenshotPolicy.applyTo(this)
 
@@ -82,6 +136,18 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             FinManTheme {
+                // Status-bar / nav-bar icon colour follows the app theme, not
+                // a fixed value: dark icons on the light (#FBFDF8) background,
+                // light icons on the dark (#0E1512) background. A fixed
+                // isAppearanceLightStatusBars = false would leave white icons
+                // unreadable in light mode — the exact bug this fixes.
+                val darkTheme = isSystemInDarkTheme()
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = !darkTheme
+                        isAppearanceLightNavigationBars = !darkTheme
+                    }
+                }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
@@ -103,6 +169,10 @@ class MainActivity : FragmentActivity() {
                         NavHost(navController = nav, startDestination = "home") {
                             composable("home") {
                                 HomeScreen(
+                                    initialTab = lastTabRouteState.value,
+                                    initialVaultSection = lastVaultSectionState.value,
+                                    onTabChanged = { lastTabRouteState.value = it },
+                                    onVaultSectionChanged = { lastVaultSectionState.value = it },
                                     onOpenCard = { nav.navigate("cardDetail/$it") },
                                     onAddCard = { nav.navigate("cardEdit") },
                                     onOpenPassword = { nav.navigate("passwordDetail/$it") },
@@ -249,9 +319,82 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+
+                    // Autofill save prompt: shown once unlocked, over the
+                    // home content. Nothing is inserted until the user
+                    // confirms; either way we finish() afterwards so the
+                    // user lands back in the app that asked to save.
+                    val saveRequest by autofillSaveState
+                    if (!locked && saveRequest != null) {
+                        val req = saveRequest!!
+                        AlertDialog(
+                            onDismissRequest = {
+                                autofillSaveState.value = null
+                                finish()
+                            },
+                            title = { Text("Save this login?") },
+                            text = {
+                                androidx.compose.foundation.layout.Column {
+                                    Text(
+                                        req.title.ifBlank { req.domain },
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    if (req.username.isNotEmpty()) {
+                                        Text(req.username)
+                                    }
+                                    if (req.domain.isNotEmpty()) {
+                                        Text(
+                                            req.domain,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Text(
+                                        "•".repeat(req.password.length.coerceAtLeast(4)),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    autofillSaveState.value = null
+                                    lifecycleScope.launch {
+                                        val dao = FinManDatabase.get(this@MainActivity).vaultDao()
+                                        val alreadySaved = dao.getAllPasswords().any {
+                                            it.username == req.username && it.password == req.password
+                                        }
+                                        if (!alreadySaved) {
+                                            dao.insertPassword(
+                                                PasswordEntry(
+                                                    title = req.title.ifBlank { req.domain },
+                                                    username = req.username,
+                                                    password = req.password,
+                                                    url = req.domain,
+                                                ),
+                                            )
+                                        }
+                                        finish()
+                                    }
+                                }) { Text("Save") }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = {
+                                    autofillSaveState.value = null
+                                    finish()
+                                }) { Text("Don't save") }
+                            },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAutofillIntent(intent)
     }
 
     private fun promptUnlock() {
@@ -262,8 +405,22 @@ class MainActivity : FragmentActivity() {
                 lockedState.value = false
                 lockErrorState.value = null
                 AutofillSession.refresh(this)
+                if (autofillAuthState.value) {
+                    // Locked-autofill contract: the unlock refreshed the
+                    // session, so finish() and let the system return to the
+                    // form — it re-issues the fill request, which now succeeds.
+                    autofillAuthState.value = false
+                    finish()
+                }
             },
             onError = { msg ->
+                if (autofillAuthState.value) {
+                    // Any failure/cancel in auth mode just returns to the form;
+                    // the user can open the app normally instead.
+                    autofillAuthState.value = false
+                    finish()
+                    return@authenticate
+                }
                 // "User canceled" style dismissals shouldn't look like errors.
                 lockErrorState.value = msg.takeIf { !msg.contains("cancel", ignoreCase = true) }
             },
@@ -278,3 +435,11 @@ class MainActivity : FragmentActivity() {
         AutofillSession.invalidate(this)
     }
 }
+
+/** Values carried by the autofill save-prompt intent (see FinManAutofillService). */
+private data class AutofillSaveRequest(
+    val title: String,
+    val username: String,
+    val password: String,
+    val domain: String,
+)

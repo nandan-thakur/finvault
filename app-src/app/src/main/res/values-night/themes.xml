@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark variant of the launcher theme: dark splash background, so a
+         dark-mode launch does not flash the light #FBFDF8 splash.
+         windowLightStatusBar is false here (light icons on the dark splash);
+         the running app's status-bar handling is done in MainActivity.kt
+         (enableEdgeToEdge), not in this theme. -->
+    <style name="Theme.FinMan" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/finman_splash_bg_dark</item>
+        <item name="android:statusBarColor">@color/finman_splash_bg_dark</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

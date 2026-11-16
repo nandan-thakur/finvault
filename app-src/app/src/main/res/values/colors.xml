@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="finman_splash_bg">#FBFDF8</color>
+    <!-- Dark launch background: matches the dark theme surface so dark-mode
+         launch does not flash the light splash. Used by values-night/themes.xml. -->
+    <color name="finman_splash_bg_dark">#0E1512</color>
     <color name="ic_launcher_background">#1B6B4A</color>
 </resources>

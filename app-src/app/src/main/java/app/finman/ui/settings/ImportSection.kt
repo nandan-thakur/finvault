@@ -28,6 +28,7 @@ import app.finman.import.commitPmImport
 import app.finman.import.parsePmExport
 import app.finman.import.readExportBytes
 import app.finman.ui.docs.queryFileMeta
+import app.finman.ui.home.FirstRunPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -129,6 +130,7 @@ fun ImportSection() {
                                 val (l, c, i) = commitPmImport(context, d)
                                 withContext(Dispatchers.Main) {
                                     draft = null
+                                    FirstRunPrefs.markPmImportDone(context)
                                     result = "Imported $l logins, $c cards, $i IDs. " +
                                         "Now delete the export file — it's unencrypted."
                                 }

@@ -39,6 +39,15 @@ interface DocumentDao {
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun getById(id: Long): DocumentEntry?
 
+    /** Search documents by name or category. `:q` must be [escapeLike]-escaped. */
+    @Query(
+        "SELECT * FROM documents WHERE " +
+            "(name LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(category LIKE '%' || :q || '%' ESCAPE '\\') " +
+            "ORDER BY createdAt DESC",
+    )
+    fun searchDocuments(q: String): Flow<List<DocumentEntry>>
+
     @Insert
     suspend fun insert(entry: DocumentEntry): Long
 

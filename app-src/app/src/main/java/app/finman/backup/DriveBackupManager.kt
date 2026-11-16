@@ -74,7 +74,7 @@ object DriveBackupManager {
         } else {
             drive.files().create(metadata, content).setFields("id").execute()
         }
-        BackupStatus.recordBackup(context)
+        BackupStatus.recordBackup(context, "Drive")
         return "Backed up ${formatSize(blob.size.toLong())} to Google Drive."
     }
 
@@ -90,7 +90,7 @@ object DriveBackupManager {
             throw IllegalStateException("Wrong passphrase or corrupt backup.")
         }
         BackupFiles.restoreDbFromPlainBytes(context, plain)
-        BackupStatus.recordBackup(context)
+        BackupStatus.recordBackup(context, "Drive")
         return "Vault restored from Drive backup."
     }
 

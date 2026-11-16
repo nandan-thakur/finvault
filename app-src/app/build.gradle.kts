@@ -110,20 +110,9 @@ dependencies {
     // (devnied/EMV-NFC-Paycard-Enrollment, Apache 2.0). Pure Java, no Context needed.
     implementation("com.github.devnied.emvnfccard:library:3.2.0")
 
-    // Statement PDF import (on-device text extraction).
-    // Excludes pdfbox's older BouncyCastle: we use bcprov-jdk18on 1.78.1
-    // for both pdfbox (PDF passwords) and Argon2id (backup crypto).
-    implementation("com.tom-roush:pdfbox-android:2.0.27.0") {
-        exclude(group = "org.bouncycastle", module = "bcprov-jdk15to18")
-    }
-
     // Encrypted Drive backup: Google Sign-In + Drive API + Argon2id (BouncyCastle)
     implementation("com.google.android.gms:play-services-auth:21.3.0")
     implementation("com.google.apis:google-api-services-drive:v3-rev20260916-2.0.0") {
-        exclude(group = "org.apache.httpcomponents")
-    }
-    // Gmail statement fetch (read-only): same Google Sign-In account, Gmail API.
-    implementation("com.google.apis:google-api-services-gmail:v1-rev20260727-2.0.0") {
         exclude(group = "org.apache.httpcomponents")
     }
     implementation("com.google.api-client:google-api-client-android:2.9.1") {

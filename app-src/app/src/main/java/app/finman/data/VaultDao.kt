@@ -6,6 +6,14 @@ import androidx.room.Query
 import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
+/**
+ * Escapes a user query for use inside a SQL LIKE pattern: `%`, `_` and `\`
+ * are literal characters in the query, not wildcards. Callers must pass the
+ * escaped value as `:q`.
+ */
+fun escapeLike(input: String): String =
+    input.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
 @Dao
 interface VaultDao {
     // ---- Cards ----
@@ -17,6 +25,22 @@ interface VaultDao {
 
     @Query("SELECT * FROM cards WHERE id = :id")
     suspend fun getCard(id: Long): CardEntry?
+
+    /**
+     * Search cards by nickname, cardholder name, or (digits-only) card number,
+     * so "1008" finds the card ending in 1008. `:q` must be [escapeLike]-escaped;
+     * `:digits` is the digits-only form of the query (empty when the query has
+     * no digits, which disables the number clause). Network / bank are derived
+     * in the UI, not columns, so they are matched in-memory on top of this.
+     */
+    @Query(
+        "SELECT * FROM cards WHERE " +
+            "(label LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(holderName LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(:digits <> '' AND number LIKE '%' || :digits || '%' ESCAPE '\\') " +
+            "ORDER BY label COLLATE NOCASE",
+    )
+    fun searchCards(q: String, digits: String): Flow<List<CardEntry>>
 
     @Insert
     suspend fun insertCard(entry: CardEntry): Long
@@ -37,6 +61,16 @@ interface VaultDao {
     @Query("SELECT * FROM passwords WHERE id = :id")
     suspend fun getPassword(id: Long): PasswordEntry?
 
+    /** Search logins by title, domain/URL, or username. `:q` must be [escapeLike]-escaped. */
+    @Query(
+        "SELECT * FROM passwords WHERE " +
+            "(title LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(url LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(username LIKE '%' || :q || '%' ESCAPE '\\') " +
+            "ORDER BY title COLLATE NOCASE",
+    )
+    fun searchPasswords(q: String): Flow<List<PasswordEntry>>
+
     @Insert
     suspend fun insertPassword(entry: PasswordEntry): Long
 
@@ -55,6 +89,17 @@ interface VaultDao {
 
     @Query("SELECT * FROM ids")
     suspend fun getAllIds(): List<IdEntry>
+
+    /** Search IDs by label, type (Aadhaar/PAN/…), name on the ID, or number. */
+    @Query(
+        "SELECT * FROM ids WHERE " +
+            "(label LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(idType LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(nameOnId LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(:digits <> '' AND idNumber LIKE '%' || :digits || '%' ESCAPE '\\') " +
+            "ORDER BY label COLLATE NOCASE",
+    )
+    fun searchIds(q: String, digits: String): Flow<List<IdEntry>>
 
     @Insert
     suspend fun insertId(entry: IdEntry): Long

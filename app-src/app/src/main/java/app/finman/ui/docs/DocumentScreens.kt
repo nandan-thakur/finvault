@@ -1,49 +1,78 @@
 package app.finman.ui.docs
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.stickyHeader
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import app.finman.data.DocumentEntry
@@ -53,29 +82,46 @@ import app.finman.ui.components.ConfirmDeleteDialog
 import app.finman.ui.components.EmptyListHint
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.home.VaultFabClearance
+import app.finman.ui.home.VaultSectionHeader
+import app.finman.ui.home.VaultUiPrefs
+import app.finman.ui.home.matchesDoc
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 val DOCUMENT_CATEGORIES = listOf("ID Proof", "Card Scan", "Statement", "Bill", "Other")
 
-/** Standalone documents tab. */
+/**
+ * Documents as the 4th Vault segment (Cards | Logins | IDs | Docs): search,
+ * category chips with live counts, thumbnails, favourites. The add-document
+ * FAB is the HomeScreen Scaffold FAB (Vault section = Docs) — this screen no
+ * longer renders its own, so it cannot cover the last row.
+ */
 @Composable
-fun DocumentsTab() {
+fun DocumentsTab(
+    modifier: Modifier = Modifier,
+    onShowMessage: (String) -> Unit = {},
+) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).documentDao() }
     val docs by dao.observeAll().collectAsState(initial = emptyList())
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("All") }
     var pendingDelete by remember { mutableStateOf<DocumentEntry?>(null) }
+    var favVersion by remember { mutableIntStateOf(0) }
+    val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val scope = rememberCoroutineScope()
     DocumentPickerHost(
-        onPicked = { uri, name, mime, category ->
+        onPicked = { uri, name, mime, cat ->
             scope.launch(Dispatchers.IO) {
                 val (storedName, sizeBytes) = context.contentResolver.openInputStream(uri)?.use { input ->
                     FileVault.encryptToVault(context, input)
                 } ?: return@launch
                 dao.insert(
                     DocumentEntry(
-                        name = name, category = category, mimeType = mime,
+                        name = name, category = cat, mimeType = mime,
                         sizeBytes = sizeBytes, storedName = storedName,
                         ownerType = null, ownerId = null, createdAt = System.currentTimeMillis(),
                     ),
@@ -84,28 +130,72 @@ fun DocumentsTab() {
         },
     )
 
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            if (docs.isEmpty()) {
-                EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)
-            } else {
-                LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    items(docs, key = { it.id }) { doc ->
-                        DocumentRow(
-                            doc = doc,
-                            onOpen = { openDocument(context, doc) },
-                            onDelete = { pendingDelete = doc },
-                        )
+    val categories = remember(docs) {
+        listOf("All") + DOCUMENT_CATEGORIES.filter { c -> docs.any { it.category == c } }
+    }
+    val visible = docs.filter { (category == "All" || it.category == category) && matchesDoc(it, query) }
+    val (favDocs, restDocs) = visible.partition { VaultUiPrefs.favouriteKey("DOC", it.id) in favourites }
+    val ordered = favDocs + restDocs
+
+    Column(modifier = modifier.fillMaxSize()) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search documents…") },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+            trailingIcon = {
+                if (query.isNotEmpty()) {
+                    IconButton(onClick = { query = "" }) {
+                        Icon(Icons.Filled.Clear, contentDescription = "Clear search")
                     }
                 }
+            },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = {}),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp),
+        )
+        LazyRow(
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp),
+        ) {
+            items(categories) { c ->
+                val count = if (c == "All") docs.size else docs.count { it.category == c }
+                FilterChip(
+                    selected = category == c,
+                    onClick = { category = c },
+                    label = { Text("$c · $count") },
+                )
             }
-            FloatingActionButton(
-                onClick = { PickTriggerRegistry.pick() },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(16.dp),
+        }
+        if (docs.isEmpty()) {
+            EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)
+        } else if (ordered.isEmpty()) {
+            EmptyListHint("No documents match.\nTry a different search or category.", Icons.Filled.Search)
+        } else {
+            LazyColumn(
+                contentPadding = PaddingValues(bottom = VaultFabClearance),
+                modifier = Modifier.fillMaxSize(),
             ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add document")
+                if (favDocs.isNotEmpty()) {
+                    stickyHeader { VaultSectionHeader("Pinned") }
+                }
+                items(ordered, key = { it.id }) { doc ->
+                    DocumentRow(
+                        doc = doc,
+                        onOpen = { openDocument(context, doc)?.let(onShowMessage) },
+                        onDelete = { pendingDelete = doc },
+                        isFavourite = VaultUiPrefs.favouriteKey("DOC", doc.id) in favourites,
+                        onToggleFavourite = {
+                            VaultUiPrefs.toggleFavourite(context, "DOC", doc.id)
+                            favVersion++
+                        },
+                    )
+                }
             }
         }
     }
@@ -151,8 +241,12 @@ fun DocumentPickerHost(
         pendingMime = mime.ifEmpty { "*/*" }
         showMeta = true
     }
-    // Expose the launcher trigger via a remembered callback holder.
-    PickTriggerRegistry.register(launcher)
+    // Register in an effect (not during composition) and unregister on
+    // dispose, so a host that leaves the screen stops answering picks.
+    DisposableEffect(launcher) {
+        val unregister = PickTriggerRegistry.register(launcher)
+        onDispose { unregister() }
+    }
 
     if (showMeta && pendingUri != null) {
         AddDocumentDialog(
@@ -184,13 +278,31 @@ fun DocumentPickerHost(
     }
 }
 
-/** Registry so a FAB/row far from the picker host can launch it. */
+/**
+ * Registry so a FAB/row far from the picker host can launch it.
+ *
+ * Fixed fragility: the old version kept a single global lambda that the last
+ * host to compose overwrote, and never unregistered it — with two hosts
+ * composed at once (e.g. Home's quick-add host and an attachment host) the
+ * first host's launcher was orphaned, and a disposed host's launcher could
+ * still be invoked. This version keeps a stack: [register] returns an
+ * unregister callback (called from DisposableEffect), and [pick] invokes the
+ * most recently registered — i.e. the host on the visible screen.
+ */
 object PickTriggerRegistry {
-    private var launch: (() -> Unit)? = null
-    fun register(launcher: androidx.activity.result.ActivityResultLauncher<String>) {
-        launch = { launcher.launch("*/*") }
+    private val triggers = ArrayDeque<() -> Unit>()
+
+    /** Registers a host; returns an unregister callback for onDispose. */
+    fun register(launcher: ActivityResultLauncher<String>): () -> Unit {
+        val trigger = { launcher.launch("*/*") }
+        triggers.addLast(trigger)
+        return { triggers.remove(trigger) }
     }
-    fun pick() = launch?.invoke()
+
+    /** Launches the picker of the most recently registered (visible) host. */
+    fun pick() {
+        triggers.lastOrNull()?.invoke()
+    }
 }
 
 fun queryFileMeta(context: android.content.Context, uri: Uri): Triple<String, Long, String> {
@@ -255,11 +367,83 @@ private fun AddDocumentDialog(
     )
 }
 
+/** Thumbnail for a document: a decrypted preview for images/PDFs, an icon otherwise. */
+@Composable
+private fun DocumentThumbnail(doc: DocumentEntry, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var bitmap by remember(doc.id, doc.storedName) { mutableStateOf<Bitmap?>(null) }
+    val isImage = doc.mimeType.startsWith("image/")
+    val isPdf = doc.mimeType == "application/pdf"
+    LaunchedEffect(doc.id, doc.storedName) {
+        if (!isImage && !isPdf) return@LaunchedEffect
+        bitmap = withContext(Dispatchers.IO) {
+            try {
+                val tmp = FileVault.decryptToCache(context, doc.storedName, doc.name)
+                if (isImage) decodeSampledThumb(tmp) else renderPdfThumb(tmp)
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+    val shown = bitmap
+    if (shown != null) {
+        Image(
+            bitmap = shown.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(8.dp)),
+        )
+    } else {
+        Icon(
+            when {
+                isImage -> Icons.Filled.Image
+                isPdf -> Icons.Filled.PictureAsPdf
+                else -> Icons.Filled.Description
+            },
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = modifier,
+        )
+    }
+}
+
+private fun decodeSampledThumb(file: File, targetPx: Int = 192): Bitmap? {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeFile(file.absolutePath, bounds)
+    val maxSide = maxOf(bounds.outWidth, bounds.outHeight).coerceAtLeast(1)
+    var sample = 1
+    while (maxSide / sample > targetPx) sample *= 2
+    return BitmapFactory.decodeFile(
+        file.absolutePath,
+        BitmapFactory.Options().apply { inSampleSize = sample },
+    )
+}
+
+private fun renderPdfThumb(file: File, targetPx: Int = 192): Bitmap? {
+    ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+        PdfRenderer(pfd).use { renderer ->
+            if (renderer.pageCount == 0) return null
+            renderer.openPage(0).use { page ->
+                val scale = targetPx.toFloat() / maxOf(page.width, page.height).coerceAtLeast(1)
+                val bmp = Bitmap.createBitmap(
+                    (page.width * scale).toInt().coerceAtLeast(1),
+                    (page.height * scale).toInt().coerceAtLeast(1),
+                    Bitmap.Config.ARGB_8888,
+                )
+                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                return bmp
+            }
+        }
+    }
+}
+
 @Composable
 fun DocumentRow(
     doc: DocumentEntry,
     onOpen: () -> Unit,
-    onDelete: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    isFavourite: Boolean = false,
+    onToggleFavourite: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier
@@ -273,18 +457,30 @@ fun DocumentRow(
                 .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.Description, contentDescription = null)
+            DocumentThumbnail(doc, Modifier.size(48.dp))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(doc.name, fontWeight = FontWeight.Medium)
+                Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     "${doc.category} · ${formatSize(doc.sizeBytes)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = onDelete) {
-                Icon(Icons.Filled.Delete, contentDescription = "Delete document")
+            if (onToggleFavourite != null) {
+                IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        if (isFavourite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (isFavourite) "Unpin ${doc.name}" else "Pin ${doc.name}",
+                        tint = if (isFavourite) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (onDelete != null) {
+                IconButton(onClick = onDelete) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Delete document")
+                }
             }
         }
     }
@@ -298,18 +494,28 @@ fun formatSize(bytes: Long): String {
     return "%.1f MB".format(kb / 1024)
 }
 
-/** Decrypts to private cache and opens with the system viewer. */
-fun openDocument(context: android.content.Context, doc: DocumentEntry) {
-    try {
+/**
+ * Decrypts to private cache and opens with the system viewer.
+ * Returns an error message when opening fails instead of swallowing it —
+ * callers surface it (Snackbar on Home/Vault, Toast on detail screens).
+ * Returns null on success.
+ */
+fun openDocument(context: android.content.Context, doc: DocumentEntry): String? {
+    return try {
         val tmp = FileVault.decryptToCache(context, doc.storedName, doc.name)
         val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, doc.mimeType.ifEmpty { "*/*" })
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(intent, "Open ${doc.name}"))
-    } catch (_: Exception) {
-        // Best-effort viewer; failures stay silent in MVP.
+        try {
+            context.startActivity(Intent.createChooser(intent, "Open ${doc.name}"))
+        } catch (_: ActivityNotFoundException) {
+            return "No app on this phone can open “${doc.name}”."
+        }
+        null
+    } catch (e: Exception) {
+        "Couldn’t open “${doc.name}”: ${e.message ?: "decryption failed"}"
     }
 }
 
@@ -343,7 +549,12 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
             docs.forEach { doc ->
                 DocumentRow(
                     doc = doc,
-                    onOpen = { openDocument(context, doc) },
+                    onOpen = {
+                        openDocument(context, doc)?.let { error ->
+                            // Detail screens have no Snackbar host in scope.
+                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                        }
+                    },
                     onDelete = { pendingDelete = doc },
                 )
             }
