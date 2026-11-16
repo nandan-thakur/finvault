@@ -72,7 +72,9 @@ fun PasswordDetailScreen(
 
     fun copiedFeedback(label: String) {
         scope.launch {
-            snackbarHostState.showSnackbar("$label copied — ${Clipboard.CLEAR_MESSAGE}")
+            val suffix = Clipboard.clearMessage(context)
+                .let { if (it.isEmpty()) "" else " — $it" }
+            snackbarHostState.showSnackbar("$label copied$suffix")
         }
     }
 

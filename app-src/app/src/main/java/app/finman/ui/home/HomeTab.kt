@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WarningAmber
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -51,6 +50,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -184,9 +184,11 @@ private fun openAutofillSettings(context: Context) {
 }
 
 /**
- * Home tab: vault overview with tappable counters, one compact quick-add chip
- * bar, a dismissible security banner, pinned favourites and recent items with
- * one-tap copy. No Money anywhere: the import-statement action is gone.
+ * Home tab: vault overview with tappable counters, a compact 2-column
+ * quick-add card grid, a Browse-vault category grid, a dismissible security
+ * banner, pinned favourites and the backup line. No Money anywhere: the
+ * import-statement action is gone. There is deliberately no "Recently
+ * added" section — Home is an overview; the Vault tab owns the item lists.
  */
 @Composable
 fun HomeTab(
@@ -216,9 +218,6 @@ fun HomeTab(
     // so the Pinned section here never shows a stale set.
     OnResumeEffect { favVersion++ }
 
-    val recent = remember(cards, passwords, ids, docs) {
-        allItems(cards, passwords, ids, docs).sortedByDescending { it.createdAt }.take(6)
-    }
     val pinned = remember(cards, passwords, ids, docs, favourites) {
         allItems(cards, passwords, ids, docs)
             .filter { VaultUiPrefs.favouriteKey(it.kind, it.id) in favourites }
@@ -258,42 +257,84 @@ fun HomeTab(
         Spacer(Modifier.height(16.dp))
         Text("Quick add", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        // One compact horizontally scrollable chip bar — a 6th or 7th action
-        // just scrolls; nothing clips the way the old fixed 3×2 grid did.
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                AssistChip(
+        // Compact 2-column grid of tappable cards — no horizontal scrolling,
+        // every action visible at a glance.
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.PhotoCamera,
+                    title = "Scan card",
+                    modifier = Modifier.weight(1f),
                     onClick = onScanCard,
-                    label = { Text("Scan card") },
-                    leadingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
                 )
-            }
-            item {
-                AssistChip(
+                HomeGridCard(
+                    icon = Icons.Filled.CreditCard,
+                    title = "Card",
+                    modifier = Modifier.weight(1f),
                     onClick = onAddCard,
-                    label = { Text("Card") },
-                    leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
                 )
             }
-            item {
-                AssistChip(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.Key,
+                    title = "Login",
+                    modifier = Modifier.weight(1f),
                     onClick = onAddPassword,
-                    label = { Text("Login") },
-                    leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
                 )
-            }
-            item {
-                AssistChip(
+                HomeGridCard(
+                    icon = Icons.Filled.Badge,
+                    title = "ID",
+                    modifier = Modifier.weight(1f),
                     onClick = onAddId,
-                    label = { Text("ID") },
-                    leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
                 )
             }
-            item {
-                AssistChip(
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.Description,
+                    title = "Doc",
+                    modifier = Modifier.weight(1f),
                     onClick = { PickTriggerRegistry.pick() },
-                    label = { Text("Doc") },
-                    leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text("Browse vault", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        // Category cards with live counts — each opens the Vault tab directly
+        // into that category (0 Cards, 1 Logins, 2 IDs, 3 Docs).
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.CreditCard,
+                    title = "Credit Cards",
+                    subtitle = "${cards.size} ${if (cards.size == 1) "card" else "cards"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(0) },
+                )
+                HomeGridCard(
+                    icon = Icons.Filled.Key,
+                    title = "Logins",
+                    subtitle = "${passwords.size} ${if (passwords.size == 1) "login" else "logins"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(1) },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.Badge,
+                    title = "IDs",
+                    subtitle = "${ids.size} ${if (ids.size == 1) "ID" else "IDs"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(2) },
+                )
+                HomeGridCard(
+                    icon = Icons.Filled.Description,
+                    title = "Docs",
+                    subtitle = "${docs.size} ${if (docs.size == 1) "doc" else "docs"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(3) },
                 )
             }
         }
@@ -327,7 +368,7 @@ fun HomeTab(
                     Text("Your vault is empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Add your first card, login, ID or document with the quick-add chips above — everything stays encrypted on this phone.",
+                        "Add your first card, login, ID or document with the quick-add cards above — everything stays encrypted on this phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -345,14 +386,6 @@ fun HomeTab(
             }
         }
 
-        if (recent.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("Recently added", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            recent.forEach { item ->
-                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenDoc) })
-            }
-        }
         Spacer(Modifier.height(16.dp))
     }
 }
@@ -369,6 +402,60 @@ private fun openRecent(
         "PASSWORD" -> onOpenPassword(item.id)
         "ID" -> onOpenId(item.id)
         "DOC" -> item.doc?.let(onOpenDoc)
+    }
+}
+
+/**
+ * One cell of the Home quick-add / Browse-vault grids: icon + title, an
+ * optional count subtitle, and a chevron when it navigates somewhere.
+ */
+@Composable
+private fun HomeGridCard(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onClick: () -> Unit,
+) {
+    Card(
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = modifier
+            .height(64.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, fontWeight = FontWeight.Medium, maxLines = 1)
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (subtitle != null) {
+                Icon(
+                    Icons.Filled.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -494,7 +581,7 @@ private fun FirstRunChecklist(hasVaultItems: Boolean, onOpenSettings: () -> Unit
     val items = listOf(
         Item(
             "Enable biometric unlock",
-            "Fingerprint or face to open the vault",
+            "Fingerprint or PIN to open the vault",
             biometricDone, "Set up",
         ) { openBiometricEnrol(context) },
         Item(

@@ -3,33 +3,27 @@ package app.finman.security
 import android.content.Context
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
-import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_WEAK
 import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
-import app.finman.util.LockPolicy
 
 /**
- * App-level biometric gate. Fingerprint (strong) always allowed, with device
- * PIN/pattern/password as fallback. When the user opts in via
- * [LockPolicy.isWeakBiometricsAllowed] (Settings → Face unlock), Class-2
- * biometrics — 2D face unlock — are also accepted in the same prompt.
+ * App-level biometric gate. Fingerprint (BIOMETRIC_STRONG) always allowed,
+ * with device PIN/pattern/password as fallback.
  *
- * NOTE 2026-10-17: a face-first variant (BIOMETRIC_WEAK-only prompt with
+ * Face unlock removed Nov 2026: 2D face is spoofable by a photo, and the
+ * face-first variant (BIOMETRIC_WEAK-only prompt with
  * setConfirmationRequired(false), tried before the fingerprint prompt)
- * crashed on launch on the vivo X300 Pro (cause not yet diagnosed — needs
- * a logcat). Reverted to the combined prompt until the crash is understood.
+ * crashed on launch on the vivo X300 Pro in Oct 2026 (cause never
+ * diagnosed — no logcat). There is no face opt-in any more.
  *
  * Note: when DEVICE_CREDENTIAL is allowed, no CryptoObject may be attached
  * (platform restriction) — see [CryptoManager] for the at-rest story.
  */
 object BiometricHelper {
-    fun authenticators(context: Context): Int {
-        var a = BIOMETRIC_STRONG or DEVICE_CREDENTIAL
-        if (LockPolicy.isWeakBiometricsAllowed(context)) a = a or BIOMETRIC_WEAK
-        return a
-    }
+    fun authenticators(@Suppress("UNUSED_PARAMETER") context: Context): Int =
+        BIOMETRIC_STRONG or DEVICE_CREDENTIAL
 
     fun canAuthenticate(activity: FragmentActivity): Int =
         BiometricManager.from(activity).canAuthenticate(authenticators(activity))

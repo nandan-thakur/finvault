@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +39,7 @@ import app.finman.autofill.EXTRA_AUTOFILL_SAVE_USERNAME
 import app.finman.data.FinManDatabase
 import app.finman.data.PasswordEntry
 import app.finman.security.BiometricHelper
+import app.finman.security.PinManager
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
 import kotlinx.coroutines.launch
@@ -57,6 +59,8 @@ import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
 import app.finman.ui.scan.IdScanScreen
 import app.finman.ui.theme.FinManTheme
+import app.finman.ui.theme.ThemeMode
+import app.finman.ui.theme.ThemePrefs
 
 /**
  * Single-activity app. The vault starts locked; unlocking requires biometric
@@ -135,13 +139,18 @@ class MainActivity : FragmentActivity() {
         })
 
         setContent {
-            FinManTheme {
+            val theme by ThemePrefs.flow(this@MainActivity).collectAsState()
+            val darkTheme = when (theme.mode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            FinManTheme(darkTheme = darkTheme, accent = theme.accent) {
                 // Status-bar / nav-bar icon colour follows the app theme, not
                 // a fixed value: dark icons on the light (#FBFDF8) background,
                 // light icons on the dark (#0E1512) background. A fixed
                 // isAppearanceLightStatusBars = false would leave white icons
                 // unreadable in light mode — the exact bug this fixes.
-                val darkTheme = isSystemInDarkTheme()
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = !darkTheme
@@ -155,13 +164,19 @@ class MainActivity : FragmentActivity() {
                     val locked by lockedState
                     val lockError by lockErrorState
 
-                    // Auto-prompt biometric on first composition.
+                    // Auto-prompt biometric on first composition — but only
+                    // when no PIN is set. With a PIN, the pad is the primary
+                    // unlock and the user chooses whether to use fingerprint.
                     LaunchedEffect(Unit) {
-                        if (locked) promptUnlock()
+                        if (locked && !PinManager.isPinSet(this@MainActivity)) promptUnlock()
                     }
 
                     if (locked) {
-                        LockScreen(error = lockError, onUnlock = { promptUnlock() })
+                        LockScreen(
+                            error = lockError,
+                            onBiometricUnlock = { promptUnlock() },
+                            onPinUnlock = { unlock() },
+                        )
                     } else {
                         val nav = rememberNavController()
                         val scanResult by scanResultState
@@ -397,22 +412,25 @@ class MainActivity : FragmentActivity() {
         handleAutofillIntent(intent)
     }
 
+    /** Shared unlock success path: biometric prompt and PIN pad both land here. */
+    private fun unlock() {
+        lockedState.value = false
+        lockErrorState.value = null
+        AutofillSession.refresh(this)
+        if (autofillAuthState.value) {
+            // Locked-autofill contract: the unlock refreshed the
+            // session, so finish() and let the system return to the
+            // form — it re-issues the fill request, which now succeeds.
+            autofillAuthState.value = false
+            finish()
+        }
+    }
+
     private fun promptUnlock() {
         lockErrorState.value = null
         BiometricHelper.authenticate(
             activity = this,
-            onSuccess = {
-                lockedState.value = false
-                lockErrorState.value = null
-                AutofillSession.refresh(this)
-                if (autofillAuthState.value) {
-                    // Locked-autofill contract: the unlock refreshed the
-                    // session, so finish() and let the system return to the
-                    // form — it re-issues the fill request, which now succeeds.
-                    autofillAuthState.value = false
-                    finish()
-                }
-            },
+            onSuccess = { unlock() },
             onError = { msg ->
                 if (autofillAuthState.value) {
                     // Any failure/cancel in auth mode just returns to the form;
