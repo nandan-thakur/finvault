@@ -1,6 +1,9 @@
 package app.finman.ui.home
 
+import android.content.Context
+import android.content.Intent
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,53 +15,64 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.UploadFile
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import app.finman.autofill.isAutofillEnabled
 import app.finman.backup.BackupStatus
+import app.finman.data.CardEntry
+import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
+import app.finman.data.IdEntry
+import app.finman.data.PasswordEntry
 import app.finman.ui.docs.DocumentPickerHost
 import app.finman.ui.docs.PickTriggerRegistry
+import app.finman.util.Clipboard
+import app.finman.util.maskPan
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-
-private data class QuickAction(
-    val label: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit,
-)
 
 private data class RecentItem(
     val id: Long,
@@ -66,20 +80,126 @@ private data class RecentItem(
     val title: String,
     val subtitle: String,
     val createdAt: Long,
+    val copyText: String?,
+    val copyLabel: String?,
+    val doc: DocumentEntry?,
 )
 
-/** Home tab: vault overview, quick actions, security checklist, recent items. */
+private fun allItems(
+    cards: List<CardEntry>,
+    passwords: List<PasswordEntry>,
+    ids: List<IdEntry>,
+    docs: List<DocumentEntry>,
+): List<RecentItem> {
+    val all = mutableListOf<RecentItem>()
+    cards.forEach {
+        all += RecentItem(
+            it.id, "CARD", it.label, "Card · ${maskPan(it.number)}", it.createdAt,
+            it.number.filter(Char::isDigit), "Card number", null,
+        )
+    }
+    passwords.forEach {
+        all += RecentItem(
+            it.id, "PASSWORD", it.title, "Login · ${it.username}", it.createdAt,
+            it.password, "Password", null,
+        )
+    }
+    ids.forEach {
+        all += RecentItem(
+            it.id, "ID", it.label, it.idType, it.createdAt,
+            it.idNumber, "ID number", null,
+        )
+    }
+    docs.forEach {
+        all += RecentItem(it.id, "DOC", it.name, it.category, it.createdAt, null, null, it)
+    }
+    return all
+}
+
+/** Runs [onResume] every time this composable's activity resumes. */
+@Composable
+private fun OnResumeEffect(onResume: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
+    DisposableEffect(activity) {
+        val lifecycle = activity?.lifecycle ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onResume()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
+
+/**
+ * First-run checklist state: whether the password-manager import was done,
+ * and whether the user dismissed the checklist. Read by [FirstRunChecklist]
+ * here and marked done by ImportSection after a successful import.
+ */
+object FirstRunPrefs {
+    private const val PREFS = "finman_first_run"
+    private const val KEY_PM_IMPORT_DONE = "pm_import_done"
+    private const val KEY_CHECKLIST_DISMISSED = "checklist_dismissed"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isPmImportDone(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PM_IMPORT_DONE, false)
+
+    fun markPmImportDone(context: Context) {
+        prefs(context).edit().putBoolean(KEY_PM_IMPORT_DONE, true).apply()
+    }
+
+    fun isChecklistDismissed(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CHECKLIST_DISMISSED, false)
+
+    fun dismissChecklist(context: Context) {
+        prefs(context).edit().putBoolean(KEY_CHECKLIST_DISMISSED, true).apply()
+    }
+}
+
+private fun formatBackupDate(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
+
+private fun isBiometricEnrolled(context: Context): Boolean =
+    BiometricManager.from(context).canAuthenticate(BIOMETRIC_STRONG) ==
+        BiometricManager.BIOMETRIC_SUCCESS
+
+private fun openBiometricEnrol(context: Context) {
+    val enrol = Intent(Settings.ACTION_BIOMETRIC_ENROLL).apply {
+        putExtra(Settings.EXTRA_BIOMETRIC_AUTHENTICATORS_ALLOWED, BIOMETRIC_STRONG)
+    }
+    try {
+        context.startActivity(enrol)
+    } catch (e: Exception) {
+        context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS))
+    }
+}
+
+private fun openAutofillSettings(context: Context) {
+    val intent = Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE)
+        .setData(android.net.Uri.parse("package:${context.packageName}"))
+    context.startActivity(intent)
+}
+
+/**
+ * Home tab: vault overview with tappable counters, one compact quick-add chip
+ * bar, a dismissible security banner, pinned favourites and recent items with
+ * one-tap copy. No Money anywhere: the import-statement action is gone.
+ */
 @Composable
 fun HomeTab(
     onScanCard: () -> Unit,
     onAddCard: () -> Unit,
     onAddPassword: () -> Unit,
     onAddId: () -> Unit,
-    onImportStatement: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenVaultSection: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
     onOpenId: (Long) -> Unit,
+    onOpenDoc: (DocumentEntry) -> Unit,
 ) {
     val context = LocalContext.current
     val db = remember { FinManDatabase.get(context) }
@@ -88,118 +208,349 @@ fun HomeTab(
     val ids by db.vaultDao().observeIds().collectAsState(initial = emptyList())
     val docs by db.documentDao().observeAll().collectAsState(initial = emptyList())
 
-    val recent = remember(cards, passwords, ids, docs) {
-        val all = mutableListOf<RecentItem>()
-        cards.forEach { all += RecentItem(it.id, "CARD", it.label, "Card", it.createdAt) }
-        passwords.forEach { all += RecentItem(it.id, "PASSWORD", it.title, "Login", it.createdAt) }
-        ids.forEach { all += RecentItem(it.id, "ID", it.label, it.idType, it.createdAt) }
-        docs.forEach { all += RecentItem(it.id, "DOC", it.name, it.category, it.createdAt) }
-        all.sortedByDescending { it.createdAt }.take(6)
-    }
+    // Saveable scroll state: the inner NavHost restores it on tab switches.
+    val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
+    var favVersion by remember { mutableIntStateOf(0) }
+    val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
+    // Favourites are toggled in the Vault tab; re-read them on every resume
+    // so the Pinned section here never shows a stale set.
+    OnResumeEffect { favVersion++ }
 
-    val actions = listOf(
-        QuickAction("Scan card", Icons.Filled.PhotoCamera, onScanCard),
-        QuickAction("Add card", Icons.Filled.CreditCard, onAddCard),
-        QuickAction("Add login", Icons.Filled.Key, onAddPassword),
-        QuickAction("Add ID", Icons.Filled.Badge, onAddId),
-        QuickAction("Add document", Icons.Filled.Description, { PickTriggerRegistry.pick() }),
-        QuickAction("Import statement", Icons.Filled.UploadFile, onImportStatement),
-    )
+    val recent = remember(cards, passwords, ids, docs) {
+        allItems(cards, passwords, ids, docs).sortedByDescending { it.createdAt }.take(6)
+    }
+    val pinned = remember(cards, passwords, ids, docs, favourites) {
+        allItems(cards, passwords, ids, docs)
+            .filter { VaultUiPrefs.favouriteKey(it.kind, it.id) in favourites }
+            .sortedByDescending { it.createdAt }
+            .take(8)
+    }
+    val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && docs.isEmpty()
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .padding(horizontal = 16.dp),
     ) {
-        // Invisible host so the "Add document" quick action can open the picker.
+        // Invisible host so the "Doc" quick-add chip can open the picker.
         DocumentPickerHost()
         Spacer(Modifier.height(8.dp))
-        // Vault health
+
+        // Vault health — counters are tappable and jump to Vault → that type.
         Card(
             modifier = Modifier.fillMaxWidth(),
+            tonalElevation = 0.dp,
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
         ) {
             Column(Modifier.padding(16.dp)) {
                 Text("Vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    StatChip("${cards.size}", "Cards")
-                    StatChip("${passwords.size}", "Logins")
-                    StatChip("${ids.size}", "IDs")
-                    StatChip("${docs.size}", "Docs")
+                    StatChip("${cards.size}", "Cards") { onOpenVaultSection(0) }
+                    StatChip("${passwords.size}", "Logins") { onOpenVaultSection(1) }
+                    StatChip("${ids.size}", "IDs") { onOpenVaultSection(2) }
+                    StatChip("${docs.size}", "Docs") { onOpenVaultSection(3) }
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
-        Text("Quick actions", fontWeight = FontWeight.Bold)
+        Text("Quick add", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(3),
-            modifier = Modifier.height(220.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(actions) { a ->
-                Card(
-                    modifier = Modifier
-                        .height(104.dp)
-                        .clickable(onClick = a.onClick),
+        // One compact horizontally scrollable chip bar — a 6th or 7th action
+        // just scrolls; nothing clips the way the old fixed 3×2 grid did.
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                AssistChip(
+                    onClick = onScanCard,
+                    label = { Text("Scan card") },
+                    leadingIcon = { Icon(Icons.Filled.PhotoCamera, contentDescription = null) },
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = onAddCard,
+                    label = { Text("Card") },
+                    leadingIcon = { Icon(Icons.Filled.CreditCard, contentDescription = null) },
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = onAddPassword,
+                    label = { Text("Login") },
+                    leadingIcon = { Icon(Icons.Filled.Key, contentDescription = null) },
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = onAddId,
+                    label = { Text("ID") },
+                    leadingIcon = { Icon(Icons.Filled.Badge, contentDescription = null) },
+                )
+            }
+            item {
+                AssistChip(
+                    onClick = { PickTriggerRegistry.pick() },
+                    label = { Text("Doc") },
+                    leadingIcon = { Icon(Icons.Filled.Description, contentDescription = null) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        SecurityBanner(onOpenSettings = onOpenSettings)
+        FirstRunChecklist(
+            hasVaultItems = cards.isNotEmpty() || passwords.isNotEmpty() ||
+                ids.isNotEmpty() || docs.isNotEmpty(),
+            onOpenSettings = onOpenSettings,
+        )
+        BackupStatusLine(onOpenSettings = onOpenSettings)
+
+        if (isEmptyVault) {
+            Spacer(Modifier.height(16.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                tonalElevation = 0.dp,
+            ) {
+                Column(
+                    modifier = Modifier.padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(a.icon, contentDescription = null, modifier = Modifier.size(28.dp))
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            a.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Icon(
+                        Icons.Filled.Shield,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                        tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text("Your vault is empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Add your first card, login, ID or document with the quick-add chips above — everything stays encrypted on this phone.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        Text("Security", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        SecurityChecklist(onOpenSettings = onOpenSettings)
+        if (pinned.isNotEmpty()) {
+            Spacer(Modifier.height(16.dp))
+            Text("Pinned", fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            pinned.forEach { item ->
+                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenDoc) })
+            }
+        }
 
         if (recent.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Text("Recently added", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             recent.forEach { item ->
+                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenDoc) })
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+private fun openRecent(
+    item: RecentItem,
+    onOpenCard: (Long) -> Unit,
+    onOpenPassword: (Long) -> Unit,
+    onOpenId: (Long) -> Unit,
+    onOpenDoc: (DocumentEntry) -> Unit,
+) {
+    when (item.kind) {
+        "CARD" -> onOpenCard(item.id)
+        "PASSWORD" -> onOpenPassword(item.id)
+        "ID" -> onOpenId(item.id)
+        "DOC" -> item.doc?.let(onOpenDoc)
+    }
+}
+
+@Composable
+private fun StatChip(value: String, label: String, onClick: () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+            .clickable(onClick = onClick),
+    ) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * Compact, dismissible one-line security banner. It lists how many of
+ * Autofill / Backup are still unconfigured and disappears entirely once both
+ * are done (or once the user dismisses it). Status is re-read on every
+ * resume, so returning from system settings flips it without a restart.
+ */
+@Composable
+private fun SecurityBanner(onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    var autofillOn by remember { mutableStateOf(isAutofillEnabled(context)) }
+    var lastBackup by remember { mutableLongStateOf(BackupStatus.getLastBackupAt(context)) }
+    var dismissed by remember { mutableStateOf(VaultUiPrefs.isSecurityBannerDismissed(context)) }
+    OnResumeEffect {
+        autofillOn = isAutofillEnabled(context)
+        lastBackup = BackupStatus.getLastBackupAt(context)
+        dismissed = VaultUiPrefs.isSecurityBannerDismissed(context)
+    }
+
+    val pending = buildList {
+        if (!autofillOn) add("Autofill")
+        if (lastBackup <= 0) add("Backup")
+    }
+    if (pending.isEmpty() || dismissed) return
+
+    // Name the actual gap: "Never backed up" is the warning that matters.
+    val bannerText = when {
+        !autofillOn && lastBackup <= 0 -> "2 security recommendations · Review"
+        lastBackup <= 0 -> "Never backed up · Review"
+        else -> "Autofill not enabled · Review"
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenSettings),
+        tonalElevation = 0.dp,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onErrorContainer,
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(
+                text = bannerText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = {
+                    VaultUiPrefs.dismissSecurityBanner(context)
+                    dismissed = true
+                },
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Close,
+                    contentDescription = "Dismiss",
+                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * First-run checklist (replaces the old Security card): enable biometric,
+ * turn on autofill, import from the old password manager, make the first
+ * backup. Shown in the banner area while any item is incomplete and the
+ * user hasn't dismissed it; each row jumps straight to the fix. The import
+ * item counts as done once the vault already has items — a populated vault
+ * is past first-run import.
+ */
+@Composable
+private fun FirstRunChecklist(hasVaultItems: Boolean, onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    var biometricDone by remember { mutableStateOf(isBiometricEnrolled(context)) }
+    var autofillOn by remember { mutableStateOf(isAutofillEnabled(context)) }
+    var pmImportDone by remember { mutableStateOf(FirstRunPrefs.isPmImportDone(context)) }
+    var lastBackup by remember { mutableLongStateOf(BackupStatus.getLastBackupAt(context)) }
+    var dismissed by remember { mutableStateOf(FirstRunPrefs.isChecklistDismissed(context)) }
+    OnResumeEffect {
+        biometricDone = isBiometricEnrolled(context)
+        autofillOn = isAutofillEnabled(context)
+        pmImportDone = FirstRunPrefs.isPmImportDone(context)
+        lastBackup = BackupStatus.getLastBackupAt(context)
+        dismissed = FirstRunPrefs.isChecklistDismissed(context)
+    }
+    if (dismissed) return
+
+    data class Item(
+        val title: String,
+        val subtitle: String,
+        val done: Boolean,
+        val actionLabel: String,
+        val onAction: () -> Unit,
+    )
+    val items = listOf(
+        Item(
+            "Enable biometric unlock",
+            "Fingerprint or face to open the vault",
+            biometricDone, "Set up",
+        ) { openBiometricEnrol(context) },
+        Item(
+            "Turn on autofill",
+            "Fill logins and cards in apps and browsers",
+            autofillOn, "Enable",
+        ) { openAutofillSettings(context) },
+        Item(
+            "Import from your old password manager",
+            "Bitwarden, 1Password, Dashlane or NordPass",
+            pmImportDone || hasVaultItems, "Import",
+        ) { onOpenSettings() },
+        Item(
+            "Make your first backup",
+            "An encrypted file you keep — no account needed",
+            lastBackup > 0, "Back up",
+        ) { onOpenSettings() },
+    )
+    if (items.all { it.done }) return
+
+    Spacer(Modifier.height(12.dp))
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        tonalElevation = 0.dp,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "Get set up",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(
+                    onClick = {
+                        FirstRunPrefs.dismissChecklist(context)
+                        dismissed = true
+                    },
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Dismiss checklist")
+                }
+            }
+            items.forEach { item ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            when (item.kind) {
-                                "CARD" -> onOpenCard(item.id)
-                                "PASSWORD" -> onOpenPassword(item.id)
-                                "ID" -> onOpenId(item.id)
-                                else -> Unit
-                            }
-                        }
-                        .padding(vertical = 8.dp),
+                        .padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        when (item.kind) {
-                            "CARD" -> Icons.Filled.CreditCard
-                            "PASSWORD" -> Icons.Filled.Key
-                            "ID" -> Icons.Filled.Badge
-                            else -> Icons.Filled.Description
-                        },
+                        if (item.done) Icons.Filled.CheckCircle
+                        else Icons.Filled.RadioButtonUnchecked,
                         contentDescription = null,
+                        tint = if (item.done) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -211,72 +562,86 @@ fun HomeTab(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-            }
-        }
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-@Composable
-private fun StatChip(value: String, label: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall)
-    }
-}
-
-@Composable
-private fun SecurityChecklist(onOpenSettings: () -> Unit) {
-    val context = LocalContext.current
-    val autofillOn = remember { isAutofillEnabled(context) }
-    val lastBackup = remember { BackupStatus.getLastBackupAt(context) }
-
-    val rows = listOf(
-        Triple("Autofill service", autofillOn, "Fill logins & cards in apps"),
-        Triple(
-            "Backup",
-            lastBackup > 0,
-            if (lastBackup > 0) "Last: ${formatDate(lastBackup)}" else "Not backed up yet",
-        ),
-    )
-    Card(modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenSettings)) {
-        Column(Modifier.padding(16.dp)) {
-            rows.forEach { (title, ok, sub) ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        if (ok) Icons.Filled.CheckCircle else Icons.Filled.ErrorOutline,
-                        contentDescription = null,
-                        tint = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(title, fontWeight = FontWeight.Medium)
-                        Text(
-                            sub,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    if (!item.done) {
+                        TextButton(onClick = item.onAction) { Text(item.actionLabel) }
                     }
                 }
             }
-            Spacer(Modifier.height(4.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Open settings",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
         }
     }
 }
 
-private fun formatDate(millis: Long): String =
-    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
-        .format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+/**
+ * Persistent backup state on Home: last-backup date + method once a backup
+ * exists (tappable → Settings). When there is no backup at all this shows
+ * nothing — the banner above already warns "Never backed up".
+ */
+@Composable
+private fun BackupStatusLine(onOpenSettings: () -> Unit) {
+    val context = LocalContext.current
+    var lastBackup by remember { mutableLongStateOf(BackupStatus.getLastBackupAt(context)) }
+    var lastMethod by remember { mutableStateOf(BackupStatus.getLastBackupMethod(context)) }
+    OnResumeEffect {
+        lastBackup = BackupStatus.getLastBackupAt(context)
+        lastMethod = BackupStatus.getLastBackupMethod(context)
+    }
+    if (lastBackup <= 0) return
+    Text(
+        text = "✓ Last backup: ${formatBackupDate(lastBackup)} · ${lastMethod ?: "File"}",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenSettings)
+            .padding(vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
+    val context = LocalContext.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            when (item.kind) {
+                "CARD" -> Icons.Filled.CreditCard
+                "PASSWORD" -> Icons.Filled.Key
+                "ID" -> Icons.Filled.Badge
+                else -> Icons.Filled.Description
+            },
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(item.title, fontWeight = FontWeight.Medium)
+            Text(
+                item.subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (item.copyText != null) {
+            IconButton(
+                onClick = {
+                    Clipboard.copy(context, item.copyLabel ?: "Value", item.copyText)
+                },
+            ) {
+                Icon(
+                    Icons.Filled.ContentCopy,
+                    contentDescription = "Copy ${item.copyLabel ?: "value"}",
+                )
+            }
+        } else {
+            // Docs have nothing to copy — the row opens the document instead.
+            IconButton(onClick = onOpen) {
+                Icon(Icons.Filled.OpenInNew, contentDescription = "Open document")
+            }
+        }
+    }
+}

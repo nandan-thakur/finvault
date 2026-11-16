@@ -19,7 +19,7 @@ object BackupFiles {
         val blob = BackupCrypto.encrypt(dbFile.readBytes(), passphrase)
         context.contentResolver.openOutputStream(uri)?.use { it.write(blob) }
             ?: throw IllegalStateException("Could not write to the chosen location.")
-        BackupStatus.recordBackup(context)
+        BackupStatus.recordBackup(context, "File")
         return "Backup saved (${blob.size / 1024} KB)."
     }
 
@@ -36,7 +36,7 @@ object BackupFiles {
             throw IllegalStateException("Wrong passphrase or corrupt backup.")
         }
         restoreDbFromPlainBytes(context, plain)
-        BackupStatus.recordBackup(context)
+        BackupStatus.recordBackup(context, "File")
         return "Vault restored from backup file."
     }
 

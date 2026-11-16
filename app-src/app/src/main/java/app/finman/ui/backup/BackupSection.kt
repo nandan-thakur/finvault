@@ -1,13 +1,13 @@
 package app.finman.ui.backup
 
 import android.app.Activity
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -16,7 +16,9 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,14 +28,38 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.common.api.ApiException
+import app.finman.backup.BackupStatus
 import app.finman.backup.DriveBackupManager
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private enum class PendingOp { NONE, BACKUP, RESTORE }
+
+/** Runs [onResume] every time this composable's activity resumes. */
+@Composable
+private fun OnResumeEffect(onResume: () -> Unit) {
+    val activity = LocalContext.current as? ComponentActivity
+    DisposableEffect(activity) {
+        val lifecycle = activity?.lifecycle ?: return@DisposableEffect onDispose {}
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) onResume()
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+}
+
+private fun formatBackupDate(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
 
 /**
  * Drive backup/restore section for the Settings dialog.
@@ -53,6 +79,15 @@ fun BackupSection() {
     var showBackupPass by remember { mutableStateOf(false) }
     var showRestoreWarn by remember { mutableStateOf(false) }
     var showRestorePass by remember { mutableStateOf(false) }
+    var lastBackup by remember { mutableLongStateOf(BackupStatus.getLastBackupAt(context)) }
+    var lastMethod by remember { mutableStateOf(BackupStatus.getLastBackupMethod(context)) }
+
+    fun refreshBackupStatus() {
+        lastBackup = BackupStatus.getLastBackupAt(context)
+        lastMethod = BackupStatus.getLastBackupMethod(context)
+    }
+    // A file export done below in Settings re-reads here on return.
+    OnResumeEffect { refreshBackupStatus() }
 
     fun execute(op: PendingOp, passphrase: String, account: com.google.android.gms.auth.api.signin.GoogleSignInAccount) {
         working = true
@@ -70,6 +105,7 @@ fun BackupSection() {
             withContext(Dispatchers.Main) {
                 working = false
                 status = result
+                refreshBackupStatus()
             }
         }
     }
@@ -111,10 +147,34 @@ fun BackupSection() {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text("Drive backup", fontWeight = FontWeight.Medium)
+        // Backup state, always visible: date + method, or a never-backed-up warning.
+        if (lastBackup > 0) {
+            Text(
+                "Last backup: ${formatBackupDate(lastBackup)} · ${lastMethod ?: "File"}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+            )
+        } else {
+            Text(
+                "Never backed up — your vault lives only on this phone.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Export a file after adding cards — a backup is only as fresh as your last export.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text("Drive backup (optional)", fontWeight = FontWeight.Medium)
         Text(
             "Encrypted with a backup passphrase (Argon2id). " +
-                "Lose the passphrase = lose the backup.",
+                "Lose the passphrase = lose the backup. " +
+                "Optional: it needs a Google Cloud OAuth client for this app, " +
+                "and sign-in may fail if that isn't set up.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

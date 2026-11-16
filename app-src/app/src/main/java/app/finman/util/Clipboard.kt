@@ -10,23 +10,38 @@ import android.widget.Toast
 /** Copies text and auto-clears it from the clipboard after 30s (if still ours). */
 object Clipboard {
     private const val CLEAR_DELAY_MS = 30_000L
+    const val CLEAR_MESSAGE = "clears in 30s"
 
+    /** Copies and shows a Toast ("<label> copied — clears in 30s"). */
     fun copy(context: Context, label: String, text: String) {
-        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-        cm.setPrimaryClip(ClipData.newPlainText(label, text))
-        Toast.makeText(context, "$label copied", Toast.LENGTH_SHORT).show()
-        Handler(Looper.getMainLooper()).postDelayed({
-            try {
-                val clip = cm.primaryClip
-                if (clip != null && clip.itemCount > 0 &&
-                    clip.getItemAt(0).text?.toString() == text
-                ) {
-                    cm.setPrimaryClip(ClipData.newPlainText("", ""))
+        copyText(context, label, text)
+        Toast.makeText(context, "$label copied — $CLEAR_MESSAGE", Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * Copies without any Toast, for callers that show their own Snackbar
+     * ("Copied — clears in 30s"). Returns false if the copy failed.
+     */
+    fun copyText(context: Context, label: String, text: String): Boolean {
+        return try {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText(label, text))
+            Handler(Looper.getMainLooper()).postDelayed({
+                try {
+                    val clip = cm.primaryClip
+                    if (clip != null && clip.itemCount > 0 &&
+                        clip.getItemAt(0).text?.toString() == text
+                    ) {
+                        cm.setPrimaryClip(ClipData.newPlainText("", ""))
+                    }
+                } catch (_: Exception) {
+                    // Best effort; clipboard may be unavailable.
                 }
-            } catch (_: Exception) {
-                // Best effort; clipboard may be unavailable.
-            }
-        }, CLEAR_DELAY_MS)
+            }, CLEAR_DELAY_MS)
+            true
+        } catch (_: Exception) {
+            false
+        }
     }
 }
 

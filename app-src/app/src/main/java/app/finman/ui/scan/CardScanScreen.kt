@@ -47,6 +47,7 @@ import androidx.core.content.ContextCompat
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import app.finman.util.luhnValid
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -373,19 +374,4 @@ fun extractCardData(text: String, strict: Boolean = true): CardScanResult? {
         } ?: ""
 
     return CardScanResult(pan = pan, expiryMonth = month, expiryYear = year, holderName = holder)
-}
-
-fun luhnValid(pan: String): Boolean {
-    var sum = 0
-    var alternate = false
-    for (i in pan.length - 1 downTo 0) {
-        var d = pan[i] - '0'
-        if (alternate) {
-            d *= 2
-            if (d > 9) d -= 9
-        }
-        sum += d
-        alternate = !alternate
-    }
-    return pan.isNotEmpty() && sum % 10 == 0
 }

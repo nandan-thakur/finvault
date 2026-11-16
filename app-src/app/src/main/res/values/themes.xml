@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Base theme for the launcher activity; Compose takes over inside. -->
+    <!-- Base theme for the launcher activity; Compose takes over inside.
+         Light variant: light splash background, so dark status-bar icons
+         stay readable. The dark variant lives in values-night/themes.xml.
+         NOTE: this theme does NOT force a light status bar on the running
+         app — edge-to-edge + status-bar icon handling is done in
+         MainActivity.kt (enableEdgeToEdge), not here. -->
     <style name="Theme.FinMan" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/finman_splash_bg</item>
         <item name="android:statusBarColor">@color/finman_splash_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>
