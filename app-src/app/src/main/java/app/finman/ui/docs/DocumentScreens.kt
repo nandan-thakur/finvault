@@ -1,6 +1,6 @@
-package app.finman.ui.docs
-
 @file:OptIn(ExperimentalFoundationApi::class)
+
+package app.finman.ui.docs
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
