@@ -569,6 +569,11 @@ fun VaultDetailScaffold(
     // row ("vault-item-{id}") and the title shares with the row title
     // ("vault-title-{id}"). Null = no shared element (edit screens and
     // any future caller that doesn't navigate from a row).
+    // NOTE (2026-11-17 perf fix): the list rows no longer carry these
+    // keys, so these states are currently UNMATCHED and inert — the
+    // detail renders in place via the NavHost transition. Kept, not
+    // deleted, so the morph can come back if rows ever get a cheap
+    // (e.g. visibility-gated) shared form.
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
     sharedBoundsKey: Any? = null,

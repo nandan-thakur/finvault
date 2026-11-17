@@ -108,7 +108,6 @@ import app.finman.ui.theme.ScreenExit
 import app.finman.ui.theme.pressScale
 import app.finman.ui.theme.rememberPressScale
 import app.finman.ui.theme.vaultSharedBounds
-import app.finman.ui.theme.vaultSharedElement
 import app.finman.util.CardNetwork
 import app.finman.util.Clipboard
 import app.finman.util.detectNetwork
@@ -374,10 +373,14 @@ private data class VaultCategory(
 @Composable
 fun VaultTab(
     // Shared-transition scope from MainActivity's SharedTransitionLayout
-    // plus the "home" destination's AnimatedVisibilityScope: item rows
-    // share bounds/titles with the detail screens through these
-    // (DESIGN_LANGUAGE.md §2). The in-tab landing ↔ list switch uses
-    // AnimatedContent/AnimatedVisibility scopes instead (see below).
+    // plus the "home" destination's AnimatedVisibilityScope: ONLY the
+    // category card ↔ list header morph uses these now (DESIGN_LANGUAGE.md
+    // §2). Item rows deliberately carry NO sharedBounds/sharedElement:
+    // one `composed` shared modifier per row (×2 with the title) made
+    // flings and page changes drop frames (2026-11-17 perf fix); rows
+    // reach their detail via the plain NavHost slide+fade instead.
+    // The in-tab landing ↔ list switch uses AnimatedContent/
+    // AnimatedVisibility scopes instead (see below).
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     requestedSection: Int,
@@ -711,8 +714,6 @@ fun VaultTab(
                                         onOpenId = onOpenId,
                                         onOpenNote = onOpenNote,
                                         onOpenDoc = onOpenDoc,
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
                                     )
                                 }
                             }
@@ -780,8 +781,6 @@ fun VaultTab(
                                             onOpenCard = onOpenCard,
                                             searching = searching,
                                             query = query.trim(),
-                                            sharedTransitionScope = sharedTransitionScope,
-                                            animatedVisibilityScope = animatedVisibilityScope,
                                         )
                                     }
                                 }
@@ -812,8 +811,6 @@ fun VaultTab(
                                                         isFavourite = VaultUiPrefs.favouriteKey("LOGIN", pw.id) in favourites,
                                                         onToggleFavourite = { toggleFav("LOGIN", pw.id) },
                                                         onOpen = { onOpenPassword(pw.id) },
-                                                        sharedTransitionScope = sharedTransitionScope,
-                                                        animatedVisibilityScope = animatedVisibilityScope,
                                                     )
                                                 }
                                             }
@@ -847,8 +844,6 @@ fun VaultTab(
                                                         isFavourite = VaultUiPrefs.favouriteKey("ID", id.id) in favourites,
                                                         onToggleFavourite = { toggleFav("ID", id.id) },
                                                         onOpen = { onOpenId(id.id) },
-                                                        sharedTransitionScope = sharedTransitionScope,
-                                                        animatedVisibilityScope = animatedVisibilityScope,
                                                     )
                                                 }
                                             }
@@ -871,8 +866,6 @@ fun VaultTab(
                                                 favourites = favourites,
                                                 onToggleFavourite = { toggleFav("NOTE", it) },
                                                 onOpen = onOpenNote,
-                                                sharedTransitionScope = sharedTransitionScope,
-                                                animatedVisibilityScope = animatedVisibilityScope,
                                             )
                                         }
                                     }
@@ -1174,8 +1167,6 @@ private fun SearchResultsList(
     onOpenId: (Long) -> Unit,
     onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     LazyColumn(
         state = listState,
@@ -1208,8 +1199,6 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("CARD", card.id) },
                         onOpen = { onOpenCard(card.id) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1219,8 +1208,6 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("CARD", card.id) },
                     onOpen = { onOpenCard(card.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1234,8 +1221,6 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
                         onOpen = { onOpenPassword(pw.id) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1245,8 +1230,6 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
                     onOpen = { onOpenPassword(pw.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1260,8 +1243,6 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("ID", id.id) },
                         onOpen = { onOpenId(id.id) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1271,8 +1252,6 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("ID", id.id) },
                     onOpen = { onOpenId(id.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1310,8 +1289,6 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
                         onOpen = { onOpenNote(note.id) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1321,8 +1298,6 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
                     onOpen = { onOpenNote(note.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1389,8 +1364,6 @@ private fun CardList(
     onOpenCard: (Long) -> Unit,
     searching: Boolean,
     query: String,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     if (cards.isEmpty()) {
         EmptyListHint(
@@ -1417,8 +1390,6 @@ private fun CardList(
                     isFavourite = VaultUiPrefs.favouriteKey("CARD", card.id) in favourites,
                     onToggleFavourite = { onToggleFavourite(card.id) },
                     onOpen = { onOpenCard(card.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1486,29 +1457,15 @@ private fun CardRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
-    // card detail screen passes to VaultDetailScaffold.
-    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${card.id}")
-    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${card.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            // Shares bounds with the detail root ("vault-item-{id}") and
-            // the title with the detail title ("vault-title-{id}",
-            // DESIGN_LANGUAGE.md §2); scales 1.0 -> 0.97 while pressed.
-            .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, itemState,
-                ),
-            )
             .pressScale(pressScale)
             .clickable(
                 interactionSource = pressSource,
@@ -1524,11 +1481,7 @@ private fun CardRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).then(
-                        sharedTransitionScope.vaultSharedElement(
-                            animatedVisibilityScope, titleState,
-                        ),
-                    ),
+                    modifier = Modifier.weight(1f),
                 )
                 HolderPill(card)
                 FavouriteStar(
@@ -1579,26 +1532,15 @@ private fun LoginRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
-    // login detail screen passes to VaultDetailScaffold.
-    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${pw.id}")
-    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${pw.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, itemState,
-                ),
-            )
             .pressScale(pressScale)
             .clickable(
                 interactionSource = pressSource,
@@ -1631,9 +1573,6 @@ private fun LoginRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, titleState,
-                    ),
                 )
                 Text(
                     pw.username.ifBlank { pw.url },
@@ -1684,8 +1623,6 @@ private fun NotesGrid(
     favourites: Set<String>,
     onToggleFavourite: (Long) -> Unit,
     onOpen: (Long) -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val (pinned, rest) = notes.partition {
         VaultUiPrefs.favouriteKey("NOTE", it.id) in favourites
@@ -1713,8 +1650,6 @@ private fun NotesGrid(
                     isFavourite = true,
                     onToggleFavourite = { onToggleFavourite(note.id) },
                     onOpen = { onOpen(note.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1730,8 +1665,6 @@ private fun NotesGrid(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite(note.id) },
                     onOpen = { onOpen(note.id) },
-                    sharedTransitionScope = sharedTransitionScope,
-                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1757,27 +1690,16 @@ private fun NoteGridCard(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
-    // note detail screen passes to VaultDetailScaffold.
-    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${note.id}")
-    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${note.id}")
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
         modifier = Modifier
-            .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, itemState,
-                ),
-            )
             .pressScale(pressScale)
             .clickable(
                 interactionSource = pressSource,
@@ -1791,9 +1713,6 @@ private fun NoteGridCard(
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
-                modifier = sharedTransitionScope.vaultSharedElement(
-                    animatedVisibilityScope, titleState,
-                ),
             )
             if (note.body.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -1845,26 +1764,15 @@ private fun NoteRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
-    // note detail screen passes to VaultDetailScaffold.
-    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${note.id}")
-    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${note.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, itemState,
-                ),
-            )
             .pressScale(pressScale)
             .clickable(
                 interactionSource = pressSource,
@@ -1897,9 +1805,6 @@ private fun NoteRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, titleState,
-                    ),
                 )
                 Text(
                     note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "",
@@ -1932,26 +1837,15 @@ private fun IdRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
-    // ID detail screen passes to VaultDetailScaffold.
-    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${id.id}")
-    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${id.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, itemState,
-                ),
-            )
             .pressScale(pressScale)
             .clickable(
                 interactionSource = pressSource,
@@ -1977,9 +1871,6 @@ private fun IdRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, titleState,
-                    ),
                 )
                 Text(
                     "${id.idType} · ${maskPan(id.idNumber)}",

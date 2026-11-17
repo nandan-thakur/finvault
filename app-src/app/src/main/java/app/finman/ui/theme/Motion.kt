@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -101,23 +102,27 @@ fun skeletonBaseColor(): Color {
  * Press scale for a tappable card/row: 1.0 at rest, 0.97 while pressed,
  * animated on [PressSpring]. Pair with an [InteractionSource] passed to
  * the row's `clickable(interactionSource = …)` and apply the returned
- * value with [Modifier.pressScale].
+ * State with [Modifier.pressScale]. The State is returned unread: it
+ * must be read ONLY inside pressScale's graphicsLayer lambda (draw
+ * phase) — reading it in composition would recompose the whole row on
+ * every press-animation tick.
  */
 @Composable
-fun rememberPressScale(interactionSource: InteractionSource): Float {
+fun rememberPressScale(interactionSource: InteractionSource): State<Float> {
     val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    return animateFloatAsState(
         targetValue = if (pressed) 0.97f else 1f,
         animationSpec = PressSpring,
         label = "pressScale",
     )
-    return scale
 }
 
 /** Applies a press [scale] (see [rememberPressScale]) via graphicsLayer. */
-fun Modifier.pressScale(scale: Float): Modifier = graphicsLayer {
-    scaleX = scale
-    scaleY = scale
+fun Modifier.pressScale(scale: State<Float>): Modifier = graphicsLayer {
+    // Read here, in the draw phase — never in composition (see above).
+    val s = scale.value
+    scaleX = s
+    scaleY = s
 }
 
 /**
