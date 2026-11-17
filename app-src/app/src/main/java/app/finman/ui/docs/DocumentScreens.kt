@@ -16,6 +16,7 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
@@ -568,7 +569,14 @@ fun DocumentRow(
             .fillMaxWidth()
             .padding(vertical = 4.dp)
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource, onClick = onOpen),
+            .clickable(
+                interactionSource = pressSource,
+                // Compose 1.7: clickable(interactionSource, ...) has no
+                // default for `indication` — pass LocalIndication.current
+                // to keep the default ripple.
+                indication = LocalIndication.current,
+                onClick = onOpen
+            ),
     ) {
         Row(
             modifier = Modifier

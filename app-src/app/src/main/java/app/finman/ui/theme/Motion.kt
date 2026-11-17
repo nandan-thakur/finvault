@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -52,7 +53,12 @@ val ScreenPopExit: ExitTransition = fadeOut(tween(200)) +
 
 // Shared-element bounds — same spring on every sharedBounds in both apps.
 // resizeMode: ScaleToBounds (the default). Do not change per screen.
-val SharedBoundsTransform: BoundsTransform = { _, _ ->
+// Compose 1.7: BoundsTransform is a fun interface whose transform()
+// returns FiniteAnimationSpec<Rect>, so the SAM-constructor form with
+// explicit Rect parameter types is required — a bare `{ _, _ -> ... }`
+// lambda does not infer. spring() returns SpringSpec, which is a
+// FiniteAnimationSpec, so it satisfies the return type.
+val SharedBoundsTransform: BoundsTransform = BoundsTransform { initialBounds: Rect, targetBounds: Rect ->
     spring(stiffness = 400f, dampingRatio = 0.85f)
 }
 
@@ -116,24 +122,34 @@ fun Modifier.pressScale(scale: Float): Modifier = graphicsLayer {
 
 /**
  * Shared-bounds modifier for a vault element, with the spec's
- * [SharedBoundsTransform] and ScaleToBounds resize mode. The same [key]
- * must appear on both sides of the transition or nothing animates.
+ * [SharedBoundsTransform] and ScaleToBounds resize mode. Pass the state
+ * created with [SharedTransitionScope.rememberSharedContentState] using
+ * the same key on both sides of the transition — the state cannot be
+ * created here because rememberSharedContentState is @Composable and
+ * this helper is not. Compose 1.7: the ScaleToBounds factory on the
+ * nested ResizeMode interface must be CALLED (there is no top-level
+ * resize-mode type in 1.7).
  */
 fun SharedTransitionScope.vaultSharedBounds(
     animatedVisibilityScope: AnimatedVisibilityScope,
-    key: Any,
+    sharedContentState: SharedTransitionScope.SharedContentState,
 ): Modifier = Modifier.sharedBounds(
+    sharedContentState = sharedContentState,
     animatedVisibilityScope = animatedVisibilityScope,
-    key = key,
     boundsTransform = SharedBoundsTransform,
-    resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds,
+    resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds(),
 )
 
-/** Shared-element modifier for a vault title, matched by [key] on both sides. */
+/**
+ * Shared-element modifier for a vault title. Pass the state created
+ * with [SharedTransitionScope.rememberSharedContentState] using the
+ * same key on both sides of the transition.
+ */
 fun SharedTransitionScope.vaultSharedElement(
     animatedVisibilityScope: AnimatedVisibilityScope,
-    key: Any,
+    sharedContentState: SharedTransitionScope.SharedContentState,
 ): Modifier = Modifier.sharedElement(
+    state = sharedContentState,
     animatedVisibilityScope = animatedVisibilityScope,
-    key = key,
+    boundsTransform = SharedBoundsTransform,
 )

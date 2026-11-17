@@ -12,6 +12,7 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -993,6 +994,10 @@ private fun CategoryHeader(
     animatedVisibilityScope: AnimatedVisibilityScope,
     section: Int,
 ) {
+    // Shared-content state for the header ↔ category-card morph
+    // (DESIGN_LANGUAGE.md §2): created here in composable context
+    // with the same key the category card uses.
+    val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -1000,7 +1005,7 @@ private fun CategoryHeader(
             // section ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-card-$section",
+                    animatedVisibilityScope, cardState,
                 ),
             )
             .padding(top = 8.dp),
@@ -1029,6 +1034,9 @@ private fun VaultCategoryCard(
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content state for the card ↔ list-header morph
+    // (DESIGN_LANGUAGE.md §2): same key the list header uses.
+    val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -1038,11 +1046,17 @@ private fun VaultCategoryCard(
             // ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-card-$section",
+                    animatedVisibilityScope, cardState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource, onClick = onClick),
+            .clickable(
+                interactionSource = pressSource,
+                // Compose 1.7: no default for `indication` when an
+                // interactionSource is passed — keep the default ripple.
+                indication = LocalIndication.current,
+                onClick = onClick
+            ),
     ) {
         Row(
             modifier = Modifier
@@ -1441,6 +1455,10 @@ private fun CardRow(
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
+    // card detail screen passes to VaultDetailScaffold.
+    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${card.id}")
+    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${card.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -1451,11 +1469,14 @@ private fun CardRow(
             // DESIGN_LANGUAGE.md §2); scales 1.0 -> 0.97 while pressed.
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-item-${card.id}",
+                    animatedVisibilityScope, itemState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource) { onOpen() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current
+            ) { onOpen() },
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1468,7 +1489,7 @@ private fun CardRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).then(
                         sharedTransitionScope.vaultSharedElement(
-                            animatedVisibilityScope, "vault-title-${card.id}",
+                            animatedVisibilityScope, titleState,
                         ),
                     ),
                 )
@@ -1527,6 +1548,10 @@ private fun LoginRow(
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
+    // login detail screen passes to VaultDetailScaffold.
+    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${pw.id}")
+    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${pw.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -1534,11 +1559,14 @@ private fun LoginRow(
             .padding(vertical = 4.dp)
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-item-${pw.id}",
+                    animatedVisibilityScope, itemState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource) { onOpen() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current
+            ) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1567,7 +1595,7 @@ private fun LoginRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, "vault-title-${pw.id}",
+                        animatedVisibilityScope, titleState,
                     ),
                 )
                 Text(
@@ -1698,6 +1726,10 @@ private fun NoteGridCard(
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
+    // note detail screen passes to VaultDetailScaffold.
+    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${note.id}")
+    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${note.id}")
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(12.dp),
@@ -1706,11 +1738,14 @@ private fun NoteGridCard(
         modifier = Modifier
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-item-${note.id}",
+                    animatedVisibilityScope, itemState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource) { onOpen() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current
+            ) { onOpen() },
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -1720,7 +1755,7 @@ private fun NoteGridCard(
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = sharedTransitionScope.vaultSharedElement(
-                    animatedVisibilityScope, "vault-title-${note.id}",
+                    animatedVisibilityScope, titleState,
                 ),
             )
             if (note.body.isNotBlank()) {
@@ -1779,6 +1814,10 @@ private fun NoteRow(
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
+    // note detail screen passes to VaultDetailScaffold.
+    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${note.id}")
+    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${note.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -1786,11 +1825,14 @@ private fun NoteRow(
             .padding(vertical = 4.dp)
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-item-${note.id}",
+                    animatedVisibilityScope, itemState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource) { onOpen() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current
+            ) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1819,7 +1861,7 @@ private fun NoteRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, "vault-title-${note.id}",
+                        animatedVisibilityScope, titleState,
                     ),
                 )
                 Text(
@@ -1859,6 +1901,10 @@ private fun IdRow(
     val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
+    // Shared-content states (DESIGN_LANGUAGE.md §2): same keys the
+    // ID detail screen passes to VaultDetailScaffold.
+    val itemState = sharedTransitionScope.rememberSharedContentState("vault-item-${id.id}")
+    val titleState = sharedTransitionScope.rememberSharedContentState("vault-title-${id.id}")
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
@@ -1866,11 +1912,14 @@ private fun IdRow(
             .padding(vertical = 4.dp)
             .then(
                 sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, "vault-item-${id.id}",
+                    animatedVisibilityScope, itemState,
                 ),
             )
             .pressScale(pressScale)
-            .clickable(interactionSource = pressSource) { onOpen() },
+            .clickable(
+                interactionSource = pressSource,
+                indication = LocalIndication.current
+            ) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1892,7 +1941,7 @@ private fun IdRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = sharedTransitionScope.vaultSharedElement(
-                        animatedVisibilityScope, "vault-title-${id.id}",
+                        animatedVisibilityScope, titleState,
                     ),
                 )
                 Text(

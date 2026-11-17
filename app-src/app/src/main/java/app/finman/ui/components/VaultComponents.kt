@@ -576,17 +576,35 @@ fun VaultDetailScaffold(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    // Shared-content states (DESIGN_LANGUAGE.md §2): rememberSharedContentState
+    // is @Composable, so the states are created here — not inside the
+    // vaultSharedBounds/vaultSharedElement helpers. The scopes and keys
+    // are stable for the screen's lifetime, so the conditional creation
+    // returns the same state on every recomposition. Keys match the
+    // item rows ("vault-item-{id}" / "vault-title-{id}").
+    val boundsState =
+        if (sharedTransitionScope != null && sharedBoundsKey != null) {
+            sharedTransitionScope.rememberSharedContentState(sharedBoundsKey)
+        } else {
+            null
+        }
+    val elementState =
+        if (sharedTransitionScope != null && sharedElementKey != null) {
+            sharedTransitionScope.rememberSharedContentState(sharedElementKey)
+        } else {
+            null
+        }
     val titleModifier =
-        if (sharedTransitionScope != null && animatedVisibilityScope != null && sharedElementKey != null) {
-            sharedTransitionScope.vaultSharedElement(animatedVisibilityScope, sharedElementKey)
+        if (sharedTransitionScope != null && animatedVisibilityScope != null && elementState != null) {
+            sharedTransitionScope.vaultSharedElement(animatedVisibilityScope, elementState)
         } else {
             Modifier
         }
     // Shared bounds for the whole detail root (applied below, after
     // fillMaxSize, so the full screen animates out of the item row).
     val sharedBoundsModifier =
-        if (sharedTransitionScope != null && animatedVisibilityScope != null && sharedBoundsKey != null) {
-            sharedTransitionScope.vaultSharedBounds(animatedVisibilityScope, sharedBoundsKey)
+        if (sharedTransitionScope != null && animatedVisibilityScope != null && boundsState != null) {
+            sharedTransitionScope.vaultSharedBounds(animatedVisibilityScope, boundsState)
         } else {
             Modifier
         }
