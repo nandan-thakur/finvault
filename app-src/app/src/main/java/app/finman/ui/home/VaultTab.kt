@@ -9,7 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.ContentTransform
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
@@ -617,170 +617,100 @@ fun VaultTab(
         } else {
             // Landing ↔ list is not a NavHost destination: AnimatedContent
             // with the same screen enter/exit specs (DESIGN_LANGUAGE.md §2).
+            // sizeTransform = null: the default SizeTransform would stack a
+            // third spring animation on every landing↔list switch (on top of
+            // the slide+fade and the shared-element morph). The container
+            // size follows the content instantly; ScreenEnter/ScreenExit
+            // are untouched.
             AnimatedContent(
                 targetState = section,
-                transitionSpec = { ScreenEnter togetherWith ScreenExit },
+                transitionSpec = { ContentTransform(ScreenEnter, ScreenExit, sizeTransform = null) },
                 label = "vault-section",
             ) { targetSection ->
+                // AnimatedContent/AnimatedVisibility lay their DIRECT children
+                // out overlapping at TopStart, sized to the largest child
+                // (AnimatedVisibility KDoc; AnimatedContentMeasurePolicy).
+                // Every branch below MUST therefore be a single Column:
+                // with bare siblings, the last-drawn child (the Notes card)
+                // painted over the other four cards and the header, so the
+                // Vault landing showed only Notes. The same overlap also hid
+                // the header Row in the search and list branches.
                 when {
                     targetSection == 3 -> {
-                // Docs has its own search + category chips inside DocumentsTab;
-                // the Vault search field above is hidden for this category.
-                DocumentsTab(
-                    modifier = Modifier.weight(1f),
-                    onShowMessage = onShowMessage,
-                    autoPick = autoPickDoc,
-                    onAutoPickConsumed = onDocPickConsumed,
-                )
-            }
-            targetSection == null && !searching -> {
-                // Categories landing — no mixed all-items list.
-                Spacer(Modifier.height(16.dp))
-                Text("Categories", fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                categories.forEachIndexed { index, category ->
-                    VaultCategoryCard(
-                        category = category,
-                        onClick = { openCategory(index) },
-                        sharedTransitionScope = sharedTransitionScope,
-                        // This scope is the AnimatedContent's own: the
-                        // card shares bounds with the list header that
-                        // enters when this content exits.
-                        animatedVisibilityScope = this@AnimatedContent,
-                        section = index,
-                    )
-                }
-            }
-            targetSection == null -> {
-                // Searching from the landing: cross-category results grouped
-                // by category with VaultSectionHeader headers.
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "$totalVisible result${if (totalVisible == 1) "" else "s"} for “${query.trim()}”",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
-                }
-                if (totalVisible == 0) {
-                    EmptyListHint(
-                        "No results for “${query.trim()}”.",
-                        Icons.Filled.CreditCard,
-                    )
-                } else {
-                    SearchResultsList(
-                        visibleCards = visibleCards,
-                        visiblePasswords = visiblePasswords,
-                        visibleIds = visibleIds,
-                        visibleDocs = visibleDocs,
-                        visibleNotes = visibleNotes,
-                        listState = searchListState,
-                        favourites = favourites,
-                        onToggleFavourite = toggleFav,
-                        onOpenCard = onOpenCard,
-                        onOpenPassword = onOpenPassword,
-                        onOpenId = onOpenId,
-                        onOpenNote = onOpenNote,
-                        onOpenDoc = onOpenDoc,
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
-                    )
-                }
-            }
-            else -> {
-                // One category's item list; the thin search filters within it.
-                // targetSection (not the outer section): during the
-                // AnimatedContent transition the old content still shows
-                // the old section's list.
-                val sectionCount = when (targetSection) {
-                    0 -> visibleCards.size
-                    1 -> visiblePasswords.size
-                    2 -> visibleIds.size
-                    4 -> visibleNotes.size
-                    else -> visibleIds.size
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = if (searching) {
-                            "$sectionCount result${if (sectionCount == 1) "" else "s"} for “${query.trim()}”"
-                        } else {
-                            "$sectionCount item${if (sectionCount == 1) "" else "s"}"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (targetSection == 0) {
-                        // Cards only: sub-filters live in a bottom sheet.
-                        OutlinedButton(
-                            onClick = { showFilterSheet = true },
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                            modifier = Modifier.height(36.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.Tune,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Docs has its own search + category chips inside DocumentsTab;
+                            // the Vault search field above is hidden for this category.
+                            DocumentsTab(
+                                modifier = Modifier.weight(1f),
+                                onShowMessage = onShowMessage,
+                                autoPick = autoPickDoc,
+                                onAutoPickConsumed = onDocPickConsumed,
                             )
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
                         }
-                        Spacer(Modifier.width(8.dp))
                     }
-                    SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
-                }
-                when (targetSection) {
-                    0 -> {
-                        CardList(
-                            cards = visibleCards,
-                            listState = cardsListState,
-                            sort = activeSort,
-                            favourites = favourites,
-                            onToggleFavourite = { toggleFav("CARD", it) },
-                            onOpenCard = onOpenCard,
-                            searching = searching,
-                            query = query.trim(),
-                            sharedTransitionScope = sharedTransitionScope,
-                            animatedVisibilityScope = animatedVisibilityScope,
-                        )
+                    targetSection == null && !searching -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Categories landing — no mixed all-items list.
+                            Spacer(Modifier.height(16.dp))
+                            Text("Categories", fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            categories.forEachIndexed { index, category ->
+                                VaultCategoryCard(
+                                    category = category,
+                                    onClick = { openCategory(index) },
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    // This scope is the AnimatedContent's own: the
+                                    // card shares bounds with the list header that
+                                    // enters when this content exits.
+                                    animatedVisibilityScope = this@AnimatedContent,
+                                    section = index,
+                                )
+                            }
+                        }
                     }
-                    1 -> {
-                        if (visiblePasswords.isEmpty()) {
-                            EmptyListHint(
-                                if (searching) "No logins match “${query.trim()}”."
-                                else "No logins yet.\nTap + to add your first login.",
-                                Icons.Filled.Key,
-                            )
-                        } else {
-                            LazyColumn(
-                                state = loginsListState,
-                                contentPadding = PaddingValues(bottom = VaultFabClearance),
-                                modifier = Modifier.fillMaxSize(),
+                    targetSection == null -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // Searching from the landing: cross-category results grouped
+                            // by category with VaultSectionHeader headers.
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                groupedItems(
-                                    items = visiblePasswords,
-                                    sort = activeSort,
-                                    titleOf = { it.title },
-                                    idOf = { it.id },
-                                    favourites = favourites,
-                                    favKind = "LOGIN",
-                                ) { pw ->
-                                    LoginRow(
-                                        pw = pw,
-                                        isFavourite = VaultUiPrefs.favouriteKey("LOGIN", pw.id) in favourites,
-                                        onToggleFavourite = { toggleFav("LOGIN", pw.id) },
-                                        onOpen = { onOpenPassword(pw.id) },
+                                Text(
+                                    text = "$totalVisible result${if (totalVisible == 1) "" else "s"} for “${query.trim()}”",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
+                            }
+                            if (totalVisible == 0) {
+                                EmptyListHint(
+                                    "No results for “${query.trim()}”.",
+                                    Icons.Filled.CreditCard,
+                                )
+                            } else {
+                                // The list fills the remaining space under
+                                // the header; without weight(1f) its
+                                // fillMaxSize() would overflow the Column by
+                                // the header's height.
+                                Box(modifier = Modifier.weight(1f)) {
+                                    SearchResultsList(
+                                        visibleCards = visibleCards,
+                                        visiblePasswords = visiblePasswords,
+                                        visibleIds = visibleIds,
+                                        visibleDocs = visibleDocs,
+                                        visibleNotes = visibleNotes,
+                                        listState = searchListState,
+                                        favourites = favourites,
+                                        onToggleFavourite = toggleFav,
+                                        onOpenCard = onOpenCard,
+                                        onOpenPassword = onOpenPassword,
+                                        onOpenId = onOpenId,
+                                        onOpenNote = onOpenNote,
+                                        onOpenDoc = onOpenDoc,
                                         sharedTransitionScope = sharedTransitionScope,
                                         animatedVisibilityScope = animatedVisibilityScope,
                                     )
@@ -788,62 +718,169 @@ fun VaultTab(
                             }
                         }
                     }
-                    2 -> {
-                        if (visibleIds.isEmpty()) {
-                            EmptyListHint(
-                                if (searching) "No IDs match “${query.trim()}”."
-                                else "No IDs yet.\nTap + to add your first ID.",
-                                Icons.Filled.Badge,
-                            )
-                        } else {
-                            LazyColumn(
-                                state = idsListState,
-                                contentPadding = PaddingValues(bottom = VaultFabClearance),
-                                modifier = Modifier.fillMaxSize(),
+                    else -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            // A section is open: its header row (count + sort, plus the
+                            // Cards filter button) sits above the list; the count is
+                            // recomputed from the filtered items so it never shows
+                            // the old section's list.
+                            val sectionCount = when (targetSection) {
+                                0 -> visibleCards.size
+                                1 -> visiblePasswords.size
+                                2 -> visibleIds.size
+                                4 -> visibleNotes.size
+                                else -> visibleIds.size
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                groupedItems(
-                                    items = visibleIds,
-                                    sort = activeSort,
-                                    titleOf = { it.label },
-                                    idOf = { it.id },
-                                    favourites = favourites,
-                                    favKind = "ID",
-                                ) { id ->
-                                    IdRow(
-                                        id = id,
-                                        isFavourite = VaultUiPrefs.favouriteKey("ID", id.id) in favourites,
-                                        onToggleFavourite = { toggleFav("ID", id.id) },
-                                        onOpen = { onOpenId(id.id) },
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        animatedVisibilityScope = animatedVisibilityScope,
-                                    )
+                                Text(
+                                    text = if (searching) {
+                                        "$sectionCount result${if (sectionCount == 1) "" else "s"} for “${query.trim()}”"
+                                    } else {
+                                        "$sectionCount item${if (sectionCount == 1) "" else "s"}"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (targetSection == 0) {
+                                    // Cards only: sub-filters live in a bottom sheet.
+                                    OutlinedButton(
+                                        onClick = { showFilterSheet = true },
+                                        contentPadding = PaddingValues(horizontal = 12.dp),
+                                        modifier = Modifier.height(36.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.Tune,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
+                                    }
+                                    Spacer(Modifier.width(8.dp))
+                                }
+                                SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
+                            }
+                            when (targetSection) {
+                                0 -> {
+                                    // CardList fills the remaining space under
+                                    // the header (see the search branch above).
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        CardList(
+                                            cards = visibleCards,
+                                            listState = cardsListState,
+                                            sort = activeSort,
+                                            favourites = favourites,
+                                            onToggleFavourite = { toggleFav("CARD", it) },
+                                            onOpenCard = onOpenCard,
+                                            searching = searching,
+                                            query = query.trim(),
+                                            sharedTransitionScope = sharedTransitionScope,
+                                            animatedVisibilityScope = animatedVisibilityScope,
+                                        )
+                                    }
+                                }
+                                1 -> {
+                                    if (visiblePasswords.isEmpty()) {
+                                        EmptyListHint(
+                                            if (searching) "No logins match “${query.trim()}”."
+                                            else "No logins yet.\nTap + to add your first login.",
+                                            Icons.Filled.Key,
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            LazyColumn(
+                                                state = loginsListState,
+                                                contentPadding = PaddingValues(bottom = VaultFabClearance),
+                                                modifier = Modifier.fillMaxSize(),
+                                            ) {
+                                                groupedItems(
+                                                    items = visiblePasswords,
+                                                    sort = activeSort,
+                                                    titleOf = { it.title },
+                                                    idOf = { it.id },
+                                                    favourites = favourites,
+                                                    favKind = "LOGIN",
+                                                ) { pw ->
+                                                    LoginRow(
+                                                        pw = pw,
+                                                        isFavourite = VaultUiPrefs.favouriteKey("LOGIN", pw.id) in favourites,
+                                                        onToggleFavourite = { toggleFav("LOGIN", pw.id) },
+                                                        onOpen = { onOpenPassword(pw.id) },
+                                                        sharedTransitionScope = sharedTransitionScope,
+                                                        animatedVisibilityScope = animatedVisibilityScope,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                2 -> {
+                                    if (visibleIds.isEmpty()) {
+                                        EmptyListHint(
+                                            if (searching) "No IDs match “${query.trim()}”."
+                                            else "No IDs yet.\nTap + to add your first ID.",
+                                            Icons.Filled.Badge,
+                                        )
+                                    } else {
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            LazyColumn(
+                                                state = idsListState,
+                                                contentPadding = PaddingValues(bottom = VaultFabClearance),
+                                                modifier = Modifier.fillMaxSize(),
+                                            ) {
+                                                groupedItems(
+                                                    items = visibleIds,
+                                                    sort = activeSort,
+                                                    titleOf = { it.label },
+                                                    idOf = { it.id },
+                                                    favourites = favourites,
+                                                    favKind = "ID",
+                                                ) { id ->
+                                                    IdRow(
+                                                        id = id,
+                                                        isFavourite = VaultUiPrefs.favouriteKey("ID", id.id) in favourites,
+                                                        onToggleFavourite = { toggleFav("ID", id.id) },
+                                                        onOpen = { onOpenId(id.id) },
+                                                        sharedTransitionScope = sharedTransitionScope,
+                                                        animatedVisibilityScope = animatedVisibilityScope,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                                4 -> {
+                                    if (visibleNotes.isEmpty()) {
+                                        EmptyListHint(
+                                            if (searching) "No notes match “${query.trim()}”."
+                                            else "No notes yet.\nTap + to add your first note.",
+                                            Icons.Filled.NoteAlt,
+                                        )
+                                    } else {
+                                        // Google Keep-style staggered grid (see NotesGrid):
+                                        // no A–Z letter headers, no list rows.
+                                        Box(modifier = Modifier.weight(1f)) {
+                                            NotesGrid(
+                                                notes = visibleNotes,
+                                                favourites = favourites,
+                                                onToggleFavourite = { toggleFav("NOTE", it) },
+                                                onOpen = onOpenNote,
+                                                sharedTransitionScope = sharedTransitionScope,
+                                                animatedVisibilityScope = animatedVisibilityScope,
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                    4 -> {
-                        if (visibleNotes.isEmpty()) {
-                            EmptyListHint(
-                                if (searching) "No notes match “${query.trim()}”."
-                                else "No notes yet.\nTap + to add your first note.",
-                                Icons.Filled.NoteAlt,
-                            )
-                        } else {
-                            // Google Keep-style staggered grid (see NotesGrid):
-                            // no A–Z letter headers, no list rows.
-                            NotesGrid(
-                                notes = visibleNotes,
-                                favourites = favourites,
-                                onToggleFavourite = { toggleFav("NOTE", it) },
-                                onOpen = onOpenNote,
-                                sharedTransitionScope = sharedTransitionScope,
-                                animatedVisibilityScope = animatedVisibilityScope,
-                            )
-                        }
-                    }
                 }
-            }
-        }
             }
         }
     }
