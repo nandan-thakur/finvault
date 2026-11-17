@@ -35,9 +35,11 @@ import app.finman.autofill.EXTRA_AUTOFILL_SAVE
 import app.finman.autofill.EXTRA_AUTOFILL_SAVE_DOMAIN
 import app.finman.autofill.EXTRA_AUTOFILL_SAVE_PASSWORD
 import app.finman.autofill.EXTRA_AUTOFILL_SAVE_TITLE
+import app.finman.autofill.EXTRA_AUTOFILL_SAVE_UPDATE_ID
 import app.finman.autofill.EXTRA_AUTOFILL_SAVE_USERNAME
 import app.finman.data.FinManDatabase
 import app.finman.data.PasswordEntry
+import app.finman.data.VaultDao
 import app.finman.security.BiometricHelper
 import app.finman.security.PinManager
 import app.finman.util.LockPolicy
@@ -106,6 +108,27 @@ class MainActivity : FragmentActivity() {
                 username = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_USERNAME).orEmpty(),
                 password = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_PASSWORD).orEmpty(),
                 domain = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_DOMAIN).orEmpty(),
+                updateEntryId = intent.getLongExtra(EXTRA_AUTOFILL_SAVE_UPDATE_ID, -1L),
+            )
+        }
+    }
+
+    /** Insert the save-prompt login unless the exact same login (same
+     * username, password and site) appeared in the vault meanwhile. The
+     * service already deduped with domain-aware matching; this is only a
+     * last-moment race guard, so it keys on the exact stored url. */
+    private suspend fun insertSaveIfNew(dao: VaultDao, req: AutofillSaveRequest) {
+        val alreadySaved = dao.getAllPasswords().any {
+            it.username == req.username && it.password == req.password && it.url == req.domain
+        }
+        if (!alreadySaved) {
+            dao.insertPassword(
+                PasswordEntry(
+                    title = req.title.ifBlank { req.domain },
+                    username = req.username,
+                    password = req.password,
+                    url = req.domain,
+                ),
             )
         }
     }
@@ -336,18 +359,23 @@ class MainActivity : FragmentActivity() {
                     }
 
                     // Autofill save prompt: shown once unlocked, over the
-                    // home content. Nothing is inserted until the user
+                    // home content. Nothing is written until the user
                     // confirms; either way we finish() afterwards so the
                     // user lands back in the app that asked to save.
+                    // When the service found this username already saved
+                    // for the site with a different password, the dialog
+                    // offers an UPDATE of that entry instead of a
+                    // duplicate insert.
                     val saveRequest by autofillSaveState
                     if (!locked && saveRequest != null) {
                         val req = saveRequest!!
+                        val isUpdate = req.updateEntryId != -1L
                         AlertDialog(
                             onDismissRequest = {
                                 autofillSaveState.value = null
                                 finish()
                             },
-                            title = { Text("Save this login?") },
+                            title = { Text(if (isUpdate) "Update saved login?" else "Save this login?") },
                             text = {
                                 androidx.compose.foundation.layout.Column {
                                     Text(
@@ -369,6 +397,13 @@ class MainActivity : FragmentActivity() {
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                    if (isUpdate) {
+                                        Text(
+                                            "This username already has a saved password here. Updating replaces the old password.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             },
                             confirmButton = {
@@ -376,22 +411,26 @@ class MainActivity : FragmentActivity() {
                                     autofillSaveState.value = null
                                     lifecycleScope.launch {
                                         val dao = FinManDatabase.get(this@MainActivity).vaultDao()
-                                        val alreadySaved = dao.getAllPasswords().any {
-                                            it.username == req.username && it.password == req.password
-                                        }
-                                        if (!alreadySaved) {
-                                            dao.insertPassword(
-                                                PasswordEntry(
-                                                    title = req.title.ifBlank { req.domain },
-                                                    username = req.username,
-                                                    password = req.password,
-                                                    url = req.domain,
-                                                ),
-                                            )
+                                        if (isUpdate) {
+                                            val existing = dao.getPassword(req.updateEntryId)
+                                            if (existing != null) {
+                                                dao.updatePassword(
+                                                    existing.copy(
+                                                        password = req.password,
+                                                        updatedAt = System.currentTimeMillis(),
+                                                    ),
+                                                )
+                                            } else {
+                                                // Entry vanished after the prompt
+                                                // was built; save as new instead.
+                                                insertSaveIfNew(dao, req)
+                                            }
+                                        } else {
+                                            insertSaveIfNew(dao, req)
                                         }
                                         finish()
                                     }
-                                }) { Text("Save") }
+                                }) { Text(if (isUpdate) "Update" else "Save") }
                             },
                             dismissButton = {
                                 TextButton(onClick = {
@@ -460,4 +499,6 @@ private data class AutofillSaveRequest(
     val username: String,
     val password: String,
     val domain: String,
+    /** Id of the entry to update, or -1 when this is a brand-new login. */
+    val updateEntryId: Long = -1L,
 )

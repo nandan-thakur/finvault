@@ -33,12 +33,14 @@ import androidx.compose.ui.unit.dp
 import app.finman.data.CardEntry
 import app.finman.data.FinManDatabase
 import app.finman.ui.components.CopyableField
+import app.finman.ui.components.DetailTimestamps
 import app.finman.ui.components.EditFormScaffold
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultDetailScaffold
 import app.finman.ui.components.VaultSecretField
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.components.shareText
 import app.finman.ui.docs.AttachmentSection
 import app.finman.ui.scan.CardScanResult
 import app.finman.util.CardNetwork
@@ -48,6 +50,7 @@ import app.finman.util.formatCardNumber
 import app.finman.util.formatPan
 import app.finman.util.luhnValid
 import app.finman.util.maskPan
+import java.time.LocalDate
 import kotlinx.coroutines.launch
 
 /**
@@ -79,10 +82,26 @@ fun CardDetailScreen(
         }
     }
 
+    // Share sends metadata only (label, holder, network, last 4, expiry) —
+    // never the full number, CVV or PIN.
+    val shareCard = card?.let { c ->
+        {
+            val last4 = c.number.filter(Char::isDigit).takeLast(4)
+            shareText(
+                context,
+                "Card: ${c.label}",
+                "Card: ${c.label}\nHolder: ${c.holderName}\n" +
+                    "Network: ${detectNetwork(c.number).displayName} · •••• $last4\n" +
+                    "Expiry: %02d/%02d".format(c.expiryMonth, c.expiryYear % 100),
+            )
+        }
+    }
+
     VaultDetailScaffold(
         title = card?.label ?: "Loading…",
         onBack = onBack,
         onEdit = onEdit,
+        onShare = shareCard,
         onDeleteConfirmed = {
             val deleted = card ?: return@VaultDetailScaffold
             scope.launch {
@@ -199,6 +218,28 @@ fun CardDetailScreen(
             }
             FieldSpacer()
             AttachmentSection(ownerType = "CARD", ownerId = cardId)
+            FieldSpacer()
+            // Expiry warning, computed locally from the stored expiry.
+            val nowTotal = LocalDate.now().let { it.year * 12 + it.monthValue }
+            val expiryTotal = c.expiryYear * 12 + c.expiryMonth
+            if (expiryTotal < nowTotal) {
+                Text(
+                    "This card has expired.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                FieldSpacer()
+            } else if (expiryTotal - nowTotal <= 3) {
+                Text(
+                    "Expires soon — check for a replacement card.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                FieldSpacer()
+            }
+            DetailTimestamps(createdAt = c.createdAt, updatedAt = c.updatedAt)
         }
     }
 }
@@ -247,6 +288,7 @@ fun CardEditScreen(
     var cvv by remember { mutableStateOf("") }
     var pin by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(0L) }
     var loaded by remember { mutableStateOf(cardId == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var initial by remember {
@@ -278,6 +320,7 @@ fun CardEditScreen(
                 cvv = c.cvv
                 pin = c.pin
                 notes = c.notes
+                createdAt = c.createdAt
                 initial = currentSnapshot()
             }
             loaded = true
@@ -333,6 +376,9 @@ fun CardEditScreen(
                         cvv = cvv,
                         pin = pin,
                         notes = notes.trim(),
+                        // Keep the original creation date on edit, so the
+                        // detail screen's "Added" date stays honest.
+                        createdAt = if (cardId == null) System.currentTimeMillis() else createdAt,
                         updatedAt = System.currentTimeMillis(),
                     )
                     if (cardId == null) dao.insertCard(entry) else dao.updateCard(entry)
@@ -354,6 +400,12 @@ fun CardEditScreen(
                     modifier = Modifier.weight(1f),
                 ) { Text("Tap card (NFC)") }
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Tip: tap the card on the phone (NFC) and the number and expiry fill in automatically — nothing is sent anywhere.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             FieldSpacer()
         }
         VaultTextField(

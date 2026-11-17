@@ -13,6 +13,8 @@ import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,11 +24,24 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Fingerprint
+import androidx.compose.material.icons.filled.Help
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -50,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -58,6 +74,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import app.finman.autofill.AutofillSession
 import app.finman.autofill.isAutofillEnabled
 import app.finman.backup.BackupFiles
+import app.finman.backup.BackupStatus
+import app.finman.data.FinManDatabase
 import app.finman.security.PinManager
 import app.finman.ui.PinDots
 import app.finman.ui.PinPad
@@ -68,9 +86,13 @@ import app.finman.ui.components.GroupedCard
 import app.finman.ui.theme.ThemeAccent
 import app.finman.ui.theme.ThemeMode
 import app.finman.ui.theme.ThemePrefs
+import app.finman.ui.theme.themeAccentColor
+import app.finman.ui.theme.themeAccentLabel
 import app.finman.util.ClipboardClearPrefs
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
+import java.time.Instant
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -106,14 +128,17 @@ private fun openBiometricEnrol(context: android.content.Context) {
 }
 
 /**
- * Settings, grouped Bitwarden-style: Security (unlock methods, auto-lock),
- * Autofill (service status, session window, clipboard clearing),
- * Appearance (theme mode, accent), Data (backup, import), About.
- * Only settings the app actually honours are shown — no stubs.
+ * Settings, grouped like the reference apps (1Password's icon rows,
+ * NordPass's grouped list): a Local vault summary header, then Security
+ * (unlock methods, auto-lock), Autofill (service status, save prompt,
+ * session window, clipboard clearing), Appearance (theme mode, all 8
+ * accents), Vault & data (backup, import), About (version, lock app, help).
+ * Only settings the app actually honours are shown — no stubs, no
+ * account / cloud / premium rows (Finman is local-only).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
+fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: () -> Unit = {}) {
     val context = LocalContext.current
     val activity = context as? Activity
     // "Allow screenshots" is a debug-only affordance: it is hidden entirely
@@ -130,11 +155,26 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
     var pinSet by remember { mutableStateOf(PinManager.isPinSet(context)) }
     var pinFlow by remember { mutableStateOf<PinFlow?>(null) }
     var autofillOn by remember { mutableStateOf(isAutofillEnabled(context)) }
+    var savePromptEnabled by remember { mutableStateOf(AutofillSession.isSavePromptEnabled(context)) }
     var autofillWindow by remember { mutableStateOf(AutofillSession.windowMs(context)) }
     var autofillSheetOpen by remember { mutableStateOf(false) }
     var clearDelay by remember { mutableStateOf(ClipboardClearPrefs.clearDelayMs(context)) }
     var clearSheetOpen by remember { mutableStateOf(false) }
     val themeSettings by ThemePrefs.flow(context).collectAsState()
+    // Accent swatches must match the theme actually in effect, not just the
+    // system one: a forced Light/Dark mode changes which swatch colour is live.
+    val effectiveDark = when (themeSettings.mode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    // Vault summary for the header: live counts + last backup.
+    val db = remember { FinManDatabase.get(context) }
+    val summaryCards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
+    val summaryPasswords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
+    val summaryIds by db.vaultDao().observeIds().collectAsState(initial = emptyList())
+    val summaryDocs by db.documentDao().observeAll().collectAsState(initial = emptyList())
+    var lastBackup by remember { mutableStateOf(BackupStatus.getLastBackupAt(context)) }
 
     LaunchedEffect(isDebuggable) {
         if (!isDebuggable && ScreenshotPolicy.isAllowed(context)) {
@@ -143,13 +183,15 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
             activity?.let { ScreenshotPolicy.applyTo(it) }
         }
     }
-    // Autofill status / enrolment flips on return from system settings.
+    // Autofill status / enrolment / save-prompt flips on return from system settings.
     OnResumeEffect {
         autofillOn = isAutofillEnabled(context)
         fingerprintEnrolled = isFingerprintEnrolled(context)
         pinSet = PinManager.isPinSet(context)
+        savePromptEnabled = AutofillSession.isSavePromptEnabled(context)
         autofillWindow = AutofillSession.windowMs(context)
         clearDelay = ClipboardClearPrefs.clearDelayMs(context)
+        lastBackup = BackupStatus.getLastBackupAt(context)
     }
 
     // Manual file backup state
@@ -203,126 +245,136 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            SettingsSection("Security") {
-                // Fingerprint — enrolled status; "Set up" opens system enrolment.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Fingerprint", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (fingerprintEnrolled) "On — fingerprint enrolled"
-                            else "Not set up",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (fingerprintEnrolled) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+            // Local vault summary, NordPass-Profile style: counts + backup state.
+            GroupedCard {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Filled.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(28.dp),
                         )
-                    }
-                    if (!fingerprintEnrolled) {
-                        OutlinedButton(onClick = { openBiometricEnrol(context) }) {
-                            Text("Set up")
-                        }
-                    }
-                }
-                FieldSpacer()
-                // PIN — setup / change / remove via bottom sheets with PinPad.
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("PIN", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (pinSet) "A PIN is set"
-                            else "Not set up — unlock with a 4–8 digit PIN",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    if (pinSet) {
-                        TextButton(onClick = { pinFlow = PinFlow.CHANGE }) { Text("Change") }
-                        TextButton(onClick = { pinFlow = PinFlow.REMOVE }) { Text("Remove") }
-                    } else {
-                        OutlinedButton(onClick = { pinFlow = PinFlow.SETUP }) {
-                            Text("Set up")
-                        }
-                    }
-                }
-                FieldSpacer()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { lockSheetOpen = true }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Auto-lock", fontWeight = FontWeight.Medium)
-                        Text(
-                            "Lock the vault after leaving the app.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        LockPolicy.labelFor(lockTimeout),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                if (isDebuggable) {
-                    FieldSpacer()
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Allow screenshots", fontWeight = FontWeight.Medium)
+                            Text("Local vault", fontWeight = FontWeight.Bold)
                             Text(
-                                "Debug builds only — for sharing UI feedback.",
+                                "On this phone only — no account, no cloud.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        Switch(
-                            checked = screenshotsAllowed,
-                            onCheckedChange = { checked ->
-                                screenshotsAllowed = checked
-                                ScreenshotPolicy.setAllowed(context, checked)
-                                activity?.let { ScreenshotPolicy.applyTo(it) }
-                            },
-                        )
                     }
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        VaultCount("${summaryCards.size}", "Cards")
+                        VaultCount("${summaryPasswords.size}", "Logins")
+                        VaultCount("${summaryIds.size}", "IDs")
+                        VaultCount("${summaryDocs.size}", "Docs")
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (lastBackup > 0) "Last backup: ${formatBackupDate(lastBackup)}"
+                        else "Never backed up",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (lastBackup > 0) MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+            SettingsSection("Security") {
+                // Fingerprint — enrolled status; "Set up" opens system enrolment.
+                SettingsRow(
+                    icon = Icons.Filled.Fingerprint,
+                    title = "Fingerprint",
+                    subtitle = if (fingerprintEnrolled) "On — fingerprint enrolled"
+                    else "Not set up",
+                    subtitleColor = if (fingerprintEnrolled) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = {
+                        if (!fingerprintEnrolled) {
+                            OutlinedButton(onClick = { openBiometricEnrol(context) }) {
+                                Text("Set up")
+                            }
+                        }
+                    },
+                )
+                FieldSpacer()
+                // PIN — setup / change / remove via bottom sheets with PinPad.
+                SettingsRow(
+                    icon = Icons.Filled.Lock,
+                    title = "PIN",
+                    subtitle = if (pinSet) "A PIN is set"
+                    else "Not set up — unlock with a 4–8 digit PIN",
+                    trailing = {
+                        if (pinSet) {
+                            TextButton(onClick = { pinFlow = PinFlow.CHANGE }) { Text("Change") }
+                            TextButton(onClick = { pinFlow = PinFlow.REMOVE }) { Text("Remove") }
+                        } else {
+                            OutlinedButton(onClick = { pinFlow = PinFlow.SETUP }) {
+                                Text("Set up")
+                            }
+                        }
+                    },
+                )
+                FieldSpacer()
+                SettingsRow(
+                    icon = Icons.Filled.Timer,
+                    title = "Auto-lock",
+                    subtitle = "Lock the vault after leaving the app.",
+                    trailing = {
+                        Text(
+                            LockPolicy.labelFor(lockTimeout),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = { lockSheetOpen = true },
+                )
+                if (isDebuggable) {
+                    FieldSpacer()
+                    SettingsRow(
+                        icon = Icons.Filled.VisibilityOff,
+                        title = "Allow screenshots",
+                        subtitle = "Debug builds only — for sharing UI feedback.",
+                        trailing = {
+                            Switch(
+                                checked = screenshotsAllowed,
+                                onCheckedChange = { checked ->
+                                    screenshotsAllowed = checked
+                                    ScreenshotPolicy.setAllowed(context, checked)
+                                    activity?.let { ScreenshotPolicy.applyTo(it) }
+                                },
+                            )
+                        },
+                    )
                 }
             }
 
             SettingsSection("Autofill") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Autofill service", fontWeight = FontWeight.Medium)
-                        Text(
-                            if (autofillOn) "Active — FinMan fills logins and cards."
-                            else "FinMan is not the autofill service yet.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (autofillOn) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(
-                                Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
-                            ).setData(Uri.parse("package:${context.packageName}"))
-                            context.startActivity(intent)
-                        },
-                    ) {
-                        Text(if (autofillOn) "Change" else "Enable")
-                    }
-                }
+                SettingsRow(
+                    icon = Icons.Filled.Key,
+                    title = "Autofill service",
+                    subtitle = if (autofillOn) "Active — FinMan fills logins and cards."
+                    else "FinMan is not the autofill service yet.",
+                    subtitleColor = if (autofillOn) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    trailing = {
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE,
+                                ).setData(Uri.parse("package:${context.packageName}"))
+                                context.startActivity(intent)
+                            },
+                        ) {
+                            Text(if (autofillOn) "Change" else "Enable")
+                        }
+                    },
+                )
                 Text(
                     if (autofillWindow == Long.MAX_VALUE) {
                         "Fills logins and cards until the vault locks."
@@ -333,55 +385,61 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 FieldSpacer()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { autofillSheetOpen = true }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Autofill session", fontWeight = FontWeight.Medium)
-                        Text(
-                            "How long filling stays available after unlocking.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Save prompt: offer "Save this login?" after signing in
+                // somewhere new, and "Update saved login?" when the password
+                // changed. Default ON; the autofill service reads this flag.
+                SettingsRow(
+                    icon = Icons.Filled.Save,
+                    title = "Ask to save logins",
+                    subtitle = "After signing in on a website or in an app, offer to save the login — or update it when the password changed.",
+                    trailing = {
+                        Switch(
+                            checked = savePromptEnabled,
+                            onCheckedChange = { checked ->
+                                savePromptEnabled = checked
+                                AutofillSession.setSavePromptEnabled(context, checked)
+                            },
                         )
-                    }
-                    Text(
-                        AutofillSession.labelFor(autofillWindow),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                    },
+                )
                 FieldSpacer()
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { clearSheetOpen = true }
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Clear clipboard", fontWeight = FontWeight.Medium)
+                SettingsRow(
+                    icon = Icons.Filled.Timer,
+                    title = "Autofill session",
+                    subtitle = "How long filling stays available after unlocking.",
+                    trailing = {
                         Text(
-                            "Copied passwords and card numbers are cleared after this long.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            AutofillSession.labelFor(autofillWindow),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
                         )
-                    }
-                    Text(
-                        ClipboardClearPrefs.labelFor(clearDelay),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
+                    },
+                    onClick = { autofillSheetOpen = true },
+                )
+                FieldSpacer()
+                SettingsRow(
+                    icon = Icons.Filled.ContentCopy,
+                    title = "Clear clipboard",
+                    subtitle = "Copied passwords and card numbers are cleared after this long.",
+                    trailing = {
+                        Text(
+                            ClipboardClearPrefs.labelFor(clearDelay),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    onClick = { clearSheetOpen = true },
+                )
             }
 
             SettingsSection("Appearance") {
-                Text("Theme", fontWeight = FontWeight.Medium)
+                SettingsRow(
+                    icon = Icons.Filled.Palette,
+                    title = "Theme",
+                    subtitle = "System follows your phone; Light or Dark forces it.",
+                )
                 Spacer(Modifier.height(4.dp))
-                ThemeMode.values().forEach { mode ->
+                ThemeMode.entries.forEach { mode ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -405,43 +463,54 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
                 }
                 FieldSpacer()
                 Text("Accent", fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(4.dp))
-                listOf(
-                    ThemeAccent.GREEN to Color(0xFF1B6B4A) to "Green",
-                    ThemeAccent.BLUE to Color(0xFF1565C0) to "Blue",
-                    ThemeAccent.PLUM to Color(0xFF6A3D9A) to "Plum",
-                ).forEach { (accentAndColor, label) ->
-                    val (accent, color) = accentAndColor
-                    val selected = themeSettings.accent == accent
+                Spacer(Modifier.height(8.dp))
+                // All 8 accents, from ThemeAccent.entries — never hardcoded,
+                // so a future accent shows up here automatically. Swatches
+                // use themeAccentColor for the theme actually in effect.
+                ThemeAccent.entries.chunked(4).forEach { rowAccents ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { ThemePrefs.setAccent(context, accent) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .background(color, CircleShape)
-                                .then(
-                                    if (selected) Modifier.border(
-                                        2.dp,
-                                        MaterialTheme.colorScheme.onSurface,
-                                        CircleShape,
-                                    ) else Modifier,
-                                ),
-                        )
-                        Text(label, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                        RadioButton(
-                            selected = selected,
-                            onClick = { ThemePrefs.setAccent(context, accent) },
-                        )
+                        rowAccents.forEach { accent ->
+                            val selected = themeSettings.accent == accent
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { ThemePrefs.setAccent(context, accent) }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(36.dp)
+                                        .background(
+                                            themeAccentColor(accent, effectiveDark),
+                                            CircleShape,
+                                        )
+                                        .then(
+                                            if (selected) Modifier.border(
+                                                2.dp,
+                                                MaterialTheme.colorScheme.onSurface,
+                                                CircleShape,
+                                            ) else Modifier,
+                                        ),
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    themeAccentLabel(accent),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (selected) MaterialTheme.colorScheme.onSurface
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        repeat(4 - rowAccents.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
 
-            SettingsSection("Data") {
+            SettingsSection("Vault & data") {
                 BackupSection()
                 FieldSpacer()
                 Text("Backup file (no Google account needed)", fontWeight = FontWeight.Medium)
@@ -477,11 +546,30 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}) {
             }
 
             SettingsSection("About") {
-                Text("FinMan 0.3.0", fontWeight = FontWeight.Medium)
-                Text(
-                    "Offline-first encrypted vault. Your data never leaves this phone except for encrypted backups you trigger.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                SettingsRow(
+                    icon = Icons.Filled.Info,
+                    title = "FinMan 0.3.0",
+                    subtitle = "Offline-first encrypted vault. Your data never leaves this phone except for encrypted backups you trigger.",
+                )
+                FieldSpacer()
+                SettingsRow(
+                    icon = Icons.Filled.Lock,
+                    title = "Lock app",
+                    subtitle = "Lock the vault now.",
+                    trailing = {
+                        Icon(
+                            Icons.Filled.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    onClick = onLock,
+                )
+                FieldSpacer()
+                SettingsRow(
+                    icon = Icons.Filled.Help,
+                    title = "Help",
+                    subtitle = "FinMan has no account and no support inbox — everything is stored encrypted on this phone. If autofill or backup isn't working, check the Autofill and Vault & data sections above.",
                 )
             }
             Spacer(Modifier.height(24.dp))
@@ -626,6 +714,60 @@ private fun SettingsSection(title: String, content: @Composable () -> Unit) {
     }
     Spacer(Modifier.height(8.dp))
 }
+
+/** One settings row, 1Password/NordPass style: leading icon, title +
+ *  subtitle, and a trailing control (switch, button, value or chevron).
+ *  Whole-row [onClick] is optional — info-only rows pass none. */
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    trailing: @Composable (() -> Unit)? = null,
+    onClick: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = subtitleColor,
+            )
+        }
+        if (trailing != null) {
+            Spacer(Modifier.width(8.dp))
+            trailing()
+        }
+    }
+}
+
+/** One count in the vault-summary header. */
+@Composable
+private fun VaultCount(value: String, label: String) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(label, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+private fun formatBackupDate(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
 
 /** Generic bottom-sheet radio list used by the Autofill session and
  *  Clear clipboard choice rows. */

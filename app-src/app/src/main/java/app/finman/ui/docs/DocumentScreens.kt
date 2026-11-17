@@ -84,6 +84,7 @@ import app.finman.ui.components.ConfirmDeleteDialog
 import app.finman.ui.components.EmptyListHint
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.components.formatVaultDate
 import app.finman.ui.home.VaultFabClearance
 import app.finman.ui.home.VaultSectionHeader
 import app.finman.ui.home.VaultUiPrefs
@@ -464,7 +465,7 @@ fun DocumentRow(
             Column(modifier = Modifier.weight(1f)) {
                 Text(doc.name, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    "${doc.category} · ${formatSize(doc.sizeBytes)}",
+                    "${doc.category} · ${formatSize(doc.sizeBytes)} · ${formatVaultDate(doc.createdAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

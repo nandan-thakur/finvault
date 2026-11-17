@@ -1,5 +1,7 @@
 package app.finman.ui.components
 
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -50,11 +53,109 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import app.finman.data.PasswordEntry
 import app.finman.util.Clipboard
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import kotlin.math.log2
 import kotlinx.coroutines.delay
 
 /** A revealed secret auto-hides after this long. */
 const val SECRET_AUTO_HIDE_MS = 15_000L
+
+/** "3 Jul 2025, 09:08" in the device timezone. */
+fun formatVaultTimestamp(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm"))
+
+/** Short date for list rows: "3 Jul 2025". */
+fun formatVaultDate(millis: Long): String =
+    Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalDate()
+        .format(DateTimeFormatter.ofPattern("d MMM yyyy"))
+
+data class LocalPasswordStrength(val label: String, val bits: Double, val fraction: Float)
+
+/**
+ * Local-only strength estimate for a stored password: pool size from the
+ * character classes actually present × length. Same thresholds as the
+ * generator sheet (Weak < 40 bits, Fair < 60, Good < 80, Strong otherwise).
+ * Nothing leaves the phone; there is no breach check.
+ */
+fun localPasswordStrength(password: String): LocalPasswordStrength {
+    var pool = 0
+    if (password.any { it.isLowerCase() }) pool += 26
+    if (password.any { it.isUpperCase() }) pool += 26
+    if (password.any { it.isDigit() }) pool += 10
+    if (password.any { !it.isLetterOrDigit() }) pool += 32
+    val bits = if (pool <= 1 || password.isEmpty()) 0.0
+    else password.length * log2(pool.toDouble())
+    val label = when {
+        bits < 40 -> "Weak"
+        bits < 60 -> "Fair"
+        bits < 80 -> "Good"
+        else -> "Strong"
+    }
+    return LocalPasswordStrength(label, bits, (bits / 128.0).toFloat().coerceIn(0f, 1f))
+}
+
+data class PasswordHealth(val total: Int, val reused: Int, val weak: Int, val short: Int)
+
+/**
+ * Local-only password health over the vault's logins, computed in memory:
+ * [reused] counts logins whose password is used by more than one login,
+ * [weak] counts logins under 40 bits, [short] counts logins under 8 chars.
+ * No network, no breach API.
+ */
+fun passwordHealth(passwords: List<PasswordEntry>): PasswordHealth {
+    val reused = passwords.groupBy { it.password }
+        .filter { it.value.size > 1 }
+        .values.sumOf { it.size }
+    var weak = 0
+    var short = 0
+    passwords.forEach {
+        if (localPasswordStrength(it.password).bits < 40) weak++
+        if (it.password.length < 8) short++
+    }
+    return PasswordHealth(passwords.size, reused, weak, short)
+}
+
+/**
+ * Shares non-secret text via the system chooser. Callers must only pass
+ * metadata (title, username, website, card label, last 4) — never a
+ * password, full card number, CVV, PIN or ID number.
+ */
+fun shareText(context: Context, subject: String, text: String) {
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    context.startActivity(Intent.createChooser(intent, subject))
+}
+
+/**
+ * "Added …" / "Last edited …" footer for detail screens, from the
+ * entity's own createdAt / updatedAt. "Last edited" only shows once an
+ * edit has actually happened (more than a second after creation).
+ */
+@Composable
+fun DetailTimestamps(createdAt: Long, updatedAt: Long) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            "Added ${formatVaultTimestamp(createdAt)}",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (updatedAt - createdAt > 1_000) {
+            Text(
+                "Last edited ${formatVaultTimestamp(updatedAt)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
 
 /**
  * A labelled secret row: masked value, tap eye to reveal, tap copy to copy.
@@ -323,18 +424,24 @@ fun ConfirmDeleteDialog(
     )
 }
 
-/** Shared top row for detail screens: back, edit, delete. */
+/** Shared top row for detail screens: back, share (optional), edit, delete. */
 @Composable
 fun DetailHeaderRow(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit,
+    onShare: (() -> Unit)? = null,
 ) {
     Row(modifier = Modifier.fillMaxWidth()) {
         IconButton(onClick = onBack) {
             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
         }
         Spacer(Modifier.weight(1f))
+        if (onShare != null) {
+            IconButton(onClick = onShare) {
+                Icon(Icons.Filled.Share, contentDescription = "Share")
+            }
+        }
         IconButton(onClick = onEdit) {
             Icon(Icons.Filled.Edit, contentDescription = "Edit")
         }
@@ -345,11 +452,12 @@ fun DetailHeaderRow(
 }
 
 /**
- * Shared detail-screen scaffold: header row (back / edit / delete),
+ * Shared detail-screen scaffold: header row (back / share / edit / delete),
  * [ConfirmDeleteDialog] wired to [onDeleteConfirmed], a [Scaffold] with a
  * Snackbar host (so callers can offer Undo after a delete), and a scrolling
  * content column. Detail screens observe a DAO Flow for their entry, so an
- * edit saved elsewhere refreshes this screen on return.
+ * edit saved elsewhere refreshes this screen on return. [onShare] shares
+ * non-secret metadata only; null hides the share button.
  */
 @Composable
 fun VaultDetailScaffold(
@@ -360,6 +468,7 @@ fun VaultDetailScaffold(
     deleteTitle: String,
     deleteMessage: String,
     snackbarHostState: SnackbarHostState,
+    onShare: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
@@ -377,6 +486,7 @@ fun VaultDetailScaffold(
                 onBack = onBack,
                 onEdit = onEdit,
                 onDeleteRequest = { confirmDelete = true },
+                onShare = onShare,
             )
             ScreenTitle(title)
             content()

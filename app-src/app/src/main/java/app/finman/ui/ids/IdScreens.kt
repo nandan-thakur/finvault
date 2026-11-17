@@ -37,11 +37,13 @@ import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.ui.components.CopyableField
+import app.finman.ui.components.DetailTimestamps
 import app.finman.ui.components.EditFormScaffold
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultDetailScaffold
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.components.shareText
 import app.finman.ui.docs.AttachmentSection
 import app.finman.ui.scan.IdScanResult
 import app.finman.util.Clipboard
@@ -82,10 +84,22 @@ fun IdDetailScreen(
         }
     }
 
+    // Share sends metadata only (label, type, name) — never the ID number.
+    val shareId = entry?.let { e ->
+        {
+            shareText(
+                context,
+                "ID: ${e.label}",
+                "ID: ${e.label}\nType: ${e.idType}\nName: ${e.nameOnId}",
+            )
+        }
+    }
+
     VaultDetailScaffold(
         title = entry?.label ?: "Loading…",
         onBack = onBack,
         onEdit = onEdit,
+        onShare = shareId,
         onDeleteConfirmed = {
             val deleted = entry ?: return@VaultDetailScaffold
             scope.launch {
@@ -130,6 +144,8 @@ fun IdDetailScreen(
             }
             FieldSpacer()
             AttachmentSection(ownerType = "ID", ownerId = idEntryId)
+            FieldSpacer()
+            DetailTimestamps(createdAt = e.createdAt, updatedAt = e.updatedAt)
         }
     }
 }
@@ -174,6 +190,7 @@ fun IdEditScreen(
     var validTill by remember { mutableStateOf("") }
     var address by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(0L) }
     var loaded by remember { mutableStateOf(idEntryId == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var initial by remember {
@@ -205,6 +222,7 @@ fun IdEditScreen(
                 validTill = e.validTill
                 address = e.address
                 notes = e.notes
+                createdAt = e.createdAt
                 initial = currentSnapshot()
             }
             loaded = true
@@ -240,6 +258,9 @@ fun IdEditScreen(
                         validTill = validTill.trim(),
                         address = address.trim(),
                         notes = notes.trim(),
+                        // Keep the original creation date on edit, so the
+                        // detail screen's "Added" date stays honest.
+                        createdAt = if (idEntryId == null) System.currentTimeMillis() else createdAt,
                         updatedAt = System.currentTimeMillis(),
                     )
                     if (idEntryId == null) dao.insertId(entry)

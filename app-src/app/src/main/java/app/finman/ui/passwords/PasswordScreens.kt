@@ -39,12 +39,16 @@ import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
 import app.finman.data.PasswordEntry
 import app.finman.ui.components.CopyableField
+import app.finman.ui.components.DetailTimestamps
 import app.finman.ui.components.EditFormScaffold
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.SecretField
 import app.finman.ui.components.VaultDetailScaffold
 import app.finman.ui.components.VaultSecretField
 import app.finman.ui.components.VaultTextField
+import app.finman.ui.components.localPasswordStrength
+import app.finman.ui.components.shareText
+import app.finman.ui.docs.AttachmentSection
 import app.finman.util.Clipboard
 import kotlinx.coroutines.launch
 import java.security.SecureRandom
@@ -78,10 +82,22 @@ fun PasswordDetailScreen(
         }
     }
 
+    // Share sends metadata only (title, username, website) — never the password.
+    val shareLogin = entry?.let { e ->
+        {
+            shareText(
+                context,
+                "Login: ${e.title}",
+                "Login: ${e.title}\nUsername: ${e.username}\nWebsite: ${e.url}",
+            )
+        }
+    }
+
     VaultDetailScaffold(
         title = entry?.title ?: "Loading…",
         onBack = onBack,
         onEdit = onEdit,
+        onShare = shareLogin,
         onDeleteConfirmed = {
             val deleted = entry ?: return@VaultDetailScaffold
             scope.launch {
@@ -108,15 +124,52 @@ fun PasswordDetailScreen(
             CopyableField("Username", e.username, onCopied = ::copiedFeedback)
             FieldSpacer()
             SecretField("Password", e.password, "••••••••••", onCopied = ::copiedFeedback)
+            FieldSpacer()
+            PasswordStrengthRow(password = e.password)
             if (e.url.isNotEmpty()) {
                 FieldSpacer()
-                CopyableField("URL / App", e.url, onCopied = ::copiedFeedback)
+                CopyableField("Website / app", e.url, onCopied = ::copiedFeedback)
             }
             if (e.notes.isNotEmpty()) {
                 FieldSpacer()
                 CopyableField("Notes", e.notes, onCopied = ::copiedFeedback)
             }
+            FieldSpacer()
+            AttachmentSection(ownerType = "PASSWORD", ownerId = passwordId)
+            FieldSpacer()
+            DetailTimestamps(createdAt = e.createdAt, updatedAt = e.updatedAt)
         }
+    }
+}
+
+/**
+ * Local password-strength row (1Password-style "Good" indicator): label +
+ * bits + a progress bar, estimated on-device from the stored password.
+ * No breach check — there is no backend to ask.
+ */
+@Composable
+private fun PasswordStrengthRow(password: String) {
+    val strength = localPasswordStrength(password)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "Password strength",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${strength.label} · ${strength.bits.toInt()} bits",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        LinearProgressIndicator(
+            progress = strength.fraction,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -152,6 +205,7 @@ fun PasswordEditScreen(
     var password by remember { mutableStateOf("") }
     var url by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
+    var createdAt by remember { mutableStateOf(0L) }
     var loaded by remember { mutableStateOf(passwordId == null) }
     var error by remember { mutableStateOf<String?>(null) }
     var showGenerator by remember { mutableStateOf(false) }
@@ -171,6 +225,7 @@ fun PasswordEditScreen(
                 password = e.password
                 url = e.url
                 notes = e.notes
+                createdAt = e.createdAt
                 initial = currentSnapshot()
             }
             loaded = true
@@ -204,6 +259,9 @@ fun PasswordEditScreen(
                         password = password,
                         url = url.trim(),
                         notes = notes.trim(),
+                        // Keep the original creation date on edit, so the
+                        // detail screen's "Added" date stays honest.
+                        createdAt = if (passwordId == null) System.currentTimeMillis() else createdAt,
                         updatedAt = System.currentTimeMillis(),
                     )
                     if (passwordId == null) dao.insertPassword(entry)
@@ -218,7 +276,15 @@ fun PasswordEditScreen(
         FieldSpacer()
         VaultTextField("Username / email (optional)", username, { username = it })
         FieldSpacer()
-        VaultSecretField("Password", password, { password = it })
+        VaultSecretField(
+            "Password", password, { password = it },
+            supportingText = if (password.isNotEmpty()) {
+                {
+                    val strength = localPasswordStrength(password)
+                    Text("${strength.label} · ${strength.bits.toInt()} bits")
+                }
+            } else null,
+        )
         FieldSpacer()
         OutlinedButton(onClick = { showGenerator = true }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Filled.Refresh, contentDescription = null)
