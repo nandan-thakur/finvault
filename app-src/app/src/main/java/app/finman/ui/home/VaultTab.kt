@@ -4,6 +4,7 @@ package app.finman.ui.home
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +26,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -335,13 +341,19 @@ private data class VaultCategory(
  * directly into that category. VaultTab consumes it via
  * [onRequestedSectionConsumed]; backing out of a category to the landing
  * leaves it consumed. [onSectionChange] reports the currently open
- * category so HomeScreen's FAB adds the right type. [resetToken] is bumped
+ * category (0–4), or -1 when the user is back on the Categories landing,
+ * so HomeScreen's FAB can tell the landing apart from a category: on the
+ * landing the FAB opens the add-chooser, inside a category it adds that
+ * category's type. [resetToken] is bumped
  * by HomeScreen on every plain bottom-nav tap on Vault (no pending
  * deep-link request): VaultTab clears its open category and returns to
  * the Categories landing, so the tab never re-opens a stale category.
  * Each token value is handled exactly once (see lastResetToken): the
  * reset effect re-runs on every (re)composition, so re-handling an old
  * value would wipe a deep link applied by the effect above it.
+ * [autoPickDoc] is a one-shot request from the landing's add-chooser to
+ * open the document file picker once the Docs tab is composed; it is
+ * consumed via [onDocPickConsumed].
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -356,6 +368,8 @@ fun VaultTab(
     onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
     onShowMessage: (String) -> Unit = {},
+    autoPickDoc: Boolean = false,
+    onDocPickConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -389,7 +403,6 @@ fun VaultTab(
     val cardsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val loginsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val idsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
-    val notesListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val recentSearches = remember(searchVersion) { VaultUiPrefs.recentSearches(context) }
@@ -400,6 +413,16 @@ fun VaultTab(
         (if (typeFilter != 0) 1 else 0) +
         (if (bankFilter != "All") 1 else 0) +
         (if (networkFilter != "All") 1 else 0)
+
+    // Back to the Categories landing from any category: clear the open
+    // section AND report -1, so HomeScreen knows the FAB is on the landing
+    // (add-chooser) rather than in a category (add that type). All three
+    // landing paths — Back, the header back arrow, the plain-tab reset —
+    // go through here so the report can never drift from the state.
+    fun goToLanding() {
+        selectedSection = null
+        onSectionChange(-1)
+    }
 
     // Consume a one-shot open-into-category request from Home.
     LaunchedEffect(requestedSection) {
@@ -419,11 +442,11 @@ fun VaultTab(
     LaunchedEffect(resetToken) {
         if (resetToken > lastResetToken) {
             lastResetToken = resetToken
-            selectedSection = null
+            goToLanding()
         }
     }
     // System Back from a category returns to the Categories landing, not Home.
-    BackHandler(enabled = selectedSection != null) { selectedSection = null }
+    BackHandler(enabled = selectedSection != null) { goToLanding() }
 
     val categories = listOf(
         VaultCategory("Credit Cards", Icons.Filled.CreditCard, cards.size),
@@ -506,7 +529,7 @@ fun VaultTab(
     ) {
         val section = selectedSection
         if (section != null) {
-            CategoryHeader(title = categories[section].title, onBack = { selectedSection = null })
+            CategoryHeader(title = categories[section].title, onBack = { goToLanding() })
         }
         if (section != 3) {
             ThinSearchBar(
@@ -546,6 +569,8 @@ fun VaultTab(
                 DocumentsTab(
                     modifier = Modifier.weight(1f),
                     onShowMessage = onShowMessage,
+                    autoPick = autoPickDoc,
+                    onAutoPickConsumed = onDocPickConsumed,
                 )
             }
             section == null && !searching -> {
@@ -727,27 +752,14 @@ fun VaultTab(
                                 Icons.Filled.NoteAlt,
                             )
                         } else {
-                            LazyColumn(
-                                state = notesListState,
-                                contentPadding = PaddingValues(bottom = VaultFabClearance),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                groupedItems(
-                                    items = visibleNotes,
-                                    sort = activeSort,
-                                    titleOf = { it.title },
-                                    idOf = { it.id },
-                                    favourites = favourites,
-                                    favKind = "NOTE",
-                                ) { note ->
-                                    NoteRow(
-                                        note = note,
-                                        isFavourite = VaultUiPrefs.favouriteKey("NOTE", note.id) in favourites,
-                                        onToggleFavourite = { toggleFav("NOTE", note.id) },
-                                        onOpen = { onOpenNote(note.id) },
-                                    )
-                                }
-                            }
+                            // Google Keep-style staggered grid (see NotesGrid):
+                            // no A–Z letter headers, no list rows.
+                            NotesGrid(
+                                notes = visibleNotes,
+                                favourites = favourites,
+                                onToggleFavourite = { toggleFav("NOTE", it) },
+                                onOpen = onOpenNote,
+                            )
                         }
                     }
                 }
@@ -1418,6 +1430,151 @@ private fun LoginRow(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(Icons.Filled.Key, contentDescription = "Copy password")
+            }
+        }
+    }
+}
+
+/**
+ * Notes as a Google Keep-style staggered grid: a two-column masonry of
+ * cards with a title and a multi-line body snippet, rounded corners and a
+ * hairline outline, no elevation. Pinned (favourite) notes come first
+ * under a "Pinned" label and the rest under "Others" — the same grouping
+ * Keep uses — and the A–Z letter headers and heavy list rows of the other
+ * vault lists are deliberately absent here. The incoming list is already
+ * filtered (search) and sorted (A–Z / recent) by the caller; partition
+ * keeps each group's relative order. Search, sort, star and copy all
+ * still work: search and sort act on the list above, and each card
+ * carries its own star + copy actions.
+ */
+@Composable
+private fun NotesGrid(
+    notes: List<SecureNoteEntry>,
+    favourites: Set<String>,
+    onToggleFavourite: (Long) -> Unit,
+    onOpen: (Long) -> Unit,
+) {
+    val (pinned, rest) = notes.partition {
+        VaultUiPrefs.favouriteKey("NOTE", it.id) in favourites
+    }
+    // Saveable grid state so the scroll position survives tab switches
+    // (NavHost saveState/restoreState), like the other vault lists.
+    val gridState = rememberSaveable(saver = LazyStaggeredGridState.Saver) {
+        LazyStaggeredGridState()
+    }
+    LazyVerticalStaggeredGrid(
+        columns = StaggeredGridCells.Fixed(2),
+        state = gridState,
+        contentPadding = PaddingValues(top = 12.dp, bottom = VaultFabClearance),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        if (pinned.isNotEmpty()) {
+            item(span = StaggeredGridItemSpan.FullLine) {
+                NotesGridLabel("Pinned")
+            }
+            items(pinned, key = { "n${it.id}" }) { note ->
+                NoteGridCard(
+                    note = note,
+                    isFavourite = true,
+                    onToggleFavourite = { onToggleFavourite(note.id) },
+                    onOpen = { onOpen(note.id) },
+                )
+            }
+        }
+        if (rest.isNotEmpty()) {
+            if (pinned.isNotEmpty()) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    NotesGridLabel("Others")
+                }
+            }
+            items(rest, key = { "n${it.id}" }) { note ->
+                NoteGridCard(
+                    note = note,
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite(note.id) },
+                    onOpen = { onOpen(note.id) },
+                )
+            }
+        }
+    }
+}
+
+/** Small section label inside the notes grid ("Pinned" / "Others"), Keep-style. */
+@Composable
+private fun NotesGridLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
+    )
+}
+
+/** One Keep-style note card: title + body snippet, star + copy actions. */
+@Composable
+private fun NoteGridCard(
+    note: SecureNoteEntry,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val context = LocalContext.current
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        tonalElevation = 0.dp,
+        modifier = Modifier.clickable { onOpen() },
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                note.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (note.body.isNotBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    note.body.trim(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 6,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onToggleFavourite,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        if (isFavourite) Icons.Filled.Star else Icons.Filled.StarBorder,
+                        contentDescription = if (isFavourite) "Unpin note" else "Pin note",
+                        tint = if (isFavourite) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { Clipboard.copy(context, "Note", note.body) },
+                    enabled = note.body.isNotBlank(),
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.ContentCopy,
+                        contentDescription = "Copy note",
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
             }
         }
     }
