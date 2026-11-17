@@ -6,7 +6,7 @@
          NOTE: this theme does NOT force a light status bar on the running
          app — edge-to-edge + status-bar icon handling is done in
          MainActivity.kt (enableEdgeToEdge), not here. -->
-    <style name="Theme.FinMan" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.FinVault" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/finman_splash_bg</item>
         <item name="android:statusBarColor">@color/finman_splash_bg</item>
         <item name="android:windowLightStatusBar">true</item>

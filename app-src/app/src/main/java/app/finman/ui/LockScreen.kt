@@ -245,7 +245,7 @@ private fun BiometricLockScreen(
         }
         Spacer(Modifier.height(FinSpacing.lg))
         Text(
-            text = "FinMan",
+            text = "FinVault",
             fontSize = 40.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary,

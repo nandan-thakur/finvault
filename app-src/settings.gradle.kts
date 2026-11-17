@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "FinMan"
+rootProject.name = "FinVault"
 include(":app")

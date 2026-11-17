@@ -5,7 +5,7 @@
          windowLightStatusBar is false here (light icons on the dark splash);
          the running app's status-bar handling is done in MainActivity.kt
          (enableEdgeToEdge), not in this theme. -->
-    <style name="Theme.FinMan" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.FinVault" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/finman_splash_bg_dark</item>
         <item name="android:statusBarColor">@color/finman_splash_bg_dark</item>
         <item name="android:windowLightStatusBar">false</item>
