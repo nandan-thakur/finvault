@@ -54,6 +54,8 @@ import app.finman.ui.ids.IdEditScreen
 import app.finman.ui.nfc.NfcReadScreen
 import app.finman.ui.passwords.PasswordDetailScreen
 import app.finman.ui.passwords.PasswordEditScreen
+import app.finman.ui.notes.NoteDetailScreen
+import app.finman.ui.notes.NoteEditScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
@@ -212,6 +214,8 @@ class MainActivity : FragmentActivity() {
                                     onAddPassword = { nav.navigate("passwordEdit") },
                                     onOpenId = { nav.navigate("idDetail/$it") },
                                     onAddId = { nav.navigate("idEdit") },
+                                    onOpenNote = { nav.navigate("noteDetail/$it") },
+                                    onAddNote = { nav.navigate("noteEdit") },
                                     onScanCard = {
                                         scanToNewCard = true
                                         nav.navigate("cardScan")
@@ -299,6 +303,33 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
                                 PasswordEditScreen(
                                     passwordId = id,
+                                    onDone = { nav.popBackStack() },
+                                    onBack = { nav.popBackStack() },
+                                )
+                            }
+                            composable(
+                                "noteDetail/{id}",
+                                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                            ) { backStack ->
+                                val id = backStack.arguments!!.getLong("id")
+                                NoteDetailScreen(
+                                    noteId = id,
+                                    onBack = { nav.popBackStack() },
+                                    onEdit = { nav.navigate("noteEdit?id=$id") },
+                                )
+                            }
+                            composable(
+                                "noteEdit?id={id}",
+                                arguments = listOf(
+                                    navArgument("id") {
+                                        type = NavType.LongType
+                                        defaultValue = -1L
+                                    },
+                                ),
+                            ) { backStack ->
+                                val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
+                                NoteEditScreen(
+                                    noteId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
                                 )

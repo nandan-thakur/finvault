@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -69,6 +70,7 @@ import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
+import app.finman.data.SecureNoteEntry
 import app.finman.ui.components.passwordHealth
 import app.finman.ui.docs.DocumentPickerHost
 import app.finman.ui.docs.PickTriggerRegistry
@@ -93,6 +95,7 @@ private fun allItems(
     cards: List<CardEntry>,
     passwords: List<PasswordEntry>,
     ids: List<IdEntry>,
+    notes: List<SecureNoteEntry>,
     docs: List<DocumentEntry>,
 ): List<RecentItem> {
     val all = mutableListOf<RecentItem>()
@@ -112,6 +115,13 @@ private fun allItems(
         all += RecentItem(
             it.id, "ID", it.label, it.idType, it.createdAt,
             it.idNumber, "ID number", null,
+        )
+    }
+    notes.forEach {
+        val firstLine = it.body.lineSequence().firstOrNull { line -> line.isNotBlank() }?.trim() ?: ""
+        all += RecentItem(
+            it.id, "NOTE", it.title, firstLine.ifBlank { "Note" }, it.createdAt,
+            it.body, "Note", null,
         )
     }
     docs.forEach {
@@ -200,11 +210,13 @@ fun HomeTab(
     onAddCard: () -> Unit,
     onAddPassword: () -> Unit,
     onAddId: () -> Unit,
+    onAddNote: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenVaultSection: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
     onOpenId: (Long) -> Unit,
+    onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
 ) {
     val context = LocalContext.current
@@ -212,6 +224,7 @@ fun HomeTab(
     val cards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
     val passwords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
     val ids by db.vaultDao().observeIds().collectAsState(initial = emptyList())
+    val notes by db.vaultDao().observeNotes().collectAsState(initial = emptyList())
     val docs by db.documentDao().observeAll().collectAsState(initial = emptyList())
 
     // Saveable scroll state: the inner NavHost restores it on tab switches.
@@ -222,14 +235,14 @@ fun HomeTab(
     // so the Pinned section here never shows a stale set.
     OnResumeEffect { favVersion++ }
 
-    val pinned = remember(cards, passwords, ids, docs, favourites) {
-        allItems(cards, passwords, ids, docs)
+    val pinned = remember(cards, passwords, ids, notes, docs, favourites) {
+        allItems(cards, passwords, ids, notes, docs)
             .filter { VaultUiPrefs.favouriteKey(it.kind, it.id) in favourites }
             .sortedByDescending { it.createdAt }
             .take(8)
     }
     val health = remember(passwords) { passwordHealth(passwords) }
-    val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && docs.isEmpty()
+    val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && notes.isEmpty() && docs.isEmpty()
 
     Column(
         modifier = Modifier
@@ -304,6 +317,56 @@ fun HomeTab(
         }
 
         Spacer(Modifier.height(16.dp))
+        Text("Browse vault", fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(8.dp))
+        // Category cards with live counts — each opens the Vault tab directly
+        // into that category (0 Cards, 1 Logins, 2 IDs, 3 Docs, 4 Notes).
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.CreditCard,
+                    title = "Credit Cards",
+                    subtitle = "${cards.size} ${if (cards.size == 1) "card" else "cards"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(0) },
+                )
+                HomeGridCard(
+                    icon = Icons.Filled.Key,
+                    title = "Logins",
+                    subtitle = "${passwords.size} ${if (passwords.size == 1) "login" else "logins"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(1) },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.Badge,
+                    title = "IDs",
+                    subtitle = "${ids.size} ${if (ids.size == 1) "ID" else "IDs"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(2) },
+                )
+                HomeGridCard(
+                    icon = Icons.Filled.Description,
+                    title = "Docs",
+                    subtitle = "${docs.size} ${if (docs.size == 1) "doc" else "docs"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(3) },
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeGridCard(
+                    icon = Icons.Filled.NoteAlt,
+                    title = "Notes",
+                    subtitle = "${notes.size} ${if (notes.size == 1) "note" else "notes"}",
+                    modifier = Modifier.weight(1f),
+                    onClick = { onOpenVaultSection(4) },
+                )
+                Spacer(Modifier.weight(1f))
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
         Text("Quick add", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         // Compact 2-column grid of tappable cards — no horizontal scrolling,
@@ -344,46 +407,11 @@ fun HomeTab(
                     modifier = Modifier.weight(1f),
                     onClick = { PickTriggerRegistry.pick() },
                 )
-                Spacer(Modifier.weight(1f))
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text("Browse vault", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        // Category cards with live counts — each opens the Vault tab directly
-        // into that category (0 Cards, 1 Logins, 2 IDs, 3 Docs).
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeGridCard(
-                    icon = Icons.Filled.CreditCard,
-                    title = "Credit Cards",
-                    subtitle = "${cards.size} ${if (cards.size == 1) "card" else "cards"}",
+                    icon = Icons.Filled.NoteAlt,
+                    title = "Note",
                     modifier = Modifier.weight(1f),
-                    onClick = { onOpenVaultSection(0) },
-                )
-                HomeGridCard(
-                    icon = Icons.Filled.Key,
-                    title = "Logins",
-                    subtitle = "${passwords.size} ${if (passwords.size == 1) "login" else "logins"}",
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenVaultSection(1) },
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
-                    icon = Icons.Filled.Badge,
-                    title = "IDs",
-                    subtitle = "${ids.size} ${if (ids.size == 1) "ID" else "IDs"}",
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenVaultSection(2) },
-                )
-                HomeGridCard(
-                    icon = Icons.Filled.Description,
-                    title = "Docs",
-                    subtitle = "${docs.size} ${if (docs.size == 1) "doc" else "docs"}",
-                    modifier = Modifier.weight(1f),
-                    onClick = { onOpenVaultSection(3) },
+                    onClick = onAddNote,
                 )
             }
         }
@@ -433,7 +461,7 @@ fun HomeTab(
         SecurityBanner(onOpenSettings = onOpenSettings)
         FirstRunChecklist(
             hasVaultItems = cards.isNotEmpty() || passwords.isNotEmpty() ||
-                ids.isNotEmpty() || docs.isNotEmpty(),
+                ids.isNotEmpty() || notes.isNotEmpty() || docs.isNotEmpty(),
             onOpenSettings = onOpenSettings,
         )
         BackupStatusLine(onOpenSettings = onOpenSettings)
@@ -458,7 +486,7 @@ fun HomeTab(
                     Text("Your vault is empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Add your first card, login, ID or document with the quick-add cards above — everything stays encrypted on this phone.",
+                        "Add your first card, login, ID, note or document with the quick-add cards above — everything stays encrypted on this phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -472,7 +500,7 @@ fun HomeTab(
             Text("Pinned", fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
             pinned.forEach { item ->
-                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenDoc) })
+                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenNote, onOpenDoc) })
             }
         }
 
@@ -485,12 +513,14 @@ private fun openRecent(
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
     onOpenId: (Long) -> Unit,
+    onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
 ) {
     when (item.kind) {
         "CARD" -> onOpenCard(item.id)
         "PASSWORD" -> onOpenPassword(item.id)
         "ID" -> onOpenId(item.id)
+        "NOTE" -> onOpenNote(item.id)
         "DOC" -> item.doc?.let(onOpenDoc)
     }
 }
@@ -816,6 +846,7 @@ private fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
                 "CARD" -> Icons.Filled.CreditCard
                 "PASSWORD" -> Icons.Filled.Key
                 "ID" -> Icons.Filled.Badge
+                "NOTE" -> Icons.Filled.NoteAlt
                 else -> Icons.Filled.Description
             },
             contentDescription = null,

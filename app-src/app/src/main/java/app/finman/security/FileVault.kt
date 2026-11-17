@@ -59,13 +59,25 @@ object FileVault {
     }
 
     /**
-     * Decrypts a vault blob into the private cache dir for viewing.
-     * The caller must delete the returned file when done (see [wipeCache]).
+     * Decrypts a vault blob into the private cache dir for viewing/sharing.
+     * The decrypted file carries the document's ORIGINAL filename (see
+     * [safeDisplayName]): FileProvider reports the file's own name as the
+     * content-URI display name, so a shared file now arrives with its real
+     * name instead of a random "finman_view_…" temp name. The share chooser
+     * title already uses the doc name; the received file's name now matches.
+     *
+     * Each call gets its own subdir (per-doc name + a random suffix), so two
+     * docs with the same original name — or a view and a share of the same
+     * doc — never overwrite each other. The caller must delete the returned
+     * file when done (see [wipeCache]); [wipeCache] removes whole subdirs.
      */
     fun decryptToCache(context: Context, storedName: String, displayName: String): File {
         val blob = File(docsDir(context), storedName)
-        val ext = displayName.substringAfterLast('.', "")
-        val tmp = File.createTempFile("finman_view_", if (ext.isNotEmpty()) ".$ext" else "", context.cacheDir)
+        val dirName = "finman_view_" +
+            storedName.removeSuffix(".enc").replace(Regex("[^A-Za-z0-9._-]"), "_") +
+            "_" + UUID.randomUUID().toString().take(8)
+        val dir = File(context.cacheDir, dirName).apply { mkdirs() }
+        val tmp = File(dir, safeDisplayName(displayName))
         blob.inputStream().use { fis ->
             val iv = ByteArray(IV_BYTES)
             var read = 0
@@ -83,15 +95,24 @@ object FileVault {
         return tmp
     }
 
+    /** Strips any directory parts from a display name so it can never escape
+     * the cache subdir (a picked file's name is user-controlled input). */
+    private fun safeDisplayName(displayName: String): String {
+        val base = displayName.substringAfterLast('/').substringAfterLast('\\').trim()
+        return if (base.isEmpty() || base == "." || base == "..") "document" else base
+    }
+
     fun deleteBlob(context: Context, storedName: String) {
         runCatching { File(docsDir(context), storedName).delete() }
     }
 
-    /** Deletes all decrypted view-temp files. Call on lock. */
+    /** Deletes all decrypted view-temp files. Call on lock. Removes whole
+     * per-decrypt subdirs, plus any loose legacy "finman_view_…" temp files
+     * left by earlier builds. */
     fun wipeCache(context: Context) {
         runCatching {
             context.cacheDir.listFiles { f -> f.name.startsWith("finman_view_") }
-                ?.forEach { it.delete() }
+                ?.forEach { f -> if (f.isDirectory) f.deleteRecursively() else f.delete() }
         }
     }
 }

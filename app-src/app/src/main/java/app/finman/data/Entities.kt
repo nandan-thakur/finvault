@@ -46,3 +46,13 @@ data class IdEntry(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
+
+/** A plain-text secure note stored in the vault. Not a credential: the body is user-authored text. */
+@Entity(tableName = "notes")
+data class SecureNoteEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,          // e.g. "Insurance renewal checklist"
+    val body: String = "",      // plain text, multiline
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)

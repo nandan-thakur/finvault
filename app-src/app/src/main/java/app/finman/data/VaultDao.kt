@@ -109,4 +109,29 @@ interface VaultDao {
 
     @Query("DELETE FROM ids WHERE id = :id")
     suspend fun deleteId(id: Long)
+
+    // ---- Secure notes ----
+    @Query("SELECT * FROM notes ORDER BY title COLLATE NOCASE")
+    fun observeNotes(): Flow<List<SecureNoteEntry>>
+
+    @Query("SELECT * FROM notes WHERE id = :id")
+    suspend fun getNote(id: Long): SecureNoteEntry?
+
+    /** Search notes by title or body. `:q` must be [escapeLike]-escaped. */
+    @Query(
+        "SELECT * FROM notes WHERE " +
+            "(title LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(body LIKE '%' || :q || '%' ESCAPE '\\') " +
+            "ORDER BY title COLLATE NOCASE",
+    )
+    fun searchNotes(q: String): Flow<List<SecureNoteEntry>>
+
+    @Insert
+    suspend fun insertNote(entry: SecureNoteEntry): Long
+
+    @Update
+    suspend fun updateNote(entry: SecureNoteEntry)
+
+    @Query("DELETE FROM notes WHERE id = :id")
+    suspend fun deleteNote(id: Long)
 }

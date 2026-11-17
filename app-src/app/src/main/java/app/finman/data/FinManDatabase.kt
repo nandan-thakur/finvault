@@ -18,9 +18,9 @@ import net.sqlcipher.database.SupportFactory
 @Database(
     entities = [
         CardEntry::class, PasswordEntry::class, IdEntry::class,
-        DocumentEntry::class,
+        DocumentEntry::class, SecureNoteEntry::class,
     ],
-    version = 10,
+    version = 11,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -231,6 +231,24 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v10 → v11: Secure Notes. Adds the `notes` table only; every
+         * existing table (cards, passwords, ids, documents) is untouched,
+         * so existing vault data survives the upgrade as-is.
+         */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `notes` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `body` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL)""".trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -245,7 +263,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                 .build()
         }
 

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
@@ -115,6 +116,7 @@ fun DocumentsTab(
     var query by rememberSaveable { mutableStateOf("") }
     var category by rememberSaveable { mutableStateOf("All") }
     var pendingDelete by remember { mutableStateOf<DocumentEntry?>(null) }
+    var pendingRename by remember { mutableStateOf<DocumentEntry?>(null) }
     var favVersion by remember { mutableIntStateOf(0) }
     val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val scope = rememberCoroutineScope()
@@ -212,6 +214,7 @@ fun DocumentsTab(
                             pendingSaveDoc = doc
                             savePicker.launch(doc.name)
                         },
+                        onRename = { pendingRename = doc },
                         onDelete = { pendingDelete = doc },
                         isFavourite = VaultUiPrefs.favouriteKey("DOC", doc.id) in favourites,
                         onToggleFavourite = {
@@ -236,6 +239,20 @@ fun DocumentsTab(
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+
+    pendingRename?.let { doc ->
+        RenameDocumentDialog(
+            doc = doc,
+            onDismiss = { pendingRename = null },
+            onSave = { newName ->
+                pendingRename = null
+                scope.launch(Dispatchers.IO) {
+                    dao.update(doc.copy(name = newName))
+                    withContext(Dispatchers.Main) { onShowMessage("Renamed to “$newName”.") }
+                }
+            },
         )
     }
 }
@@ -391,6 +408,58 @@ private fun AddDocumentDialog(
     )
 }
 
+/**
+ * Renames a document while keeping its original extension intact: whatever
+ * extension the user typed is stripped and the original one re-appended, so
+ * a rename can never drop or corrupt the extension — renaming "passport.pdf"
+ * to "my-passport" or "my-passport.png" both yield "my-passport.pdf". A name
+ * with no extension keeps none; a blank base falls back to the original name.
+ */
+fun renamePreservingExtension(originalName: String, typedName: String): String {
+    val typed = typedName.trim()
+    val dot = originalName.lastIndexOf('.')
+    val ext = if (dot > 0 && dot < originalName.length - 1) originalName.substring(dot) else ""
+    val typedDot = typed.lastIndexOf('.')
+    val base = if (typedDot >= 0) typed.substring(0, typedDot).trim() else typed
+    return if (base.isEmpty()) originalName else base + ext
+}
+
+@Composable
+private fun RenameDocumentDialog(
+    doc: DocumentEntry,
+    onDismiss: () -> Unit,
+    onSave: (newName: String) -> Unit,
+) {
+    var name by remember { mutableStateOf(doc.name) }
+    val dot = doc.name.lastIndexOf('.')
+    val ext = if (dot > 0 && dot < doc.name.length - 1) doc.name.substring(dot + 1) else null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename document") },
+        text = {
+            Column {
+                VaultTextField(value = name, onValueChange = { name = it }, label = "Name")
+                FieldSpacer()
+                Text(
+                    if (ext != null) "The .$ext extension is kept, even if you type a different one."
+                    else "This document has no file extension.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val newName = renamePreservingExtension(doc.name, name)
+                    if (newName != doc.name) onSave(newName) else onDismiss()
+                },
+            ) { Text("Rename") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
 /** Thumbnail for a document: a decrypted preview for images/PDFs, an icon otherwise. */
 @Composable
 private fun DocumentThumbnail(doc: DocumentEntry, modifier: Modifier = Modifier) {
@@ -470,6 +539,7 @@ fun DocumentRow(
     onToggleFavourite: (() -> Unit)? = null,
     onShare: (() -> Unit)? = null,
     onSaveToFile: (() -> Unit)? = null,
+    onRename: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier
@@ -501,6 +571,11 @@ fun DocumentRow(
             if (onSaveToFile != null) {
                 IconButton(onClick = onSaveToFile, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Filled.Download, contentDescription = "Save ${doc.name} to file")
+                }
+            }
+            if (onRename != null) {
+                IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Rename ${doc.name}")
                 }
             }
             if (onToggleFavourite != null) {
@@ -617,6 +692,7 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
     val dao = remember { FinManDatabase.get(context).documentDao() }
     val docs by dao.observeForOwner(ownerType, ownerId).collectAsState(initial = emptyList())
     var pendingDelete by remember { mutableStateOf<DocumentEntry?>(null) }
+    var pendingRename by remember { mutableStateOf<DocumentEntry?>(null) }
     val scope = rememberCoroutineScope()
     // Same save-to-file picker as the Docs list; detail screens have no
     // Snackbar host in scope, so the result is surfaced with a Toast.
@@ -669,6 +745,7 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
                         pendingSaveDoc = doc
                         savePicker.launch(doc.name)
                     },
+                    onRename = { pendingRename = doc },
                     onDelete = { pendingDelete = doc },
                 )
             }
@@ -687,6 +764,22 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+
+    pendingRename?.let { doc ->
+        RenameDocumentDialog(
+            doc = doc,
+            onDismiss = { pendingRename = null },
+            onSave = { newName ->
+                pendingRename = null
+                scope.launch(Dispatchers.IO) {
+                    dao.update(doc.copy(name = newName))
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(context, "Renamed to “$newName”.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
         )
     }
 }
