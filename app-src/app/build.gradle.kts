@@ -15,8 +15,8 @@ android {
         applicationId = "app.finman"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.3.2"
     }
 
     // Fixed debug keystore (base64, committed as text): every CI build signs
@@ -89,6 +89,12 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.navigation:navigation-compose:2.7.7")
+
+    // Shimmer skeleton loading (shared design language, DESIGN_LANGUAGE.md
+    // §3): pinned to 1.3.2, the release based on Compose 1.7.3 matching
+    // BOM 2024.10.00. Do not bump to 1.3.3+ / 1.4.x / 1.5.x without a BOM
+    // upgrade — each shimmer release is tied to a Compose version.
+    implementation("com.valentinilk.shimmer:compose-shimmer:1.3.2")
 
     // Encrypted database: Room over SQLCipher
     implementation("androidx.room:room-ktx:2.6.1")

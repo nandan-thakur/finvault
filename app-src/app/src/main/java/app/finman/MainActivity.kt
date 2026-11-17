@@ -1,9 +1,13 @@
+@file:OptIn(ExperimentalSharedTransitionApi::class)
+
 package app.finman
 
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
@@ -61,6 +65,10 @@ import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
 import app.finman.ui.scan.IdScanScreen
 import app.finman.ui.theme.FinManTheme
+import app.finman.ui.theme.ScreenEnter
+import app.finman.ui.theme.ScreenExit
+import app.finman.ui.theme.ScreenPopEnter
+import app.finman.ui.theme.ScreenPopExit
 import app.finman.ui.theme.ThemePrefs
 import app.finman.ui.theme.isDeepBlack
 import app.finman.ui.theme.isEffectivelyDark
@@ -201,9 +209,27 @@ class MainActivity : FragmentActivity() {
                         val nav = rememberNavController()
                         val scanResult by scanResultState
                         val idScanResult by idScanResultState
-                        NavHost(navController = nav, startDestination = "home") {
+                        // SharedTransitionLayout wraps the NavHost (see
+                        // DESIGN_LANGUAGE.md §2): item rows and detail
+                        // titles share elements across destinations, and
+                        // the in-tab Vault switch animates inside it too.
+                        // The scope is threaded down to HomeScreen and the
+                        // detail screens; each destination's own
+                        // AnimatedVisibilityScope (the composable() receiver)
+                        // travels with it.
+                        SharedTransitionLayout {
+                            NavHost(
+                                navController = nav,
+                                startDestination = "home",
+                                enterTransition = { ScreenEnter },
+                                exitTransition = { ScreenExit },
+                                popEnterTransition = { ScreenPopEnter },
+                                popExitTransition = { ScreenPopExit },
+                            ) {
                             composable("home") {
                                 HomeScreen(
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this,
                                     initialTab = lastTabRouteState.value,
                                     initialVaultSection = lastVaultSectionState.value,
                                     onTabChanged = { lastTabRouteState.value = it },
@@ -230,6 +256,8 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id")
                                 CardDetailScreen(
                                     cardId = id,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("cardEdit?id=$id") },
                                 )
@@ -287,6 +315,8 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id")
                                 PasswordDetailScreen(
                                     passwordId = id,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("passwordEdit?id=$id") },
                                 )
@@ -314,6 +344,8 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id")
                                 NoteDetailScreen(
                                     noteId = id,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("noteEdit?id=$id") },
                                 )
@@ -341,6 +373,8 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id")
                                 IdDetailScreen(
                                     idEntryId = id,
+                                    sharedTransitionScope = this@SharedTransitionLayout,
+                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("idEdit?id=$id") },
                                 )
@@ -380,6 +414,7 @@ class MainActivity : FragmentActivity() {
                                     scanResult = idScanResult,
                                     onScanConsumed = { idScanResultState.value = null },
                                 )
+                            }
                             }
                         }
                     }

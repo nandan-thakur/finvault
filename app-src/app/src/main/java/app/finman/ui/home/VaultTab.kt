@@ -1,13 +1,20 @@
-@file:OptIn(ExperimentalFoundationApi::class)
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 
 package app.finman.ui.home
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -92,8 +99,15 @@ import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
 import app.finman.ui.components.EmptyListHint
+import app.finman.ui.components.VaultSkeletonList
 import app.finman.ui.docs.DocumentRow
 import app.finman.ui.docs.DocumentsTab
+import app.finman.ui.theme.ScreenEnter
+import app.finman.ui.theme.ScreenExit
+import app.finman.ui.theme.pressScale
+import app.finman.ui.theme.rememberPressScale
+import app.finman.ui.theme.vaultSharedBounds
+import app.finman.ui.theme.vaultSharedElement
 import app.finman.util.CardNetwork
 import app.finman.util.Clipboard
 import app.finman.util.detectNetwork
@@ -358,6 +372,13 @@ private data class VaultCategory(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VaultTab(
+    // Shared-transition scope from MainActivity's SharedTransitionLayout
+    // plus the "home" destination's AnimatedVisibilityScope: item rows
+    // share bounds/titles with the detail screens through these
+    // (DESIGN_LANGUAGE.md §2). The in-tab landing ↔ list switch uses
+    // AnimatedContent/AnimatedVisibility scopes instead (see below).
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     requestedSection: Int,
     onRequestedSectionConsumed: () -> Unit,
     resetToken: Int = 0,
@@ -374,11 +395,23 @@ fun VaultTab(
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
     val docDao = remember { FinManDatabase.get(context).documentDao() }
-    val cards by dao.observeCards().collectAsState(initial = emptyList())
-    val passwords by dao.observePasswords().collectAsState(initial = emptyList())
-    val ids by dao.observeIds().collectAsState(initial = emptyList())
-    val notes by dao.observeNotes().collectAsState(initial = emptyList())
-    val docs by docDao.observeAll().collectAsState(initial = emptyList())
+    // No loading signal exists on the Room Flows, so "no data emitted yet"
+    // is the trigger: collectAsState(initial = null) stays null until the
+    // first query result lands after unlock, and the skeleton shows until
+    // then. An empty vault emits an empty list, not null, so the skeleton
+    // never replaces a genuinely empty list.
+    val cardsOrNull by dao.observeCards().collectAsState(initial = null)
+    val passwordsOrNull by dao.observePasswords().collectAsState(initial = null)
+    val idsOrNull by dao.observeIds().collectAsState(initial = null)
+    val notesOrNull by dao.observeNotes().collectAsState(initial = null)
+    val docsOrNull by docDao.observeAll().collectAsState(initial = null)
+    val vaultLoading = cardsOrNull == null || passwordsOrNull == null ||
+        idsOrNull == null || notesOrNull == null || docsOrNull == null
+    val cards = cardsOrNull.orEmpty()
+    val passwords = passwordsOrNull.orEmpty()
+    val ids = idsOrNull.orEmpty()
+    val notes = notesOrNull.orEmpty()
+    val docs = docsOrNull.orEmpty()
 
     var query by rememberSaveable { mutableStateOf("") }
     var ownerFilter by rememberSaveable { mutableIntStateOf(0) } // 0 All, 1 Nandan, 2 Anshika
@@ -528,8 +561,24 @@ fun VaultTab(
             .padding(horizontal = 16.dp),
     ) {
         val section = selectedSection
-        if (section != null) {
-            CategoryHeader(title = categories[section].title, onBack = { goToLanding() })
+        // The list header shares bounds with the landing category card
+        // ("vault-card-{section}", DESIGN_LANGUAGE.md §2): it enters with
+        // the screen spec while the landing card exits inside the
+        // AnimatedContent below, and the shared element matches by key.
+        AnimatedVisibility(
+            visible = section != null,
+            enter = ScreenEnter,
+            exit = ScreenExit,
+        ) {
+            if (section != null) {
+                CategoryHeader(
+                    title = categories[section].title,
+                    onBack = { goToLanding() },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = this,
+                    section = section,
+                )
+            }
         }
         if (section != 3) {
             ThinSearchBar(
@@ -562,8 +611,18 @@ fun VaultTab(
             }
         }
 
-        when {
-            section == 3 -> {
+        if (vaultLoading) {
+            VaultSkeletonList()
+        } else {
+            // Landing ↔ list is not a NavHost destination: AnimatedContent
+            // with the same screen enter/exit specs (DESIGN_LANGUAGE.md §2).
+            AnimatedContent(
+                targetState = section,
+                transitionSpec = { ScreenEnter togetherWith ScreenExit },
+                label = "vault-section",
+            ) { targetSection ->
+                when {
+                    targetSection == 3 -> {
                 // Docs has its own search + category chips inside DocumentsTab;
                 // the Vault search field above is hidden for this category.
                 DocumentsTab(
@@ -573,7 +632,7 @@ fun VaultTab(
                     onAutoPickConsumed = onDocPickConsumed,
                 )
             }
-            section == null && !searching -> {
+            targetSection == null && !searching -> {
                 // Categories landing — no mixed all-items list.
                 Spacer(Modifier.height(16.dp))
                 Text("Categories", fontWeight = FontWeight.Bold)
@@ -582,10 +641,16 @@ fun VaultTab(
                     VaultCategoryCard(
                         category = category,
                         onClick = { openCategory(index) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        // This scope is the AnimatedContent's own: the
+                        // card shares bounds with the list header that
+                        // enters when this content exits.
+                        animatedVisibilityScope = this@AnimatedContent,
+                        section = index,
                     )
                 }
             }
-            section == null -> {
+            targetSection == null -> {
                 // Searching from the landing: cross-category results grouped
                 // by category with VaultSectionHeader headers.
                 Row(
@@ -622,12 +687,17 @@ fun VaultTab(
                         onOpenId = onOpenId,
                         onOpenNote = onOpenNote,
                         onOpenDoc = onOpenDoc,
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
             else -> {
                 // One category's item list; the thin search filters within it.
-                val sectionCount = when (section) {
+                // targetSection (not the outer section): during the
+                // AnimatedContent transition the old content still shows
+                // the old section's list.
+                val sectionCount = when (targetSection) {
                     0 -> visibleCards.size
                     1 -> visiblePasswords.size
                     2 -> visibleIds.size
@@ -650,7 +720,7 @@ fun VaultTab(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    if (section == 0) {
+                    if (targetSection == 0) {
                         // Cards only: sub-filters live in a bottom sheet.
                         OutlinedButton(
                             onClick = { showFilterSheet = true },
@@ -669,7 +739,7 @@ fun VaultTab(
                     }
                     SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
                 }
-                when (section) {
+                when (targetSection) {
                     0 -> {
                         CardList(
                             cards = visibleCards,
@@ -680,6 +750,8 @@ fun VaultTab(
                             onOpenCard = onOpenCard,
                             searching = searching,
                             query = query.trim(),
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
                         )
                     }
                     1 -> {
@@ -708,6 +780,8 @@ fun VaultTab(
                                         isFavourite = VaultUiPrefs.favouriteKey("LOGIN", pw.id) in favourites,
                                         onToggleFavourite = { toggleFav("LOGIN", pw.id) },
                                         onOpen = { onOpenPassword(pw.id) },
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedVisibilityScope = animatedVisibilityScope,
                                     )
                                 }
                             }
@@ -739,6 +813,8 @@ fun VaultTab(
                                         isFavourite = VaultUiPrefs.favouriteKey("ID", id.id) in favourites,
                                         onToggleFavourite = { toggleFav("ID", id.id) },
                                         onOpen = { onOpenId(id.id) },
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        animatedVisibilityScope = animatedVisibilityScope,
                                     )
                                 }
                             }
@@ -759,10 +835,14 @@ fun VaultTab(
                                 favourites = favourites,
                                 onToggleFavourite = { toggleFav("NOTE", it) },
                                 onOpen = onOpenNote,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = animatedVisibilityScope,
                             )
                         }
                     }
                 }
+            }
+        }
             }
         }
     }
@@ -906,10 +986,23 @@ private fun ThinSearchBar(
 
 /** Back arrow + category title at the top of a category view. */
 @Composable
-private fun CategoryHeader(title: String, onBack: () -> Unit) {
+private fun CategoryHeader(
+    title: String,
+    onBack: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    section: Int,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            // Shares bounds with the landing category card of the same
+            // section ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-card-$section",
+                ),
+            )
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -927,13 +1020,29 @@ private fun CategoryHeader(title: String, onBack: () -> Unit) {
 
 /** One selectable category card on the landing: icon, title, live count, chevron. */
 @Composable
-private fun VaultCategoryCard(category: VaultCategory, onClick: () -> Unit) {
+private fun VaultCategoryCard(
+    category: VaultCategory,
+    onClick: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    section: Int,
+) {
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable(onClick = onClick),
+            // Shares bounds with the list header of the same section
+            // ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-card-$section",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource, onClick = onClick),
     ) {
         Row(
             modifier = Modifier
@@ -1014,6 +1123,8 @@ private fun SearchResultsList(
     onOpenId: (Long) -> Unit,
     onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     LazyColumn(
         state = listState,
@@ -1046,6 +1157,8 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("CARD", card.id) },
                         onOpen = { onOpenCard(card.id) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1055,6 +1168,8 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("CARD", card.id) },
                     onOpen = { onOpenCard(card.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1068,6 +1183,8 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
                         onOpen = { onOpenPassword(pw.id) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1077,6 +1194,8 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("LOGIN", pw.id) },
                     onOpen = { onOpenPassword(pw.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1090,6 +1209,8 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("ID", id.id) },
                         onOpen = { onOpenId(id.id) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1099,6 +1220,8 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("ID", id.id) },
                     onOpen = { onOpenId(id.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1136,6 +1259,8 @@ private fun SearchResultsList(
                         isFavourite = true,
                         onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
                         onOpen = { onOpenNote(note.id) },
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
             }
@@ -1145,6 +1270,8 @@ private fun SearchResultsList(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
                     onOpen = { onOpenNote(note.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1211,6 +1338,8 @@ private fun CardList(
     onOpenCard: (Long) -> Unit,
     searching: Boolean,
     query: String,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     if (cards.isEmpty()) {
         EmptyListHint(
@@ -1237,6 +1366,8 @@ private fun CardList(
                     isFavourite = VaultUiPrefs.favouriteKey("CARD", card.id) in favourites,
                     onToggleFavourite = { onToggleFavourite(card.id) },
                     onOpen = { onOpenCard(card.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1304,14 +1435,27 @@ private fun CardRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable { onOpen() },
+            // Shares bounds with the detail root ("vault-item-{id}") and
+            // the title with the detail title ("vault-title-{id}",
+            // DESIGN_LANGUAGE.md §2); scales 1.0 -> 0.97 while pressed.
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-item-${card.id}",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource) { onOpen() },
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1322,7 +1466,11 @@ private fun CardRow(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).then(
+                        sharedTransitionScope.vaultSharedElement(
+                            animatedVisibilityScope, "vault-title-${card.id}",
+                        ),
+                    ),
                 )
                 HolderPill(card)
                 FavouriteStar(
@@ -1373,14 +1521,24 @@ private fun LoginRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable { onOpen() },
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-item-${pw.id}",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1403,7 +1561,15 @@ private fun LoginRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(pw.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    pw.title,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = sharedTransitionScope.vaultSharedElement(
+                        animatedVisibilityScope, "vault-title-${pw.id}",
+                    ),
+                )
                 Text(
                     pw.username.ifBlank { pw.url },
                     style = MaterialTheme.typography.bodyMedium,
@@ -1453,6 +1619,8 @@ private fun NotesGrid(
     favourites: Set<String>,
     onToggleFavourite: (Long) -> Unit,
     onOpen: (Long) -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val (pinned, rest) = notes.partition {
         VaultUiPrefs.favouriteKey("NOTE", it.id) in favourites
@@ -1480,6 +1648,8 @@ private fun NotesGrid(
                     isFavourite = true,
                     onToggleFavourite = { onToggleFavourite(note.id) },
                     onOpen = { onOpen(note.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1495,6 +1665,8 @@ private fun NotesGrid(
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite(note.id) },
                     onOpen = { onOpen(note.id) },
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
         }
@@ -1520,14 +1692,25 @@ private fun NoteGridCard(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(12.dp),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         tonalElevation = 0.dp,
-        modifier = Modifier.clickable { onOpen() },
+        modifier = Modifier
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-item-${note.id}",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource) { onOpen() },
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
@@ -1536,6 +1719,9 @@ private fun NoteGridCard(
                 fontWeight = FontWeight.Bold,
                 maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
+                modifier = sharedTransitionScope.vaultSharedElement(
+                    animatedVisibilityScope, "vault-title-${note.id}",
+                ),
             )
             if (note.body.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
@@ -1587,14 +1773,24 @@ private fun NoteRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable { onOpen() },
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-item-${note.id}",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1617,7 +1813,15 @@ private fun NoteRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(note.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    note.title,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = sharedTransitionScope.vaultSharedElement(
+                        animatedVisibilityScope, "vault-title-${note.id}",
+                    ),
+                )
                 Text(
                     note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "",
                     style = MaterialTheme.typography.bodyMedium,
@@ -1649,14 +1853,24 @@ private fun IdRow(
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
 ) {
     val context = LocalContext.current
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable { onOpen() },
+            .then(
+                sharedTransitionScope.vaultSharedBounds(
+                    animatedVisibilityScope, "vault-item-${id.id}",
+                ),
+            )
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource) { onOpen() },
     ) {
         Row(
             modifier = Modifier
@@ -1672,7 +1886,15 @@ private fun IdRow(
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(id.label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    id.label,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = sharedTransitionScope.vaultSharedElement(
+                        animatedVisibilityScope, "vault-title-${id.id}",
+                    ),
+                )
                 Text(
                     "${id.idType} · ${maskPan(id.idNumber)}",
                     style = MaterialTheme.typography.bodyMedium,

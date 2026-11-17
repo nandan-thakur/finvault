@@ -1,5 +1,8 @@
 package app.finman.ui.ids
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,11 +65,15 @@ private val ID_TEMPLATES = listOf("Aadhaar", "PAN", "Passport", "Driving Licence
  * Snackbar Undo (re-insert with the original id); only after the Snackbar
  * times out do we navigate back.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun IdDetailScreen(
     idEntryId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    // Shared-transition wiring from MainActivity (DESIGN_LANGUAGE.md §2).
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -97,6 +104,10 @@ fun IdDetailScreen(
 
     VaultDetailScaffold(
         title = entry?.label ?: "Loading…",
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        sharedBoundsKey = "vault-item-$idEntryId",
+        sharedElementKey = "vault-title-$idEntryId",
         onBack = onBack,
         onEdit = onEdit,
         onShare = shareId,

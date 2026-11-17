@@ -17,6 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -92,6 +93,8 @@ import app.finman.ui.home.VaultFabClearance
 import app.finman.ui.home.VaultSectionHeader
 import app.finman.ui.home.VaultUiPrefs
 import app.finman.ui.home.matchesDoc
+import app.finman.ui.theme.pressScale
+import app.finman.ui.theme.rememberPressScale
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -556,11 +559,16 @@ fun DocumentRow(
     onSaveToFile: (() -> Unit)? = null,
     onRename: (() -> Unit)? = null,
 ) {
+    // Press feedback (DESIGN_LANGUAGE.md §2): 1.0 -> 0.97 while pressed.
+    // Docs have no detail screen, so no shared element here.
+    val pressSource = remember { MutableInteractionSource() }
+    val pressScale = rememberPressScale(pressSource)
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clickable(onClick = onOpen),
+            .pressScale(pressScale)
+            .clickable(interactionSource = pressSource, onClick = onOpen),
     ) {
         Row(
             modifier = Modifier

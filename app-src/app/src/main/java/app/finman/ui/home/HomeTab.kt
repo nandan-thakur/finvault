@@ -72,6 +72,7 @@ import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
 import app.finman.ui.components.passwordHealth
+import app.finman.ui.components.StatStripSkeleton
 import app.finman.ui.docs.DocumentPickerHost
 import app.finman.ui.docs.PickTriggerRegistry
 import app.finman.util.Clipboard
@@ -221,11 +222,21 @@ fun HomeTab(
 ) {
     val context = LocalContext.current
     val db = remember { FinManDatabase.get(context) }
-    val cards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
-    val passwords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
-    val ids by db.vaultDao().observeIds().collectAsState(initial = emptyList())
-    val notes by db.vaultDao().observeNotes().collectAsState(initial = emptyList())
-    val docs by db.documentDao().observeAll().collectAsState(initial = emptyList())
+    // Same "no data emitted yet" loading trigger as VaultTab (see its
+    // comment): null until the first Room emission after unlock. An empty
+    // vault emits an empty list, not null.
+    val cardsOrNull by db.vaultDao().observeCards().collectAsState(initial = null)
+    val passwordsOrNull by db.vaultDao().observePasswords().collectAsState(initial = null)
+    val idsOrNull by db.vaultDao().observeIds().collectAsState(initial = null)
+    val notesOrNull by db.vaultDao().observeNotes().collectAsState(initial = null)
+    val docsOrNull by db.documentDao().observeAll().collectAsState(initial = null)
+    val homeLoading = cardsOrNull == null || passwordsOrNull == null ||
+        idsOrNull == null || notesOrNull == null || docsOrNull == null
+    val cards = cardsOrNull.orEmpty()
+    val passwords = passwordsOrNull.orEmpty()
+    val ids = idsOrNull.orEmpty()
+    val notes = notesOrNull.orEmpty()
+    val docs = docsOrNull.orEmpty()
 
     // Saveable scroll state: the inner NavHost restores it on tab switches.
     val scrollState = rememberSaveable(saver = ScrollState.Saver) { ScrollState(0) }
@@ -260,14 +271,19 @@ fun HomeTab(
         // Browse-vault cards (elevation 0, hairline outlineVariant border);
         // the accent only colours the small icons. Each tile jumps to
         // Vault → that category (0 Cards, 1 Logins, 2 IDs, 3 Docs).
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            border = BorderStroke(
-                1.dp,
-                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-            ),
-        ) {
+        // While the vault loads after unlock, the strip shows a skeleton
+        // (DESIGN_LANGUAGE.md §3) instead of 0 counts.
+        if (homeLoading) {
+            StatStripSkeleton()
+        } else {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(
+                    1.dp,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                ),
+            ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -313,6 +329,7 @@ fun HomeTab(
                     label = "Docs",
                     modifier = Modifier.weight(1f),
                 ) { onOpenVaultSection(3) }
+            }
             }
         }
 

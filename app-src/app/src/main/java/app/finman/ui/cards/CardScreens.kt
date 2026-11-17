@@ -1,5 +1,8 @@
 package app.finman.ui.cards
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -59,11 +62,16 @@ import kotlinx.coroutines.launch
  * Snackbar Undo: the entry is re-inserted with its original id when Undo
  * is tapped; only after the Snackbar times out do we navigate back.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun CardDetailScreen(
     cardId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    // Shared-transition wiring from MainActivity (DESIGN_LANGUAGE.md §2):
+    // null when the screen is opened without a row transition.
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -99,6 +107,10 @@ fun CardDetailScreen(
 
     VaultDetailScaffold(
         title = card?.label ?: "Loading…",
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        sharedBoundsKey = "vault-item-$cardId",
+        sharedElementKey = "vault-title-$cardId",
         onBack = onBack,
         onEdit = onEdit,
         onShare = shareCard,
