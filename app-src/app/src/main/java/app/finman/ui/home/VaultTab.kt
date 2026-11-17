@@ -339,6 +339,9 @@ private data class VaultCategory(
  * by HomeScreen on every plain bottom-nav tap on Vault (no pending
  * deep-link request): VaultTab clears its open category and returns to
  * the Categories landing, so the tab never re-opens a stale category.
+ * Each token value is handled exactly once (see lastResetToken): the
+ * reset effect re-runs on every (re)composition, so re-handling an old
+ * value would wipe a deep link applied by the effect above it.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -373,6 +376,11 @@ fun VaultTab(
     var searchVersion by remember { mutableIntStateOf(0) }
     // null = Categories landing; 0–4 = that category's item list.
     var selectedSection by rememberSaveable { mutableStateOf<Int?>(null) }
+    // Last reset token already handled (rememberSaveable, not remember: the
+    // NavHost pops this destination on tab switches and restoreState brings
+    // it back, so a plain remember would forget the handled value and the
+    // reset below would re-fire on every re-entry).
+    var lastResetToken by rememberSaveable { mutableIntStateOf(0) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
     // List states are saveable so the inner NavHost's saveState/restoreState
@@ -402,9 +410,15 @@ fun VaultTab(
         }
     }
     // Plain bottom-nav tap on Vault (token bumped by HomeScreen, never on a
-    // deep link): always return to the Categories landing.
+    // deep link): always return to the Categories landing. One-shot per
+    // token value: the effect runs again on every (re)composition of this
+    // destination, and the deep-link effect above runs first — so an
+    // unguarded `resetToken > 0` check would wipe a just-applied deep link
+    // on any Vault visit after the first plain tap. Handling each token
+    // value only once keeps the reset while deep links win.
     LaunchedEffect(resetToken) {
-        if (resetToken > 0) {
+        if (resetToken > lastResetToken) {
+            lastResetToken = resetToken
             selectedSection = null
         }
     }
