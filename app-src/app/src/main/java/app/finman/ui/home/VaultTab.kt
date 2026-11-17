@@ -40,6 +40,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -83,6 +84,7 @@ import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
+import app.finman.data.SecureNoteEntry
 import app.finman.ui.components.EmptyListHint
 import app.finman.ui.docs.DocumentRow
 import app.finman.ui.docs.DocumentsTab
@@ -285,6 +287,13 @@ fun matchesDoc(doc: DocumentEntry, query: String): Boolean {
         doc.category.lowercase().contains(q)
 }
 
+fun matchesNote(note: SecureNoteEntry, query: String): Boolean {
+    if (query.isBlank()) return true
+    val q = query.trim().lowercase()
+    return note.title.lowercase().contains(q) ||
+        note.body.lowercase().contains(q)
+}
+
 private fun expirySortKey(card: CardEntry) = card.expiryYear * 12 + card.expiryMonth
 
 private fun expiryText(card: CardEntry): String =
@@ -316,27 +325,32 @@ private data class VaultCategory(
  * Vault: a 1Password-style Categories landing, a thin 44dp search bar,
  * cross-category search results grouped by category, and per-category
  * lists. Card sub-filters (owner / type / bank / network) live in a bottom
- * sheet opened from the Cards category; Logins, IDs and Docs have no
- * sub-filters, only Sort. Docs live here as the 4th category (see
- * [DocumentsTab]) instead of a separate bottom tab. There is deliberately
- * no mixed all-items list and no category pill row.
+ * sheet opened from the Cards category; Logins, IDs, Notes and Docs have no
+ * sub-filters, only Sort. Docs live here as the 4th category and Notes as
+ * the 5th (see [DocumentsTab]) instead of separate bottom tabs. There is
+ * deliberately no mixed all-items list and no category pill row.
  *
  * `requestedSection` is a one-shot request from HomeScreen (-1 = none):
  * Home counters and Browse-vault cards set it so the Vault tab opens
  * directly into that category. VaultTab consumes it via
  * [onRequestedSectionConsumed]; backing out of a category to the landing
  * leaves it consumed. [onSectionChange] reports the currently open
- * category so HomeScreen's FAB adds the right type.
+ * category so HomeScreen's FAB adds the right type. [resetToken] is bumped
+ * by HomeScreen on every plain bottom-nav tap on Vault (no pending
+ * deep-link request): VaultTab clears its open category and returns to
+ * the Categories landing, so the tab never re-opens a stale category.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun VaultTab(
     requestedSection: Int,
     onRequestedSectionConsumed: () -> Unit,
+    resetToken: Int = 0,
     onSectionChange: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
     onOpenId: (Long) -> Unit,
+    onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
     onShowMessage: (String) -> Unit = {},
 ) {
@@ -346,6 +360,7 @@ fun VaultTab(
     val cards by dao.observeCards().collectAsState(initial = emptyList())
     val passwords by dao.observePasswords().collectAsState(initial = emptyList())
     val ids by dao.observeIds().collectAsState(initial = emptyList())
+    val notes by dao.observeNotes().collectAsState(initial = emptyList())
     val docs by docDao.observeAll().collectAsState(initial = emptyList())
 
     var query by rememberSaveable { mutableStateOf("") }
@@ -356,7 +371,7 @@ fun VaultTab(
     var sort by rememberSaveable { mutableIntStateOf(CardSort.AZ.ordinal) }
     var favVersion by remember { mutableIntStateOf(0) }
     var searchVersion by remember { mutableIntStateOf(0) }
-    // null = Categories landing; 0–3 = that category's item list.
+    // null = Categories landing; 0–4 = that category's item list.
     var selectedSection by rememberSaveable { mutableStateOf<Int?>(null) }
     var showFilterSheet by rememberSaveable { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState()
@@ -366,6 +381,7 @@ fun VaultTab(
     val cardsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val loginsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val idsListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val notesListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
 
     val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val recentSearches = remember(searchVersion) { VaultUiPrefs.recentSearches(context) }
@@ -379,10 +395,17 @@ fun VaultTab(
 
     // Consume a one-shot open-into-category request from Home.
     LaunchedEffect(requestedSection) {
-        if (requestedSection in 0..3) {
+        if (requestedSection in 0..4) {
             selectedSection = requestedSection
             onSectionChange(requestedSection)
             onRequestedSectionConsumed()
+        }
+    }
+    // Plain bottom-nav tap on Vault (token bumped by HomeScreen, never on a
+    // deep link): always return to the Categories landing.
+    LaunchedEffect(resetToken) {
+        if (resetToken > 0) {
+            selectedSection = null
         }
     }
     // System Back from a category returns to the Categories landing, not Home.
@@ -393,6 +416,7 @@ fun VaultTab(
         VaultCategory("Logins", Icons.Filled.Key, passwords.size),
         VaultCategory("IDs", Icons.Filled.Badge, ids.size),
         VaultCategory("Docs", Icons.Filled.Description, docs.size),
+        VaultCategory("Notes", Icons.Filled.NoteAlt, notes.size),
     )
 
     val visibleCards = cards
@@ -428,7 +452,15 @@ fun VaultTab(
             }
         }
     val visibleDocs = docs.filter { matchesDoc(it, query) }
-    val totalVisible = visibleCards.size + visiblePasswords.size + visibleIds.size + visibleDocs.size
+    val visibleNotes = notes
+        .filter { matchesNote(it, query) }
+        .let { list ->
+            when (activeSort) {
+                CardSort.AZ -> list.sortedBy { it.title.lowercase() }
+                else -> list.sortedByDescending { it.createdAt }
+            }
+        }
+    val totalVisible = visibleCards.size + visiblePasswords.size + visibleIds.size + visibleDocs.size + visibleNotes.size
 
     val banksPresent = remember(cards) {
         listOf("All") + cards.map { deriveBank(it) }.distinct().sorted()
@@ -542,12 +574,14 @@ fun VaultTab(
                         visiblePasswords = visiblePasswords,
                         visibleIds = visibleIds,
                         visibleDocs = visibleDocs,
+                        visibleNotes = visibleNotes,
                         listState = searchListState,
                         favourites = favourites,
                         onToggleFavourite = toggleFav,
                         onOpenCard = onOpenCard,
                         onOpenPassword = onOpenPassword,
                         onOpenId = onOpenId,
+                        onOpenNote = onOpenNote,
                         onOpenDoc = onOpenDoc,
                     )
                 }
@@ -557,6 +591,8 @@ fun VaultTab(
                 val sectionCount = when (section) {
                     0 -> visibleCards.size
                     1 -> visiblePasswords.size
+                    2 -> visibleIds.size
+                    4 -> visibleNotes.size
                     else -> visibleIds.size
                 }
                 Row(
@@ -638,7 +674,7 @@ fun VaultTab(
                             }
                         }
                     }
-                    else -> {
+                    2 -> {
                         if (visibleIds.isEmpty()) {
                             EmptyListHint(
                                 if (searching) "No IDs match “${query.trim()}”."
@@ -664,6 +700,37 @@ fun VaultTab(
                                         isFavourite = VaultUiPrefs.favouriteKey("ID", id.id) in favourites,
                                         onToggleFavourite = { toggleFav("ID", id.id) },
                                         onOpen = { onOpenId(id.id) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    4 -> {
+                        if (visibleNotes.isEmpty()) {
+                            EmptyListHint(
+                                if (searching) "No notes match “${query.trim()}”."
+                                else "No notes yet.\nTap + to add your first note.",
+                                Icons.Filled.NoteAlt,
+                            )
+                        } else {
+                            LazyColumn(
+                                state = notesListState,
+                                contentPadding = PaddingValues(bottom = VaultFabClearance),
+                                modifier = Modifier.fillMaxSize(),
+                            ) {
+                                groupedItems(
+                                    items = visibleNotes,
+                                    sort = activeSort,
+                                    titleOf = { it.title },
+                                    idOf = { it.id },
+                                    favourites = favourites,
+                                    favKind = "NOTE",
+                                ) { note ->
+                                    NoteRow(
+                                        note = note,
+                                        isFavourite = VaultUiPrefs.favouriteKey("NOTE", note.id) in favourites,
+                                        onToggleFavourite = { toggleFav("NOTE", note.id) },
+                                        onOpen = { onOpenNote(note.id) },
                                     )
                                 }
                             }
@@ -912,12 +979,14 @@ private fun SearchResultsList(
     visiblePasswords: List<PasswordEntry>,
     visibleIds: List<IdEntry>,
     visibleDocs: List<DocumentEntry>,
+    visibleNotes: List<SecureNoteEntry>,
     listState: LazyListState,
     favourites: Set<String>,
     onToggleFavourite: (String, Long) -> Unit,
     onOpenCard: (Long) -> Unit,
     onOpenPassword: (Long) -> Unit,
     onOpenId: (Long) -> Unit,
+    onOpenNote: (Long) -> Unit,
     onOpenDoc: (DocumentEntry) -> Unit,
 ) {
     LazyColumn(
@@ -937,6 +1006,9 @@ private fun SearchResultsList(
         }
         val (favDocs, restDocs) = visibleDocs.partition {
             VaultUiPrefs.favouriteKey("DOC", it.id) in favourites
+        }
+        val (favNotes, restNotes) = visibleNotes.partition {
+            VaultUiPrefs.favouriteKey("NOTE", it.id) in favourites
         }
         if (visibleCards.isNotEmpty()) {
             stickyHeader { VaultSectionHeader("Cards · ${visibleCards.size}") }
@@ -1025,6 +1097,28 @@ private fun SearchResultsList(
                     onDelete = null, // delete lives in the Docs category
                     isFavourite = false,
                     onToggleFavourite = { onToggleFavourite("DOC", doc.id) },
+                )
+            }
+        }
+        if (visibleNotes.isNotEmpty()) {
+            stickyHeader { VaultSectionHeader("Notes · ${visibleNotes.size}") }
+            if (favNotes.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+                items(favNotes, key = { "n${it.id}" }) { note ->
+                    NoteRow(
+                        note = note,
+                        isFavourite = true,
+                        onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
+                        onOpen = { onOpenNote(note.id) },
+                    )
+                }
+            }
+            items(restNotes, key = { "n${it.id}" }) { note ->
+                NoteRow(
+                    note = note,
+                    isFavourite = false,
+                    onToggleFavourite = { onToggleFavourite("NOTE", note.id) },
+                    onOpen = { onOpenNote(note.id) },
                 )
             }
         }
@@ -1310,6 +1404,68 @@ private fun LoginRow(
                 modifier = Modifier.size(36.dp),
             ) {
                 Icon(Icons.Filled.Key, contentDescription = "Copy password")
+            }
+        }
+    }
+}
+
+/** Compact note row: initial tile, title, first-line body preview, copy. */
+@Composable
+private fun NoteRow(
+    note: SecureNoteEntry,
+    isFavourite: Boolean,
+    onToggleFavourite: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val context = LocalContext.current
+    androidx.compose.material3.Card(
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .clickable { onOpen() },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    note.title.firstOrNull()?.uppercaseChar()?.toString() ?: "?",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(note.title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    note.body.lineSequence().firstOrNull { it.isNotBlank() }?.trim() ?: "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FavouriteStar(
+                isFavourite = isFavourite,
+                onToggle = onToggleFavourite,
+                description = note.title,
+            )
+            IconButton(
+                onClick = { Clipboard.copy(context, "Note", note.body) },
+                enabled = note.body.isNotBlank(),
+                modifier = Modifier.size(36.dp),
+            ) {
+                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy note")
             }
         }
     }

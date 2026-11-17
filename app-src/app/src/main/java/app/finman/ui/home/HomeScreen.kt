@@ -77,6 +77,8 @@ fun HomeScreen(
     onAddPassword: () -> Unit,
     onOpenId: (Long) -> Unit,
     onAddId: () -> Unit,
+    onOpenNote: (Long) -> Unit,
+    onAddNote: () -> Unit,
     onScanCard: () -> Unit,
     onLock: () -> Unit,
 ) {
@@ -88,16 +90,25 @@ fun HomeScreen(
     val currentRoute = backStackEntry?.destination?.route ?: HomeRoutes.HOME
 
     // vaultSection is the last-selected concrete category (0 Cards, 1 Logins,
-    // 2 IDs, 3 Docs): it drives the FAB and survives lock/unlock via
+    // 2 IDs, 3 Docs, 4 Notes): it drives the FAB and survives lock/unlock via
     // MainActivity's lastVaultSectionState. requestedSection is a one-shot
     // request (-1 = none): Home counters / Browse-vault cards set it so the
     // Vault tab opens directly into that category; VaultTab consumes it.
     // Restoring into the Vault tab after a lock/unlock re-opens the last
     // category; otherwise the Vault tab opens on its Categories landing.
-    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection.coerceIn(0, 3)) }
+    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection.coerceIn(0, 4)) }
     var requestedSection by rememberSaveable {
-        mutableIntStateOf(if (initialTab == HomeRoutes.VAULT) initialVaultSection.coerceIn(0, 3) else -1)
+        mutableIntStateOf(if (initialTab == HomeRoutes.VAULT) initialVaultSection.coerceIn(0, 4) else -1)
     }
+    // Vault tab taps always reset to the Categories landing (item 6): every
+    // bottom-nav tap on Vault bumps vaultResetToken, and VaultTab clears its
+    // open category when the token changes. A pending deep-link request
+    // (requestedSection != -1, set by Home counters / Browse-vault cards)
+    // wins instead — the reset is skipped so the deep link still opens its
+    // category. Lock/unlock restore is untouched: it goes through
+    // initialTab/initialVaultSection, not selectTab, so it still re-opens
+    // the last category.
+    var vaultResetToken by rememberSaveable { mutableIntStateOf(0) }
 
     // Restore the tab the user was on before a lock/unlock cycle.
     LaunchedEffect(Unit) {
@@ -113,6 +124,10 @@ fun HomeScreen(
     LaunchedEffect(vaultSection) { onVaultSectionChanged(vaultSection) }
 
     fun selectTab(tab: BottomTab) {
+        if (tab == BottomTab.VAULT && requestedSection == -1) {
+            // Plain Vault tap (no pending deep link): reset to the landing.
+            vaultResetToken++
+        }
         tabNav.navigate(tab.route) {
             popUpTo(HomeRoutes.HOME) { saveState = true }
             launchSingleTop = true
@@ -166,6 +181,8 @@ fun HomeScreen(
                             0 -> onAddCard()
                             1 -> onAddPassword()
                             2 -> onAddId()
+                            3 -> PickTriggerRegistry.pick()
+                            4 -> onAddNote()
                             else -> PickTriggerRegistry.pick()
                         }
                     },
@@ -189,6 +206,7 @@ fun HomeScreen(
                     onAddCard = onAddCard,
                     onAddPassword = onAddPassword,
                     onAddId = onAddId,
+                    onAddNote = onAddNote,
                     onOpenSettings = { selectTab(BottomTab.SETTINGS) },
                     onOpenVaultSection = { section ->
                         vaultSection = section
@@ -198,6 +216,7 @@ fun HomeScreen(
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,
                     onOpenId = onOpenId,
+                    onOpenNote = onOpenNote,
                     onOpenDoc = ::openDoc,
                 )
             }
@@ -205,10 +224,12 @@ fun HomeScreen(
                 VaultTab(
                     requestedSection = requestedSection,
                     onRequestedSectionConsumed = { requestedSection = -1 },
+                    resetToken = vaultResetToken,
                     onSectionChange = { vaultSection = it },
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,
                     onOpenId = onOpenId,
+                    onOpenNote = onOpenNote,
                     onOpenDoc = ::openDoc,
                     onShowMessage = ::showMessage,
                 )

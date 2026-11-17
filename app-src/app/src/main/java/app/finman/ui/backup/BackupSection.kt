@@ -128,7 +128,7 @@ fun BackupSection() {
             if (op != PendingOp.NONE) execute(op, pass, account)
         } catch (e: ApiException) {
             status = "Sign-in failed (${e.statusCode}). " +
-                "The app needs an OAuth client in Google Cloud Console."
+                "Needs a Google Cloud OAuth client."
             pendingOp = PendingOp.NONE
         }
     }
@@ -164,7 +164,7 @@ fun BackupSection() {
         }
         Spacer(Modifier.height(4.dp))
         Text(
-            "Export a file after adding cards — a backup is only as fresh as your last export.",
+            "Backups are only as fresh as your last export.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -173,8 +173,7 @@ fun BackupSection() {
         Text(
             "Encrypted with a backup passphrase (Argon2id). " +
                 "Lose the passphrase = lose the backup. " +
-                "Optional: it needs a Google Cloud OAuth client for this app, " +
-                "and sign-in may fail if that isn't set up.",
+                "Needs a Google Cloud OAuth client — sign-in may fail without one.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -307,7 +308,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                     icon = Icons.Filled.Lock,
                     title = "PIN",
                     subtitle = if (pinSet) "A PIN is set"
-                    else "Not set up — unlock with a 4–8 digit PIN",
+                    else "Not set up",
                     trailing = {
                         if (pinSet) {
                             TextButton(onClick = { pinFlow = PinFlow.CHANGE }) { Text("Change") }
@@ -323,7 +324,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Timer,
                     title = "Auto-lock",
-                    subtitle = "Lock the vault after leaving the app.",
+                    subtitle = "Locks when you leave the app.",
                     trailing = {
                         Text(
                             LockPolicy.labelFor(lockTimeout),
@@ -338,7 +339,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                     SettingsRow(
                         icon = Icons.Filled.VisibilityOff,
                         title = "Allow screenshots",
-                        subtitle = "Debug builds only — for sharing UI feedback.",
+                        subtitle = "Debug builds only.",
                         trailing = {
                             Switch(
                                 checked = screenshotsAllowed,
@@ -357,8 +358,8 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Key,
                     title = "Autofill service",
-                    subtitle = if (autofillOn) "Active — FinMan fills logins and cards."
-                    else "FinMan is not the autofill service yet.",
+                    subtitle = if (autofillOn) "Active — fills logins and cards."
+                    else "Not the autofill service yet.",
                     subtitleColor = if (autofillOn) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     trailing = {
@@ -376,9 +377,9 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 )
                 Text(
                     if (autofillWindow == Long.MAX_VALUE) {
-                        "Fills logins and cards until the vault locks."
+                        "Fills until the vault locks."
                     } else {
-                        "Fills logins and cards for ${AutofillSession.labelFor(autofillWindow).lowercase()} after each vault unlock."
+                        "Fills for ${AutofillSession.labelFor(autofillWindow).lowercase()} after each unlock."
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -390,7 +391,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Save,
                     title = "Ask to save logins",
-                    subtitle = "After signing in on a website or in an app, offer to save the login — or update it when the password changed.",
+                    subtitle = "Offer to save or update logins after signing in.",
                     trailing = {
                         Switch(
                             checked = savePromptEnabled,
@@ -405,7 +406,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Timer,
                     title = "Autofill session",
-                    subtitle = "How long filling stays available after unlocking.",
+                    subtitle = "How long filling stays on after unlocking.",
                     trailing = {
                         Text(
                             AutofillSession.labelFor(autofillWindow),
@@ -419,7 +420,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.ContentCopy,
                     title = "Clear clipboard",
-                    subtitle = "Copied passwords and card numbers are cleared after this long.",
+                    subtitle = "Copied passwords clear after this long.",
                     trailing = {
                         Text(
                             ClipboardClearPrefs.labelFor(clearDelay),
@@ -435,74 +436,80 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Palette,
                     title = "Theme",
-                    subtitle = "System follows your phone — dark phones get Deep Black. Light, Dark or Deep Black forces it.",
+                    subtitle = "System follows your phone; the rest force a theme.",
                 )
-                Spacer(Modifier.height(4.dp))
-                ThemeMode.entries.forEach { mode ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { ThemePrefs.setMode(context, mode) }
-                            .padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(
-                            selected = themeSettings.mode == mode,
-                            onClick = { ThemePrefs.setMode(context, mode) },
-                        )
-                        Text(
-                            themeModeLabel(mode),
-                            modifier = Modifier.padding(start = 8.dp),
-                        )
-                    }
-                }
-                FieldSpacer()
-                Text("Accent", fontWeight = FontWeight.Medium)
                 Spacer(Modifier.height(8.dp))
-                // All 8 accents, from ThemeAccent.entries — never hardcoded,
-                // so a future accent shows up here automatically. Swatches
-                // use themeAccentColor for the theme actually in effect.
-                ThemeAccent.entries.chunked(4).forEach { rowAccents ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        rowAccents.forEach { accent ->
-                            val selected = themeSettings.accent == accent
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable { ThemePrefs.setAccent(context, accent) }
-                                    .padding(vertical = 4.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .background(
-                                            themeAccentColor(accent, effectiveDark),
-                                            CircleShape,
-                                        )
-                                        .then(
-                                            if (selected) Modifier.border(
-                                                2.dp,
-                                                MaterialTheme.colorScheme.onSurface,
-                                                CircleShape,
-                                            ) else Modifier,
-                                        ),
+                // Compact mode picker: one row of 4 selectable pills instead
+                // of 4 radio rows. Built from plain Row/Box so it doesn't
+                // depend on a segmented-button component existing in this
+                // BOM. Selected pill is filled with the primary colour.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ThemeMode.entries.forEach { mode ->
+                        val selected = themeSettings.mode == mode
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    RoundedCornerShape(18.dp),
                                 )
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    themeAccentLabel(accent),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (selected) MaterialTheme.colorScheme.onSurface
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                                .clickable { ThemePrefs.setMode(context, mode) }
+                                .padding(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                themeModeLabel(mode),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontWeight = if (selected) FontWeight.Bold
+                                else FontWeight.Normal,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary
+                                else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                            )
                         }
-                        repeat(4 - rowAccents.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                // Compact accent picker: one row of 8 dots, no per-accent
+                // labels — a single line below names the selected accent.
+                // Dots use themeAccentColor for the theme actually in
+                // effect; the selected dot is larger with a primary ring.
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ThemeAccent.entries.forEach { accent ->
+                        val selected = themeSettings.accent == accent
+                        Box(
+                            modifier = Modifier
+                                .size(if (selected) 32.dp else 28.dp)
+                                .background(
+                                    themeAccentColor(accent, effectiveDark),
+                                    CircleShape,
+                                )
+                                .then(
+                                    if (selected) Modifier.border(
+                                        2.dp,
+                                        MaterialTheme.colorScheme.primary,
+                                        CircleShape,
+                                    ) else Modifier,
+                                )
+                                .clickable { ThemePrefs.setAccent(context, accent) },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Accent: ${themeAccentLabel(themeSettings.accent)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
 
             SettingsSection("Vault & data") {
@@ -510,7 +517,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 FieldSpacer()
                 Text("Backup file (no Google account needed)", fontWeight = FontWeight.Medium)
                 Text(
-                    "Encrypted with your backup passphrase. Save it to Drive/Files yourself.",
+                    "Encrypted with your passphrase. Save it yourself.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -532,7 +539,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 FieldSpacer()
                 Text("Import from another password manager", fontWeight = FontWeight.Medium)
                 Text(
-                    "One-time task — bring logins and cards over, then delete the export.",
+                    "One-time import — delete the export after.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -544,7 +551,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Info,
                     title = "FinMan 0.3.0",
-                    subtitle = "Offline-first encrypted vault. Your data never leaves this phone except for encrypted backups you trigger.",
+                    subtitle = "Encrypted on this phone. Only leaves it in backups you trigger.",
                 )
                 FieldSpacer()
                 SettingsRow(
@@ -564,7 +571,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Help,
                     title = "Help",
-                    subtitle = "FinMan has no account and no support inbox — everything is stored encrypted on this phone. If autofill or backup isn't working, check the Autofill and Vault & data sections above.",
+                    subtitle = "No account, no support inbox. Autofill or backup not working? Check those sections above.",
                 )
             }
             Spacer(Modifier.height(24.dp))
