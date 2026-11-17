@@ -3,7 +3,12 @@ package app.finman.ui.components
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -15,6 +20,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -54,7 +61,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.finman.data.PasswordEntry
+import app.finman.ui.theme.skeletonBaseColor
+import app.finman.ui.theme.vaultSharedBounds
+import app.finman.ui.theme.vaultSharedElement
 import app.finman.util.Clipboard
+import com.valentinilk.shimmer.shimmer
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -389,13 +400,96 @@ fun EmptyListHint(
 }
 
 @Composable
-fun ScreenTitle(text: String) {
+fun ScreenTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(bottom = 16.dp),
+        modifier = modifier.padding(bottom = 16.dp),
     )
+}
+
+/**
+ * Skeleton rows shown while the vault loads after unlock (DESIGN_LANGUAGE.md
+ * §3). Modifier order rule (library requirement): `.shimmer()` BEFORE
+ * `.background()` — it affects all subsequent modifiers and children.
+ * Base colour comes from [skeletonBaseColor] (light 0xFFE3E3E3, dark
+ * 0xFF2A2A2A, deep black 0xFF1E1E1E via the scheme tokens).
+ */
+@Composable
+fun VaultSkeletonList(rows: Int = 6) {
+    val base = skeletonBaseColor()
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    ) {
+        repeat(rows) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .shimmer()
+                        .background(base, CircleShape),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.6f)
+                            .height(14.dp)
+                            .shimmer()
+                            .background(base, RoundedCornerShape(4.dp)),
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.4f)
+                            .height(12.dp)
+                            .shimmer()
+                            .background(base, RoundedCornerShape(4.dp)),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Skeleton for the Home stat strip: four grey tiles in the same 64dp row. */
+@Composable
+fun StatStripSkeleton() {
+    val base = skeletonBaseColor()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceEvenly,
+    ) {
+        repeat(4) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 36.dp, height = 14.dp)
+                        .shimmer()
+                        .background(base, RoundedCornerShape(4.dp)),
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(width = 28.dp, height = 10.dp)
+                        .shimmer()
+                        .background(base, RoundedCornerShape(4.dp)),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -459,6 +553,7 @@ fun DetailHeaderRow(
  * edit saved elsewhere refreshes this screen on return. [onShare] shares
  * non-secret metadata only; null hides the share button.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun VaultDetailScaffold(
     title: String,
@@ -469,15 +564,39 @@ fun VaultDetailScaffold(
     deleteMessage: String,
     snackbarHostState: SnackbarHostState,
     onShare: (() -> Unit)? = null,
+    // Shared-transition wiring (DESIGN_LANGUAGE.md §2): when both scopes
+    // and a key are supplied, the detail root shares bounds with the item
+    // row ("vault-item-{id}") and the title shares with the row title
+    // ("vault-title-{id}"). Null = no shared element (edit screens and
+    // any future caller that doesn't navigate from a row).
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+    sharedBoundsKey: Any? = null,
+    sharedElementKey: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
+    val titleModifier =
+        if (sharedTransitionScope != null && animatedVisibilityScope != null && sharedElementKey != null) {
+            sharedTransitionScope.vaultSharedElement(animatedVisibilityScope, sharedElementKey)
+        } else {
+            Modifier
+        }
+    // Shared bounds for the whole detail root (applied below, after
+    // fillMaxSize, so the full screen animates out of the item row).
+    val sharedBoundsModifier =
+        if (sharedTransitionScope != null && animatedVisibilityScope != null && sharedBoundsKey != null) {
+            sharedTransitionScope.vaultSharedBounds(animatedVisibilityScope, sharedBoundsKey)
+        } else {
+            Modifier
+        }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .then(sharedBoundsModifier)
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
                 .padding(16.dp),
@@ -488,7 +607,7 @@ fun VaultDetailScaffold(
                 onDeleteRequest = { confirmDelete = true },
                 onShare = onShare,
             )
-            ScreenTitle(title)
+            ScreenTitle(title, modifier = titleModifier)
             content()
         }
     }

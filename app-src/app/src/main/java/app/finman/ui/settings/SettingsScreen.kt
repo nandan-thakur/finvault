@@ -550,7 +550,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
             SettingsSection("About") {
                 SettingsRow(
                     icon = Icons.Filled.Info,
-                    title = "FinVault 0.3.1",
+                    title = "FinVault 0.3.2",
                     subtitle = "Encrypted on this phone. Only leaves it in backups you trigger.",
                 )
                 FieldSpacer()

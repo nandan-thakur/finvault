@@ -1,5 +1,8 @@
 package app.finman.ui.home
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -58,6 +61,10 @@ import app.finman.data.DocumentEntry
 import app.finman.ui.docs.PickTriggerRegistry
 import app.finman.ui.docs.openDocument
 import app.finman.ui.settings.SettingsScreen
+import app.finman.ui.theme.ScreenEnter
+import app.finman.ui.theme.ScreenExit
+import app.finman.ui.theme.ScreenPopEnter
+import app.finman.ui.theme.ScreenPopExit
 import kotlinx.coroutines.launch
 
 /** Nested tab routes. MainActivity keeps the last one across lock/unlock. */
@@ -80,9 +87,15 @@ private enum class BottomTab(val route: String, val title: String, val icon: Ima
  * switches preserve scroll position via saveState/restoreState.
  * Docs lives inside Vault as its 4th segment; there is no Money tab.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
+    // Shared-transition scope from MainActivity's SharedTransitionLayout
+    // plus this destination's AnimatedVisibilityScope: both travel down
+    // to VaultTab so item rows can share elements with the detail
+    // screens (DESIGN_LANGUAGE.md §2).
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     initialTab: String = HomeRoutes.HOME,
     initialVaultSection: Int = 0,
     onTabChanged: (String) -> Unit = {},
@@ -233,6 +246,10 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
+            enterTransition = { ScreenEnter },
+            exitTransition = { ScreenExit },
+            popEnterTransition = { ScreenPopEnter },
+            popExitTransition = { ScreenPopExit },
         ) {
             composable(HomeRoutes.HOME) {
                 HomeTab(
@@ -256,6 +273,8 @@ fun HomeScreen(
             }
             composable(HomeRoutes.VAULT) {
                 VaultTab(
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                     requestedSection = requestedSection,
                     onRequestedSectionConsumed = { requestedSection = -1 },
                     resetToken = vaultResetToken,

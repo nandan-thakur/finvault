@@ -1,5 +1,8 @@
 package app.finman.ui.notes
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,11 +46,15 @@ import kotlinx.coroutines.launch
  * not a credential, so — unlike logins and IDs, whose share is metadata
  * only — there is nothing secret to withhold from the share itself.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun NoteDetailScreen(
     noteId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    // Shared-transition wiring from MainActivity (DESIGN_LANGUAGE.md §2).
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -77,6 +84,10 @@ fun NoteDetailScreen(
 
     VaultDetailScaffold(
         title = entry?.title ?: "Loading…",
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        sharedBoundsKey = "vault-item-$noteId",
+        sharedElementKey = "vault-title-$noteId",
         onBack = onBack,
         onEdit = onEdit,
         onShare = shareNote,

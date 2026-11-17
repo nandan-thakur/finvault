@@ -1,5 +1,8 @@
 package app.finman.ui.passwords
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,11 +63,15 @@ import kotlin.math.log2
  * offers Snackbar Undo (re-insert with the original id); only after the
  * Snackbar times out do we navigate back.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun PasswordDetailScreen(
     passwordId: Long,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    // Shared-transition wiring from MainActivity (DESIGN_LANGUAGE.md §2).
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -95,6 +102,10 @@ fun PasswordDetailScreen(
 
     VaultDetailScaffold(
         title = entry?.title ?: "Loading…",
+        sharedTransitionScope = sharedTransitionScope,
+        animatedVisibilityScope = animatedVisibilityScope,
+        sharedBoundsKey = "vault-item-$passwordId",
+        sharedElementKey = "vault-title-$passwordId",
         onBack = onBack,
         onEdit = onEdit,
         onShare = shareLogin,
