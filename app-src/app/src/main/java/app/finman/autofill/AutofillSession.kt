@@ -26,6 +26,7 @@ object AutofillSession {
     private const val PREFS = "finman_autofill"
     private const val KEY_UNTIL = "until"
     private const val KEY_WINDOW_MS = "window_ms"
+    private const val KEY_SAVE_PROMPT_ENABLED = "save_prompt_enabled"
     private const val DEFAULT_WINDOW_MS = 15 * 60 * 1000L
 
     val WINDOW_OPTIONS = listOf(
@@ -43,6 +44,19 @@ object AutofillSession {
 
     fun setWindowMs(context: Context, ms: Long) {
         prefs(context).edit().putLong(KEY_WINDOW_MS, ms).apply()
+    }
+
+    /**
+     * Whether the "Save this login?" prompt is offered after a login in a
+     * browser or app. Default ON. The Settings UI row for this lives in
+     * SettingsScreen; the autofill service reads it here (see
+     * FinManAutofillService.onSaveRequest and its SaveInfo wiring).
+     */
+    fun isSavePromptEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_SAVE_PROMPT_ENABLED, true)
+
+    fun setSavePromptEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_SAVE_PROMPT_ENABLED, enabled).apply()
     }
 
     fun labelFor(ms: Long): String =

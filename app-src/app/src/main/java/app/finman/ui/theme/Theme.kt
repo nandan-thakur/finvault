@@ -214,8 +214,11 @@ fun FinManTheme(
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 /** Accent colour. Only the four primary tokens change; the rest of the
- *  green base scheme (surfaces, containers, text) is untouched. */
-enum class ThemeAccent { GREEN, BLUE, PLUM }
+ *  green base scheme (surfaces, containers, text) is untouched.
+ *  The first three entries must keep their names and order: stored
+ *  preferences save the enum name, so renaming/reordering them would
+ *  break existing installs. */
+enum class ThemeAccent { GREEN, BLUE, PLUM, TEAL, AMBER, CORAL, VIOLET, PINK }
 
 data class ThemeSettings(val mode: ThemeMode, val accent: ThemeAccent)
 
@@ -269,43 +272,87 @@ object ThemePrefs {
 }
 
 /**
+ * The accent's primary colour for the given mode. [colorSchemeFor] uses
+ * this for `primary` (and the opposite mode's value for `inversePrimary`),
+ * so a swatch built from this can never drift from the theme itself.
+ * Light primaries are deep tones (white text reads on them); dark
+ * primaries are light tints (they read on the dark background).
+ */
+fun themeAccentColor(accent: ThemeAccent, darkTheme: Boolean): Color = when (accent) {
+    ThemeAccent.GREEN -> if (darkTheme) Color(0xFF8ED4AF) else Color(0xFF1B6B4A)
+    ThemeAccent.BLUE -> if (darkTheme) Color(0xFF90CAF9) else Color(0xFF1565C0)
+    ThemeAccent.PLUM -> if (darkTheme) Color(0xFFD0BCFF) else Color(0xFF6A3D9A)
+    ThemeAccent.TEAL -> if (darkTheme) Color(0xFF4CDADA) else Color(0xFF00696D)
+    ThemeAccent.AMBER -> if (darkTheme) Color(0xFFFFB951) else Color(0xFF7A5900)
+    ThemeAccent.CORAL -> if (darkTheme) Color(0xFFFFB4A3) else Color(0xFF8F2D1F)
+    ThemeAccent.VIOLET -> if (darkTheme) Color(0xFFC8C2FF) else Color(0xFF5A4FCF)
+    ThemeAccent.PINK -> if (darkTheme) Color(0xFFFFB0D0) else Color(0xFF8E2C68)
+}
+
+/** Display label for an accent, e.g. for the Settings swatch picker. */
+fun themeAccentLabel(accent: ThemeAccent): String = when (accent) {
+    ThemeAccent.GREEN -> "Green"
+    ThemeAccent.BLUE -> "Blue"
+    ThemeAccent.PLUM -> "Plum"
+    ThemeAccent.TEAL -> "Teal"
+    ThemeAccent.AMBER -> "Amber"
+    ThemeAccent.CORAL -> "Coral"
+    ThemeAccent.VIOLET -> "Violet"
+    ThemeAccent.PINK -> "Pink"
+}
+
+/**
  * Base green scheme with the accent tokens overridden. GREEN is the
- * current scheme verbatim; BLUE / PLUM only swap primary,
- * primaryContainer, onPrimaryContainer and inversePrimary.
+ * current scheme verbatim; every other accent swaps primary,
+ * primaryContainer, onPrimaryContainer and inversePrimary. Containers
+ * follow the M3 tonal steps (light: pale container / near-black text;
+ * dark: deep container / pale text) so the text always contrasts.
  */
 private fun colorSchemeFor(darkTheme: Boolean, accent: ThemeAccent): ColorScheme {
     val base = if (darkTheme) DarkColors else LightColors
-    return when (accent) {
-        ThemeAccent.GREEN -> base
+    if (accent == ThemeAccent.GREEN) return base
+    val (primaryContainer, onPrimaryContainer) = when (accent) {
+        ThemeAccent.GREEN -> Color(0xFFA9F0CB) to Color(0xFF00210F) // unreachable, GREEN returns above
         ThemeAccent.BLUE -> if (darkTheme) {
-            base.copy(
-                primary = Color(0xFF90CAF9),
-                primaryContainer = Color(0xFF0D47A1),
-                onPrimaryContainer = Color(0xFFBBDEFB),
-                inversePrimary = Color(0xFF1565C0),
-            )
+            Color(0xFF0D47A1) to Color(0xFFBBDEFB)
         } else {
-            base.copy(
-                primary = Color(0xFF1565C0),
-                primaryContainer = Color(0xFFBBDEFB),
-                onPrimaryContainer = Color(0xFF001D35),
-                inversePrimary = Color(0xFF90CAF9),
-            )
+            Color(0xFFBBDEFB) to Color(0xFF001D35)
         }
         ThemeAccent.PLUM -> if (darkTheme) {
-            base.copy(
-                primary = Color(0xFFD0BCFF),
-                primaryContainer = Color(0xFF4A148C),
-                onPrimaryContainer = Color(0xFFE9D5FF),
-                inversePrimary = Color(0xFF6A3D9A),
-            )
+            Color(0xFF4A148C) to Color(0xFFE9D5FF)
         } else {
-            base.copy(
-                primary = Color(0xFF6A3D9A),
-                primaryContainer = Color(0xFFE9D5FF),
-                onPrimaryContainer = Color(0xFF2A0A4A),
-                inversePrimary = Color(0xFFD0BCFF),
-            )
+            Color(0xFFE9D5FF) to Color(0xFF2A0A4A)
+        }
+        ThemeAccent.TEAL -> if (darkTheme) {
+            Color(0xFF004F52) to Color(0xFF6FF7F6)
+        } else {
+            Color(0xFF6FF7F6) to Color(0xFF002020)
+        }
+        ThemeAccent.AMBER -> if (darkTheme) {
+            Color(0xFF5C4300) to Color(0xFFFFDE9E)
+        } else {
+            Color(0xFFFFDE9E) to Color(0xFF261900)
+        }
+        ThemeAccent.CORAL -> if (darkTheme) {
+            Color(0xFF5F1B11) to Color(0xFFFFDAD2)
+        } else {
+            Color(0xFFFFDAD2) to Color(0xFF3A0A04)
+        }
+        ThemeAccent.VIOLET -> if (darkTheme) {
+            Color(0xFF40359E) to Color(0xFFE3DFFF)
+        } else {
+            Color(0xFFE3DFFF) to Color(0xFF1B0F5E)
+        }
+        ThemeAccent.PINK -> if (darkTheme) {
+            Color(0xFF5F2B47) to Color(0xFFFFD8E8)
+        } else {
+            Color(0xFFFFD8E8) to Color(0xFF3D0026)
         }
     }
+    return base.copy(
+        primary = themeAccentColor(accent, darkTheme),
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
+        inversePrimary = themeAccentColor(accent, !darkTheme),
+    )
 }

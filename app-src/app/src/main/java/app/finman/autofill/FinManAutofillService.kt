@@ -9,6 +9,7 @@ import android.service.autofill.FillCallback
 import android.service.autofill.FillRequest
 import android.service.autofill.FillResponse
 import android.service.autofill.SaveCallback
+import android.service.autofill.SaveInfo
 import android.service.autofill.SaveRequest
 import android.text.InputType
 import android.view.View
@@ -33,9 +34,9 @@ import kotlinx.coroutines.runBlocking
  * - [EXTRA_AUTOFILL_SAVE]*: set on the save-confirm intent from
  *   [onSaveRequest]. MainActivity should show a "Save this login?"
  *   confirmation prefilled with the values and insert a [PasswordEntry]
- *   only on confirmation. Until MainActivity handles these extras, the
- *   save prompt opens the app without saving (see the note in
- *   [onSaveRequest]).
+ *   only on confirmation — or update the entry named by
+ *   [EXTRA_AUTOFILL_SAVE_UPDATE_ID] when the username already exists for
+ *   that site with a different password ("Update saved login?").
  */
 const val EXTRA_AUTOFILL_AUTH_REQUEST = "app.finman.autofill.AUTH_REQUEST"
 const val EXTRA_AUTOFILL_SAVE = "app.finman.autofill.SAVE"
@@ -43,6 +44,8 @@ const val EXTRA_AUTOFILL_SAVE_TITLE = "app.finman.autofill.SAVE_TITLE"
 const val EXTRA_AUTOFILL_SAVE_USERNAME = "app.finman.autofill.SAVE_USERNAME"
 const val EXTRA_AUTOFILL_SAVE_PASSWORD = "app.finman.autofill.SAVE_PASSWORD"
 const val EXTRA_AUTOFILL_SAVE_DOMAIN = "app.finman.autofill.SAVE_DOMAIN"
+/** Id of the existing entry to update, or -1 when this is a brand-new login. */
+const val EXTRA_AUTOFILL_SAVE_UPDATE_ID = "app.finman.autofill.SAVE_UPDATE_ID"
 
 /**
  * System autofill for logins and payment cards from the FinMan vault.
@@ -122,6 +125,18 @@ class FinManAutofillService : AutofillService() {
         }
 
         val response = FillResponse.Builder()
+        // SaveInfo is what makes the framework call onSaveRequest at all:
+        // without it, a typed login is never offered for saving (see the
+        // note on onSaveRequest). Password is the only required id so
+        // password-only / two-step logins still trigger; the username is
+        // optional so an empty username field can't suppress the prompt.
+        // FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE matters for browsers and apps
+        // that navigate away from the login screen inside the same
+        // activity (Chrome after sign-in): without it the save only fires
+        // when the whole activity finishes, which may never happen.
+        if (passwordField != null && AutofillSession.isSavePromptEnabled(context)) {
+            response.setSaveInfo(loginSaveInfo(usernameField?.id, passwordField.id))
+        }
         runBlocking {
             val db = FinManDatabase.get(context)
             if (passwordField != null) {
@@ -161,17 +176,30 @@ class FinManAutofillService : AutofillService() {
     /**
      * "Save this password?" support. The typed values are read from the
      * save request's structure; if an identical login is already stored,
-     * the request just succeeds silently (no duplicate). Otherwise the
-     * system is asked to launch MainActivity with the [EXTRA_AUTOFILL_SAVE]
+     * the request just succeeds silently (no duplicate). If the username
+     * already exists for the same site/app with a different password, the
+     * existing entry's id is passed along so MainActivity offers an
+     * UPDATE instead of inserting a second entry. Otherwise the system
+     * is asked to launch MainActivity with the [EXTRA_AUTOFILL_SAVE]
      * extras so the user can confirm the save there — the service never
      * writes a credential without the user confirming it.
      *
-     * Follow-up (not this file): MainActivity must handle the
-     * [EXTRA_AUTOFILL_SAVE] extras with a confirm-and-insert UI. Until it
-     * does, tapping the save prompt opens the app without saving.
+     * Root-cause note (UX round 3): the framework only ever calls this
+     * when a [FillResponse] returned for the fill session carries a
+     * [SaveInfo] — and no response built here ever set one, so this whole
+     * path was dead code. [handleFillRequest] and [lockedResponse] now set
+     * SaveInfo on their responses (see [loginSaveInfo]).
+     *
+     * When the save prompt is disabled in Settings
+     * ([AutofillSession.isSavePromptEnabled]) this succeeds silently with
+     * no prompt, and no SaveInfo is attached in the first place.
      */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
         try {
+            if (!AutofillSession.isSavePromptEnabled(applicationContext)) {
+                callback.onSuccess()
+                return
+            }
             val structure = request.fillContexts.lastOrNull()?.structure
                 ?: return callback.onFailure("No structure to save")
             val fields = mutableListOf<DetectedField>()
@@ -194,17 +222,31 @@ class FinManAutofillService : AutofillService() {
             val title = webDomain ?: pkg.substringAfterLast('.').ifEmpty { pkg }
             val domain = webDomain ?: pkg
 
-            val alreadySaved = runBlocking {
-                val entries = FinManDatabase.get(applicationContext).vaultDao().getAllPasswords()
-                entries.any {
-                    it.username == username && it.password == password &&
-                        (webDomain == null || matchesDomain(it, webDomain) || matchesApp(it, pkg))
-                }
+            val entries = runBlocking {
+                FinManDatabase.get(applicationContext).vaultDao().getAllPasswords()
+            }
+            // Same-site test, shared by both branches below: in a browser
+            // the web domain is authoritative, in an app the package name.
+            // (Previously the exact-match branch skipped the site test
+            // entirely for apps, while MainActivity's confirm deduped on
+            // username+password only — the two disagreed, so the same
+            // credentials reused on a second site were silently dropped
+            // after the user tapped Save.)
+            val sameSite = { e: PasswordEntry ->
+                if (webDomain != null) matchesDomain(e, webDomain) else matchesApp(e, pkg)
+            }
+            val alreadySaved = entries.any {
+                it.username == username && it.password == password && sameSite(it)
             }
             if (alreadySaved) {
                 callback.onSuccess()
                 return
             }
+            // Same username for this site/app, different password: offer an
+            // update of that entry instead of a duplicate.
+            val updateId = entries.firstOrNull {
+                it.username == username && it.password != password && sameSite(it)
+            }?.id ?: -1L
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 putExtra(EXTRA_AUTOFILL_SAVE, true)
@@ -212,6 +254,7 @@ class FinManAutofillService : AutofillService() {
                 putExtra(EXTRA_AUTOFILL_SAVE_USERNAME, username)
                 putExtra(EXTRA_AUTOFILL_SAVE_PASSWORD, password)
                 putExtra(EXTRA_AUTOFILL_SAVE_DOMAIN, domain)
+                putExtra(EXTRA_AUTOFILL_SAVE_UPDATE_ID, updateId)
             }
             val sender = android.app.PendingIntent.getActivity(
                 applicationContext, 1, intent,
@@ -224,6 +267,28 @@ class FinManAutofillService : AutofillService() {
     }
 
     // ---- helpers ----
+
+    /**
+     * SaveInfo for a login form: the password field is the only required
+     * id (it must be non-empty and changed for the framework to fire
+     * onSaveRequest), the username is optional so an empty username field
+     * can't suppress the prompt. FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE makes
+     * the save fire as soon as the login screen goes away — browsers and
+     * apps navigate to a new screen inside the same activity after
+     * sign-in, so waiting for the activity to finish (the default) would
+     * often mean the save never fires.
+     */
+    private fun loginSaveInfo(usernameId: AutofillId?, passwordId: AutofillId): SaveInfo {
+        val type = if (usernameId != null) {
+            SaveInfo.SAVE_DATA_TYPE_USERNAME or SaveInfo.SAVE_DATA_TYPE_PASSWORD
+        } else {
+            SaveInfo.SAVE_DATA_TYPE_PASSWORD
+        }
+        val builder = SaveInfo.Builder(type, arrayOf(passwordId))
+            .setFlags(SaveInfo.FLAG_SAVE_ON_ALL_VIEWS_INVISIBLE)
+        if (usernameId != null) builder.setOptionalIds(arrayOf(usernameId))
+        return builder.build()
+    }
 
     private fun dataset(
         context: android.content.Context,
@@ -261,6 +326,10 @@ class FinManAutofillService : AutofillService() {
      * Shown when the vault is locked: tapping it runs the small biometric
      * unlock and returns straight to the form (see [EXTRA_AUTOFILL_AUTH_REQUEST]).
      * It no longer just opens the whole app and strands the user there.
+     * SaveInfo is attached too when a login form was detected: a first
+     * login typed while locked should still be offered for saving —
+     * onSaveRequest fires on submit and MainActivity shows the prompt
+     * once the user unlocks.
      */
     private fun lockedResponse(
         context: android.content.Context,
@@ -268,6 +337,15 @@ class FinManAutofillService : AutofillService() {
     ): FillResponse {
         val response = FillResponse.Builder()
         val target = fields.firstOrNull { it.isPassword || it.isCardNumber } ?: return response.build()
+        val passwordField = fields.firstOrNull { it.isPassword }
+        val usernameField = fields.firstOrNull { it.isUsername }
+            ?: passwordField?.let { pw ->
+                fields.filter { it.isText && !it.isPassword }
+                    .lastOrNull { fields.indexOf(it) < fields.indexOf(pw) }
+            }
+        if (passwordField != null && AutofillSession.isSavePromptEnabled(context)) {
+            response.setSaveInfo(loginSaveInfo(usernameField?.id, passwordField.id))
+        }
         val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
             setTextViewText(R.id.text, "Unlock FinMan to autofill")
         }

@@ -66,6 +66,7 @@ import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
+import app.finman.ui.components.passwordHealth
 import app.finman.ui.docs.DocumentPickerHost
 import app.finman.ui.docs.PickTriggerRegistry
 import app.finman.util.Clipboard
@@ -224,6 +225,7 @@ fun HomeTab(
             .sortedByDescending { it.createdAt }
             .take(8)
     }
+    val health = remember(passwords) { passwordHealth(passwords) }
     val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && docs.isEmpty()
 
     Column(
@@ -340,6 +342,47 @@ fun HomeTab(
         }
 
         Spacer(Modifier.height(16.dp))
+        // Password health, computed locally from the vault in memory:
+        // reused / weak / short logins. No breach check, nothing sent anywhere.
+        // Tap jumps to the Vault Logins list to review.
+        if (passwords.isNotEmpty()) {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpenVaultSection(1) },
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Password health", fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    if (health.reused == 0 && health.weak == 0 && health.short == 0) {
+                        Text(
+                            "No reused, weak or short passwords.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Text(
+                            "${health.reused} reused · ${health.weak} weak · ${health.short} short",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            "Tap to review your logins.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Checked on this phone only.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
         SecurityBanner(onOpenSettings = onOpenSettings)
         FirstRunChecklist(
             hasVaultItems = cards.isNotEmpty() || passwords.isNotEmpty() ||

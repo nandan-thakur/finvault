@@ -214,7 +214,7 @@ fun HomeScreen(
                 )
             }
             composable(HomeRoutes.SETTINGS) {
-                SettingsScreen(showBack = false)
+                SettingsScreen(showBack = false, onLock = onLock)
             }
         }
     }
