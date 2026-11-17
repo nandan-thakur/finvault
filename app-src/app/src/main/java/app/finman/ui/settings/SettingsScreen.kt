@@ -86,8 +86,10 @@ import app.finman.ui.components.GroupedCard
 import app.finman.ui.theme.ThemeAccent
 import app.finman.ui.theme.ThemeMode
 import app.finman.ui.theme.ThemePrefs
+import app.finman.ui.theme.isEffectivelyDark
 import app.finman.ui.theme.themeAccentColor
 import app.finman.ui.theme.themeAccentLabel
+import app.finman.ui.theme.themeModeLabel
 import app.finman.util.ClipboardClearPrefs
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
@@ -162,12 +164,9 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
     var clearSheetOpen by remember { mutableStateOf(false) }
     val themeSettings by ThemePrefs.flow(context).collectAsState()
     // Accent swatches must match the theme actually in effect, not just the
-    // system one: a forced Light/Dark mode changes which swatch colour is live.
-    val effectiveDark = when (themeSettings.mode) {
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-    }
+    // system one: a forced Light/Dark/Deep Black mode changes which swatch
+    // colour is live. Deep Black counts as dark for swatch colours.
+    val effectiveDark = themeSettings.mode.isEffectivelyDark(isSystemInDarkTheme())
     // Vault summary for the header: live counts + last backup.
     val db = remember { FinManDatabase.get(context) }
     val summaryCards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
@@ -436,7 +435,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 SettingsRow(
                     icon = Icons.Filled.Palette,
                     title = "Theme",
-                    subtitle = "System follows your phone; Light or Dark forces it.",
+                    subtitle = "System follows your phone — dark phones get Deep Black. Light, Dark or Deep Black forces it.",
                 )
                 Spacer(Modifier.height(4.dp))
                 ThemeMode.entries.forEach { mode ->
@@ -452,11 +451,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                             onClick = { ThemePrefs.setMode(context, mode) },
                         )
                         Text(
-                            when (mode) {
-                                ThemeMode.SYSTEM -> "System"
-                                ThemeMode.LIGHT -> "Light"
-                                ThemeMode.DARK -> "Dark"
-                            },
+                            themeModeLabel(mode),
                             modifier = Modifier.padding(start = 8.dp),
                         )
                     }

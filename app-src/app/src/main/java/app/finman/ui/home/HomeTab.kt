@@ -4,11 +4,13 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -238,21 +241,65 @@ fun HomeTab(
         DocumentPickerHost()
         Spacer(Modifier.height(8.dp))
 
-        // Vault health — counters are tappable and jump to Vault → that type.
+        // Vault summary — a compact surface-toned strip, not a coloured
+        // block: four tappable stat tiles (icon + count + label) separated
+        // by hairline vertical dividers. Same flat Card as the Quick-add /
+        // Browse-vault cards (elevation 0, hairline outlineVariant border);
+        // the accent only colours the small icons. Each tile jumps to
+        // Vault → that category (0 Cards, 1 Logins, 2 IDs, 3 Docs).
         Card(
             modifier = Modifier.fillMaxWidth(),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            border = BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+            ),
         ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Vault", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(8.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    StatChip("${cards.size}", "Cards") { onOpenVaultSection(0) }
-                    StatChip("${passwords.size}", "Logins") { onOpenVaultSection(1) }
-                    StatChip("${ids.size}", "IDs") { onOpenVaultSection(2) }
-                    StatChip("${docs.size}", "Docs") { onOpenVaultSection(3) }
-                }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VaultStatTile(
+                    icon = Icons.Filled.CreditCard,
+                    count = cards.size,
+                    label = "Cards",
+                    modifier = Modifier.weight(1f),
+                ) { onOpenVaultSection(0) }
+                VerticalDivider(
+                    modifier = Modifier.height(36.dp),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+                VaultStatTile(
+                    icon = Icons.Filled.Key,
+                    count = passwords.size,
+                    label = "Logins",
+                    modifier = Modifier.weight(1f),
+                ) { onOpenVaultSection(1) }
+                VerticalDivider(
+                    modifier = Modifier.height(36.dp),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+                VaultStatTile(
+                    icon = Icons.Filled.Badge,
+                    count = ids.size,
+                    label = "IDs",
+                    modifier = Modifier.weight(1f),
+                ) { onOpenVaultSection(2) }
+                VerticalDivider(
+                    modifier = Modifier.height(36.dp),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+                VaultStatTile(
+                    icon = Icons.Filled.Description,
+                    count = docs.size,
+                    label = "Docs",
+                    modifier = Modifier.weight(1f),
+                ) { onOpenVaultSection(3) }
             }
         }
 
@@ -502,16 +549,43 @@ private fun HomeGridCard(
     }
 }
 
+/**
+ * One tile of the Home vault-summary strip: a small primary-tinted icon
+ * beside the live count, with the category label underneath. Tapping it
+ * jumps to Vault → that category. Count is onSurface and the label is
+ * onSurfaceVariant, so the accent appears only in the icon.
+ */
 @Composable
-private fun StatChip(value: String, label: String, onClick: () -> Unit) {
+private fun VaultStatTile(
+    icon: ImageVector,
+    count: Int,
+    label: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        modifier = Modifier
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxHeight()
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
     ) {
-        Text(value, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text(label, style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text("$count", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        }
+        Text(
+            label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
