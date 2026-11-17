@@ -49,10 +49,10 @@ import kotlinx.coroutines.flow.asStateFlow
  * with tonalElevation 0 no overlay is ever applied.
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF1B6B4A),
+    primary = Color(0xFF4F7A63),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFA9F0CB),
-    onPrimaryContainer = Color(0xFF00210F),
+    primaryContainer = Color(0xFFDCEBE0),
+    onPrimaryContainer = Color(0xFF1E332A),
     secondary = Color(0xFF5A5A5A),
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE0E0E0),
@@ -82,15 +82,15 @@ private val LightColors = lightColorScheme(
     outlineVariant = Color(0xFFC6C6C6),
     inverseSurface = Color(0xFF2E2E2E),
     inverseOnSurface = Color(0xFFF1F1F1),
-    inversePrimary = Color(0xFF8ED4AF),
+    inversePrimary = Color(0xFFA8CDB4),
     scrim = Color(0xFF000000),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF8ED4AF),
-    onPrimary = Color(0xFF003825),
-    primaryContainer = Color(0xFF00522F),
-    onPrimaryContainer = Color(0xFFA9F0CB),
+    primary = Color(0xFFA8CDB4),
+    onPrimary = Color(0xFF1E332A),
+    primaryContainer = Color(0xFF2E4A3A),
+    onPrimaryContainer = Color(0xFFDCEBE0),
     secondary = Color(0xFFC0C0C0),
     onSecondary = Color(0xFF262626),
     secondaryContainer = Color(0xFF383838),
@@ -120,7 +120,7 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF444444),
     inverseSurface = Color(0xFFE3E3E3),
     inverseOnSurface = Color(0xFF1A1A1A),
-    inversePrimary = Color(0xFF1B6B4A),
+    inversePrimary = Color(0xFF4F7A63),
     scrim = Color(0xFF000000),
 )
 
@@ -133,10 +133,10 @@ private val DarkColors = darkColorScheme(
  * like the other schemes.
  */
 private val DeepBlackColors = darkColorScheme(
-    primary = Color(0xFF8ED4AF),
-    onPrimary = Color(0xFF003825),
-    primaryContainer = Color(0xFF00522F),
-    onPrimaryContainer = Color(0xFFA9F0CB),
+    primary = Color(0xFFA8CDB4),
+    onPrimary = Color(0xFF1E332A),
+    primaryContainer = Color(0xFF2E4A3A),
+    onPrimaryContainer = Color(0xFFDCEBE0),
     secondary = Color(0xFFC6C6C6),
     onSecondary = Color(0xFF1A1A1A),
     secondaryContainer = Color(0xFF242424),
@@ -166,7 +166,7 @@ private val DeepBlackColors = darkColorScheme(
     outlineVariant = Color(0xFF333333),
     inverseSurface = Color(0xFFE8E8E8),
     inverseOnSurface = Color(0xFF111111),
-    inversePrimary = Color(0xFF1B6B4A),
+    inversePrimary = Color(0xFF4F7A63),
     scrim = Color(0xFF000000),
 )
 
@@ -366,18 +366,20 @@ object ThemePrefs {
  * The accent's primary colour for the given mode. [colorSchemeFor] uses
  * this for `primary` (and the opposite mode's value for `inversePrimary`),
  * so a swatch built from this can never drift from the theme itself.
- * Light primaries are deep tones (white text reads on them); dark
- * primaries are light tints (they read on the dark background).
+ * Round 7: all accents are muted matte/pastel tones — soft, desaturated,
+ * low-glare — instead of the old saturated primaries. Light primaries are
+ * muted mid-tones (white text still reads on them, ~4.5:1 or better);
+ * dark primaries are soft pastel tints.
  */
 fun themeAccentColor(accent: ThemeAccent, darkTheme: Boolean): Color = when (accent) {
-    ThemeAccent.GREEN -> if (darkTheme) Color(0xFF8ED4AF) else Color(0xFF1B6B4A)
-    ThemeAccent.BLUE -> if (darkTheme) Color(0xFF90CAF9) else Color(0xFF1565C0)
-    ThemeAccent.PLUM -> if (darkTheme) Color(0xFFD0BCFF) else Color(0xFF6A3D9A)
-    ThemeAccent.TEAL -> if (darkTheme) Color(0xFF4CDADA) else Color(0xFF00696D)
-    ThemeAccent.AMBER -> if (darkTheme) Color(0xFFFFB951) else Color(0xFF7A5900)
-    ThemeAccent.CORAL -> if (darkTheme) Color(0xFFFFB4A3) else Color(0xFF8F2D1F)
-    ThemeAccent.VIOLET -> if (darkTheme) Color(0xFFC8C2FF) else Color(0xFF5A4FCF)
-    ThemeAccent.PINK -> if (darkTheme) Color(0xFFFFB0D0) else Color(0xFF8E2C68)
+    ThemeAccent.GREEN -> if (darkTheme) Color(0xFFA8CDB4) else Color(0xFF4F7A63)
+    ThemeAccent.BLUE -> if (darkTheme) Color(0xFFA9C6DE) else Color(0xFF52779E)
+    ThemeAccent.PLUM -> if (darkTheme) Color(0xFFCDB2DA) else Color(0xFF7D5E8C)
+    ThemeAccent.TEAL -> if (darkTheme) Color(0xFFA3CCC8) else Color(0xFF4E7D7A)
+    ThemeAccent.AMBER -> if (darkTheme) Color(0xFFD9BE8C) else Color(0xFF8A6D3B)
+    ThemeAccent.CORAL -> if (darkTheme) Color(0xFFDDB3A4) else Color(0xFF9A5B4A)
+    ThemeAccent.VIOLET -> if (darkTheme) Color(0xFFC2BBDD) else Color(0xFF6B6394)
+    ThemeAccent.PINK -> if (darkTheme) Color(0xFFD6AFBE) else Color(0xFF96687C)
 }
 
 /** Display label for an accent, e.g. for the Settings swatch picker. */
@@ -416,44 +418,44 @@ private fun colorSchemeFor(darkTheme: Boolean, deepBlack: Boolean, accent: Theme
     // onPrimaryContainer); light onPrimary is white for every accent.
     val (primaryContainer, onPrimaryContainer, onPrimary) = when (accent) {
         ThemeAccent.GREEN -> Triple(
-            Color(0xFFA9F0CB),
-            Color(0xFF00210F),
-            Color(0xFF003825),
+            Color(0xFFDCEBE0),
+            Color(0xFF1E332A),
+            Color(0xFF1E332A),
         ) // unreachable, GREEN returns above
         ThemeAccent.BLUE -> if (darkTheme) {
-            Triple(Color(0xFF0D47A1), Color(0xFFBBDEFB), Color(0xFF001D35))
+            Triple(Color(0xFF2F4557), Color(0xFFDCE8F2), Color(0xFF1F3448))
         } else {
-            Triple(Color(0xFFBBDEFB), Color(0xFF001D35), Color(0xFFFFFFFF))
+            Triple(Color(0xFFDCE8F2), Color(0xFF1F3448), Color(0xFFFFFFFF))
         }
         ThemeAccent.PLUM -> if (darkTheme) {
-            Triple(Color(0xFF4A148C), Color(0xFFE9D5FF), Color(0xFF2A0A4A))
+            Triple(Color(0xFF463152), Color(0xFFEADFF0), Color(0xFF35203F))
         } else {
-            Triple(Color(0xFFE9D5FF), Color(0xFF2A0A4A), Color(0xFFFFFFFF))
+            Triple(Color(0xFFEADFF0), Color(0xFF35203F), Color(0xFFFFFFFF))
         }
         ThemeAccent.TEAL -> if (darkTheme) {
-            Triple(Color(0xFF004F52), Color(0xFF6FF7F6), Color(0xFF002020))
+            Triple(Color(0xFF2C4845), Color(0xFFD9EAE7), Color(0xFF1C3331))
         } else {
-            Triple(Color(0xFF6FF7F6), Color(0xFF002020), Color(0xFFFFFFFF))
+            Triple(Color(0xFFD9EAE7), Color(0xFF1C3331), Color(0xFFFFFFFF))
         }
         ThemeAccent.AMBER -> if (darkTheme) {
-            Triple(Color(0xFF5C4300), Color(0xFFFFDE9E), Color(0xFF261900))
+            Triple(Color(0xFF4D3F22), Color(0xFFF0E6CF), Color(0xFF3A2E15))
         } else {
-            Triple(Color(0xFFFFDE9E), Color(0xFF261900), Color(0xFFFFFFFF))
+            Triple(Color(0xFFF0E6CF), Color(0xFF3A2E15), Color(0xFFFFFFFF))
         }
         ThemeAccent.CORAL -> if (darkTheme) {
-            Triple(Color(0xFF5F1B11), Color(0xFFFFDAD2), Color(0xFF3A0A04))
+            Triple(Color(0xFF513228), Color(0xFFF2DDD4), Color(0xFF3D231B))
         } else {
-            Triple(Color(0xFFFFDAD2), Color(0xFF3A0A04), Color(0xFFFFFFFF))
+            Triple(Color(0xFFF2DDD4), Color(0xFF3D231B), Color(0xFFFFFFFF))
         }
         ThemeAccent.VIOLET -> if (darkTheme) {
-            Triple(Color(0xFF40359E), Color(0xFFE3DFFF), Color(0xFF1B0F5E))
+            Triple(Color(0xFF3E3854), Color(0xFFE4E0F2), Color(0xFF2A2544))
         } else {
-            Triple(Color(0xFFE3DFFF), Color(0xFF1B0F5E), Color(0xFFFFFFFF))
+            Triple(Color(0xFFE4E0F2), Color(0xFF2A2544), Color(0xFFFFFFFF))
         }
         ThemeAccent.PINK -> if (darkTheme) {
-            Triple(Color(0xFF5F2B47), Color(0xFFFFD8E8), Color(0xFF3D0026))
+            Triple(Color(0xFF4F3542), Color(0xFFF0DCE4), Color(0xFF3B2430))
         } else {
-            Triple(Color(0xFFFFD8E8), Color(0xFF3D0026), Color(0xFFFFFFFF))
+            Triple(Color(0xFFF0DCE4), Color(0xFF3B2430), Color(0xFFFFFFFF))
         }
     }
     return base.copy(

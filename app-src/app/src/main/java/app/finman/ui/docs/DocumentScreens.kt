@@ -109,6 +109,12 @@ val DOCUMENT_CATEGORIES = listOf("ID Proof", "Card Scan", "Statement", "Bill", "
 fun DocumentsTab(
     modifier: Modifier = Modifier,
     onShowMessage: (String) -> Unit = {},
+    /** Round 7: when true, launch the file picker once this tab is composed
+     *  (the Vault landing's add-chooser requests a document while this tab
+     *  is not composed, so [PickTriggerRegistry.pick] would otherwise be a
+     *  no-op). Consumed via [onAutoPickConsumed]. */
+    autoPick: Boolean = false,
+    onAutoPickConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).documentDao() }
@@ -150,6 +156,15 @@ fun DocumentsTab(
             }
         },
     )
+    // Declared after DocumentPickerHost, so the host's registration into
+    // PickTriggerRegistry (DisposableEffect) has already run by the time
+    // this effect fires.
+    LaunchedEffect(autoPick) {
+        if (autoPick) {
+            PickTriggerRegistry.pick()
+            onAutoPickConsumed()
+        }
+    }
 
     val categories = remember(docs) {
         listOf("All") + DOCUMENT_CATEGORIES.filter { c -> docs.any { it.category == c } }

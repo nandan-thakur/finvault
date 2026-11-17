@@ -1,26 +1,40 @@
 package app.finman.ui.home
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Badge
+import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,6 +79,7 @@ private enum class BottomTab(val route: String, val title: String, val icon: Ima
  * switches preserve scroll position via saveState/restoreState.
  * Docs lives inside Vault as its 4th segment; there is no Money tab.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     initialTab: String = HomeRoutes.HOME,
@@ -109,6 +124,18 @@ fun HomeScreen(
     // initialTab/initialVaultSection, not selectTab, so it still re-opens
     // the last category.
     var vaultResetToken by rememberSaveable { mutableIntStateOf(0) }
+    // Whether the Vault tab is currently on its Categories landing (true)
+    // or inside a category list (false): VaultTab reports -1 via
+    // onSectionChange when it returns to the landing. The FAB on the
+    // landing opens the add-chooser; inside a category it adds that
+    // category's type directly. Starts true unless restoring straight
+    // into a category after a lock/unlock cycle (initialTab == VAULT).
+    var vaultAtLanding by rememberSaveable { mutableStateOf(initialTab != HomeRoutes.VAULT) }
+    var showAddChooser by rememberSaveable { mutableStateOf(false) }
+    // One-shot: the chooser's Document row asks VaultTab to open the file
+    // picker once the Docs tab is composed.
+    var pendingDocPick by rememberSaveable { mutableStateOf(false) }
+    val chooserSheetState = rememberModalBottomSheetState()
 
     // Restore the tab the user was on before a lock/unlock cycle.
     LaunchedEffect(Unit) {
@@ -177,13 +204,19 @@ fun HomeScreen(
             if (currentRoute == HomeRoutes.VAULT) {
                 FloatingActionButton(
                     onClick = {
-                        when (vaultSection) {
-                            0 -> onAddCard()
-                            1 -> onAddPassword()
-                            2 -> onAddId()
-                            3 -> PickTriggerRegistry.pick()
-                            4 -> onAddNote()
-                            else -> PickTriggerRegistry.pick()
+                        if (vaultAtLanding) {
+                            // Categories landing: ask what to create instead
+                            // of always opening add-credit-card.
+                            showAddChooser = true
+                        } else {
+                            when (vaultSection) {
+                                0 -> onAddCard()
+                                1 -> onAddPassword()
+                                2 -> onAddId()
+                                3 -> PickTriggerRegistry.pick()
+                                4 -> onAddNote()
+                                else -> PickTriggerRegistry.pick()
+                            }
                         }
                     },
                 ) {
@@ -225,18 +258,122 @@ fun HomeScreen(
                     requestedSection = requestedSection,
                     onRequestedSectionConsumed = { requestedSection = -1 },
                     resetToken = vaultResetToken,
-                    onSectionChange = { vaultSection = it },
+                    onSectionChange = { section ->
+                        if (section >= 0) {
+                            vaultSection = section
+                            vaultAtLanding = false
+                        } else {
+                            // -1: back on the Categories landing.
+                            vaultAtLanding = true
+                        }
+                    },
                     onOpenCard = onOpenCard,
                     onOpenPassword = onOpenPassword,
                     onOpenId = onOpenId,
                     onOpenNote = onOpenNote,
                     onOpenDoc = ::openDoc,
                     onShowMessage = ::showMessage,
+                    autoPickDoc = pendingDocPick,
+                    onDocPickConsumed = { pendingDocPick = false },
                 )
             }
             composable(HomeRoutes.SETTINGS) {
                 SettingsScreen(showBack = false, onLock = onLock)
             }
+        }
+        if (showAddChooser) {
+            ModalBottomSheet(
+                onDismissRequest = { showAddChooser = false },
+                sheetState = chooserSheetState,
+            ) {
+                AddChooserSheet(
+                    onPickCard = { showAddChooser = false; onAddCard() },
+                    onPickLogin = { showAddChooser = false; onAddPassword() },
+                    onPickId = { showAddChooser = false; onAddId() },
+                    onPickDoc = {
+                        showAddChooser = false
+                        // Document has no edit screen: open the Docs
+                        // category and launch its file picker once the tab
+                        // is composed (see VaultTab autoPickDoc).
+                        vaultSection = 3
+                        requestedSection = 3
+                        pendingDocPick = true
+                        selectTab(BottomTab.VAULT)
+                    },
+                    onPickNote = { showAddChooser = false; onAddNote() },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * "What to create?" chooser for the Vault landing's + button (round 7):
+ * one row per vault type, each opening that type's existing create flow.
+ * Inside a category list the FAB still adds that category's type
+ * directly — this sheet only appears on the Categories landing.
+ */
+@Composable
+private fun AddChooserSheet(
+    onPickCard: () -> Unit,
+    onPickLogin: () -> Unit,
+    onPickId: () -> Unit,
+    onPickDoc: () -> Unit,
+    onPickNote: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 32.dp),
+    ) {
+        Text(
+            "Add to vault",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        AddChooserRow(Icons.Filled.CreditCard, "Credit Card", "Add a card", onPickCard)
+        AddChooserRow(Icons.Filled.Key, "Login", "Save a username and password", onPickLogin)
+        AddChooserRow(Icons.Filled.Badge, "ID", "Add an ID document", onPickId)
+        AddChooserRow(
+            Icons.Filled.Description,
+            "Document",
+            "Pick a file to store encrypted",
+            onPickDoc,
+        )
+        AddChooserRow(Icons.Filled.NoteAlt, "Note", "Write a secure note", onPickNote)
+    }
+}
+
+@Composable
+private fun AddChooserRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Bold)
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
