@@ -50,8 +50,8 @@ object BackupCrypto {
 
     /** Throws on wrong passphrase (GCM tag mismatch) or corrupt data. */
     fun decrypt(blob: ByteArray, passphrase: String): ByteArray {
-        require(blob.size > MAGIC.size + SALT_BYTES + NONCE_BYTES) { "Not a FinMan backup" }
-        require(blob.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) { "Not a FinMan backup" }
+        require(blob.size > MAGIC.size + SALT_BYTES + NONCE_BYTES) { "Not a FinVault backup" }
+        require(blob.copyOfRange(0, MAGIC.size).contentEquals(MAGIC)) { "Not a FinVault backup" }
         val salt = blob.copyOfRange(MAGIC.size, MAGIC.size + SALT_BYTES)
         val nonce = blob.copyOfRange(MAGIC.size + SALT_BYTES, MAGIC.size + SALT_BYTES + NONCE_BYTES)
         val ct = blob.copyOfRange(MAGIC.size + SALT_BYTES + NONCE_BYTES, blob.size)

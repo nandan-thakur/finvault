@@ -23,7 +23,7 @@ import java.io.ByteArrayOutputStream
  * surfaces the raw error so it's diagnosable.
  */
 object DriveBackupManager {
-    private const val BACKUP_NAME = "finman-backup.enc"
+    private const val BACKUP_NAME = "finvault-backup.enc"
 
     fun signInOptions(): GoogleSignInOptions =
         GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -40,17 +40,23 @@ object DriveBackupManager {
         )
         credential.selectedAccount = account.account
         return Drive.Builder(AndroidHttp.newCompatibleTransport(), GsonFactory.getDefaultInstance(), credential)
-            .setApplicationName("FinMan")
+            .setApplicationName("FinVault")
             .build()
     }
 
+    // New backups use BACKUP_NAME ("finvault-backup.enc"); fall back to the
+    // pre-rename name so a Drive backup made before the rename still restores.
+    // backup() updates by file id, so an old file keeps updating in place.
     private fun findBackup(drive: Drive): File? {
-        val list = drive.files().list()
-            .setSpaces("appDataFolder")
-            .setQ("name = '$BACKUP_NAME' and trashed = false")
-            .setFields("files(id, name, modifiedTime, size)")
-            .execute()
-        return list.files.firstOrNull()
+        for (name in listOf(BACKUP_NAME, "finman-backup.enc")) {
+            val list = drive.files().list()
+                .setSpaces("appDataFolder")
+                .setQ("name = '$name' and trashed = false")
+                .setFields("files(id, name, modifiedTime, size)")
+                .execute()
+            list.files.firstOrNull()?.let { return it }
+        }
+        return null
     }
 
     /** Encrypts the DB file and uploads it. Returns a human-readable result. */
@@ -81,7 +87,7 @@ object DriveBackupManager {
     /** Downloads and decrypts the backup, replacing the local vault. */
     fun restore(context: Context, account: GoogleSignInAccount, passphrase: String): String {
         val drive = drive(context, account)
-        val existing = findBackup(drive) ?: throw IllegalStateException("No FinMan backup found in Drive.")
+        val existing = findBackup(drive) ?: throw IllegalStateException("No FinVault backup found in Drive.")
         val out = ByteArrayOutputStream()
         drive.files().get(existing.id).executeMediaAndDownloadTo(out)
         val plain = try {

@@ -1,7 +1,7 @@
 # Disabled Money code — archived, not compiled
 
 Archived 16 November 2026. Money Management (Money tab, transactions, and
-statement parsing) was removed from Finman so Finman becomes a dedicated,
+statement parsing) was removed from FinVault so FinVault becomes a dedicated,
 local-first Personal Security & Identity Vault (Cards, Logins, IDs, Docs).
 
 This code is preserved here for the later port to Finfolio (the wealth

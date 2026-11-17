@@ -46,7 +46,7 @@ object BiometricHelper {
 
     fun authenticate(
         activity: FragmentActivity,
-        title: String = "Unlock FinMan",
+        title: String = "Unlock FinVault",
         subtitle: String = "Verify it's you to open your vault",
         onSuccess: () -> Unit,
         onError: (message: String) -> Unit,

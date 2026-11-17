@@ -98,7 +98,7 @@ class FinManAutofillService : AutofillService() {
             handleFillRequest(request, callback)
         } catch (e: Exception) {
             // Never crash the system autofill flow; just decline.
-            runCatching { callback.onFailure("FinMan autofill error") }
+            runCatching { callback.onFailure("FinVault autofill error") }
         }
     }
 
@@ -297,7 +297,7 @@ class FinManAutofillService : AutofillService() {
             )
             callback.onSuccess(sender.intentSender)
         } catch (e: Exception) {
-            runCatching { callback.onFailure("FinMan save error") }
+            runCatching { callback.onFailure("FinVault save error") }
         }
     }
 
@@ -354,7 +354,7 @@ class FinManAutofillService : AutofillService() {
         inline: InlineState?,
     ): Dataset? {
         val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
-            setTextViewText(R.id.text, "No matching login in FinMan — tap to add one")
+            setTextViewText(R.id.text, "No matching login in FinVault — tap to add one")
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -396,7 +396,7 @@ class FinManAutofillService : AutofillService() {
             response.setSaveInfo(loginSaveInfo(usernameField?.id, passwordField.id))
         }
         val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
-            setTextViewText(R.id.text, "Unlock FinMan to autofill")
+            setTextViewText(R.id.text, "Unlock FinVault to autofill")
         }
         val intent = Intent(context, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -410,7 +410,7 @@ class FinManAutofillService : AutofillService() {
             Dataset.Builder(presentation)
                 .setValue(target.id, AutofillValue.forText(""))
                 .setAuthentication(sender.intentSender)
-                .withInline(inline?.presentation(context, "Unlock FinMan", "Tap to autofill"))
+                .withInline(inline?.presentation(context, "Unlock FinVault", "Tap to autofill"))
                 .build(),
         )
         return response.build()

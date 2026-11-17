@@ -550,7 +550,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
             SettingsSection("About") {
                 SettingsRow(
                     icon = Icons.Filled.Info,
-                    title = "FinMan 0.3.0",
+                    title = "FinVault 0.3.1",
                     subtitle = "Encrypted on this phone. Only leaves it in backups you trigger.",
                 )
                 FieldSpacer()
@@ -674,7 +674,7 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 exportPassphrase = pass
                 val stamp = DateTimeFormatter.ofPattern("yyyyMMdd-HHmm")
                     .format(java.time.LocalDateTime.now())
-                exportPicker.launch("finman-backup-$stamp.enc")
+                exportPicker.launch("finvault-backup-$stamp.enc")
             },
         )
     }

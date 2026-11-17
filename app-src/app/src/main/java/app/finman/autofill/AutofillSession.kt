@@ -3,7 +3,7 @@ package app.finman.autofill
 import android.content.Context
 import android.provider.Settings
 
-/** True when the user picked FinMan as the system autofill service. */
+/** True when the user picked FinVault as the system autofill service. */
 fun isAutofillEnabled(context: Context): Boolean {
     val svc = Settings.Secure.getString(context.contentResolver, "autofill_service")
     return svc != null && svc.contains(context.packageName)
@@ -13,7 +13,7 @@ fun isAutofillEnabled(context: Context): Boolean {
  * Autofill is allowed for a window after the vault is unlocked with
  * biometrics. The vault DB is closed on background/lock, so the autofill
  * service reopens it only inside this window — outside it, the service shows
- * an "Unlock FinMan" entry that just brings the app forward.
+ * an "Unlock FinVault" entry that just brings the app forward.
  *
  * MVP trade-off: inside the window, filling needs no per-prompt biometric.
  *
