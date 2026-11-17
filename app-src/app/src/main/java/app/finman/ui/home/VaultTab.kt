@@ -1467,7 +1467,7 @@ private fun NotesGrid(
         state = gridState,
         contentPadding = PaddingValues(top = 12.dp, bottom = VaultFabClearance),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalItemSpacing = 8.dp,
         modifier = Modifier.fillMaxSize(),
     ) {
         if (pinned.isNotEmpty()) {
