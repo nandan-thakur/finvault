@@ -36,6 +36,6 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: finman-debug-apk
+          name: finvault-debug-apk
           path: app-src/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
