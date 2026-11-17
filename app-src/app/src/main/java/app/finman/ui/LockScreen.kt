@@ -33,6 +33,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.fragment.app.FragmentActivity
+import app.finman.security.BiometricHelper
 import app.finman.security.PinManager
 import app.finman.ui.theme.FinSpacing
 import kotlinx.coroutines.delay
@@ -43,24 +45,33 @@ private const val PIN_COOLDOWN_MS = 30_000L
 /**
  * Shown whenever the vault is locked.
  *
- * With a PIN set, the PIN pad is the primary unlock: digits auto-verify
- * once [PinManager.pinLength] digits are entered, and "Use fingerprint"
- * offers the biometric prompt instead. The pad is never whole-screen
- * tappable — tapping must not fire biometrics by accident. After 5
- * consecutive wrong PINs the pad locks for 30 seconds.
+ * Fingerprint first: when a PIN is set AND a strong biometric is enrolled,
+ * the biometric prompt auto-fires once as soon as this screen appears, with
+ * the PIN pad underneath as the fallback — cancelling the prompt (or a
+ * biometric error / lockout) simply reveals the pad, and "Use fingerprint"
+ * below the pad re-triggers the prompt on demand. With no PIN set, today's
+ * flow is unchanged: the prompt auto-fires once on appearance. With a PIN
+ * set but no strong biometric enrolled, the pad shows directly and no
+ * prompt is attempted (a device-PIN-only device must not get a
+ * device-credential prompt popping over the PIN pad).
  *
- * With no PIN set, today's layout is kept: brand tile, "Your vault is
- * locked", error text, Unlock button (biometric), and the whole screen
- * tappable to retry.
- *
- * If biometric fails, the screen says so in plain language and keeps the
- * raw error as a smaller detail line underneath — never a bare failure
- * message on its own.
+ * No-loop guarantee: the auto-fire lives in the single [LaunchedEffect]
+ * below, keyed on [Unit] — it runs once per appearance of this screen and
+ * never again for that appearance. The fired flag is remembered here, in
+ * [LockScreen], so it resets whenever the screen leaves composition (on
+ * unlock); a fresh lock — including the auto-lock re-lock path — gets
+ * exactly one fresh auto-fire. A cancel or error never clears the flag, so
+ * a dismissed prompt never re-fires by itself. The prompt is launched from
+ * the effect (after composition, never during it): the Oct 2026 vivo
+ * face-first crash is why this stays out of composition and out of any
+ * retry loop. This is the ONLY auto-fire path — MainActivity must not fire
+ * the prompt too, or it would appear twice.
  *
  * Unlock logic / security behaviour is unchanged: [onBiometricUnlock]
  * re-runs the BiometricHelper prompt, [onPinUnlock] runs the shared
- * unlock path. FLAG_SECURE / screenshot behaviour is untouched (owned
- * by MainActivity).
+ * unlock path. The PIN stays an app-level gate only; the SQLCipher
+ * passphrase stays Keystore-protected. FLAG_SECURE / screenshot behaviour
+ * is untouched (owned by MainActivity).
  */
 @Composable
 fun LockScreen(
@@ -69,7 +80,29 @@ fun LockScreen(
     onPinUnlock: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (PinManager.isPinSet(context)) {
+    val pinSet = PinManager.isPinSet(context)
+    // Strong biometric only — see BiometricHelper.isStrongBiometricAvailable.
+    // DEVICE_CREDENTIAL-only (device PIN/pattern, no fingerprint) is false
+    // here, so no prompt is attempted for it.
+    val fingerprintAvailable = remember {
+        val activity = context as? FragmentActivity
+        activity != null && BiometricHelper.isStrongBiometricAvailable(activity)
+    }
+    // Once-per-appearance guard (see KDoc): set on the first auto-fire and
+    // never cleared for this appearance. Reset happens by composition — this
+    // state is discarded when the screen leaves composition on unlock.
+    var autoPromptFired by remember { mutableStateOf(false) }
+    // No PIN: auto-prompt exactly as today. PIN set: auto-prompt only when
+    // a fingerprint prompt is actually possible.
+    val autoPrompt = !pinSet || fingerprintAvailable
+    LaunchedEffect(Unit) {
+        if (autoPrompt && !autoPromptFired) {
+            autoPromptFired = true
+            onBiometricUnlock()
+        }
+    }
+
+    if (pinSet) {
         PinLockScreen(error, onBiometricUnlock, onPinUnlock)
     } else {
         BiometricLockScreen(error, onBiometricUnlock)

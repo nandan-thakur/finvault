@@ -99,6 +99,14 @@ dependencies {
     // Biometric unlock
     implementation("androidx.biometric:biometric:1.1.0")
 
+    // Inline autofill (keyboard-strip suggestions): InlineSuggestionUi /
+    // UiVersions. NOTE: there is no stable 1.2.0 of this artifact — the
+    // 1.2 line stopped at 1.2.0-beta01, so 1.3.0 is the current stable.
+    // No new packaging excludes needed: the AAR's only META-INF file is
+    // META-INF/androidx/autofill/autofill/LICENSE.txt, a path unique to
+    // this artifact, so it cannot collide with another jar.
+    implementation("androidx.autofill:autofill:1.3.0")
+
     // Camera card scan: CameraX + on-device ML Kit text recognition (Play Services)
     implementation("androidx.camera:camera-core:1.3.4")
     implementation("androidx.camera:camera-camera2:1.3.4")

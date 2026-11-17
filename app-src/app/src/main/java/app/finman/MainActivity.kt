@@ -11,7 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,7 +40,6 @@ import app.finman.data.FinManDatabase
 import app.finman.data.PasswordEntry
 import app.finman.data.VaultDao
 import app.finman.security.BiometricHelper
-import app.finman.security.PinManager
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
 import kotlinx.coroutines.launch
@@ -61,8 +59,9 @@ import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
 import app.finman.ui.scan.IdScanScreen
 import app.finman.ui.theme.FinManTheme
-import app.finman.ui.theme.ThemeMode
 import app.finman.ui.theme.ThemePrefs
+import app.finman.ui.theme.isDeepBlack
+import app.finman.ui.theme.isEffectivelyDark
 
 /**
  * Single-activity app. The vault starts locked; unlocking requires biometric
@@ -163,17 +162,16 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             val theme by ThemePrefs.flow(this@MainActivity).collectAsState()
-            val darkTheme = when (theme.mode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            FinManTheme(darkTheme = darkTheme, accent = theme.accent) {
+            val systemDark = isSystemInDarkTheme()
+            val darkTheme = theme.mode.isEffectivelyDark(systemDark)
+            val deepBlack = theme.mode.isDeepBlack(systemDark)
+            FinManTheme(darkTheme = darkTheme, accent = theme.accent, deepBlack = deepBlack) {
                 // Status-bar / nav-bar icon colour follows the app theme, not
-                // a fixed value: dark icons on the light (#FBFDF8) background,
-                // light icons on the dark (#0E1512) background. A fixed
-                // isAppearanceLightStatusBars = false would leave white icons
-                // unreadable in light mode — the exact bug this fixes.
+                // a fixed value: dark icons on the light (#FCFCFC) background,
+                // light icons on the dark (#121212) and deep-black (#000000)
+                // backgrounds. Deep Black is dark, so it takes light icons.
+                // A fixed isAppearanceLightStatusBars = false would leave
+                // white icons unreadable in light mode — the exact bug this fixes.
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
                         isAppearanceLightStatusBars = !darkTheme
@@ -187,14 +185,11 @@ class MainActivity : FragmentActivity() {
                     val locked by lockedState
                     val lockError by lockErrorState
 
-                    // Auto-prompt biometric on first composition — but only
-                    // when no PIN is set. With a PIN, the pad is the primary
-                    // unlock and the user chooses whether to use fingerprint.
-                    LaunchedEffect(Unit) {
-                        if (locked && !PinManager.isPinSet(this@MainActivity)) promptUnlock()
-                    }
-
                     if (locked) {
+                        // LockScreen owns the one-shot biometric auto-prompt
+                        // (fingerprint first when a PIN is set and one is
+                        // enrolled). MainActivity must not fire it too, or
+                        // the prompt would appear twice.
                         LockScreen(
                             error = lockError,
                             onBiometricUnlock = { promptUnlock() },

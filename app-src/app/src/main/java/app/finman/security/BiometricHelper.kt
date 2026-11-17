@@ -28,6 +28,22 @@ object BiometricHelper {
     fun canAuthenticate(activity: FragmentActivity): Int =
         BiometricManager.from(activity).canAuthenticate(authenticators(activity))
 
+    /**
+     * True only when a strong biometric (fingerprint, or a class-3 face)
+     * is enrolled and usable. DEVICE_CREDENTIAL-only does NOT count:
+     * [canAuthenticate] returns BIOMETRIC_SUCCESS when only a device
+     * PIN/pattern/password is set, because the combined authenticators
+     * include DEVICE_CREDENTIAL — auto-firing on that would pop a
+     * device-credential prompt over the PIN pad instead of a fingerprint
+     * prompt. Used by the lock screen to decide whether the
+     * fingerprint-first auto-prompt applies; the prompt itself
+     * ([authenticate]) is unchanged and still allows device credential as
+     * its own fallback.
+     */
+    fun isStrongBiometricAvailable(activity: FragmentActivity): Boolean =
+        BiometricManager.from(activity).canAuthenticate(BIOMETRIC_STRONG) ==
+            BiometricManager.BIOMETRIC_SUCCESS
+
     fun authenticate(
         activity: FragmentActivity,
         title: String = "Unlock FinMan",

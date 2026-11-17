@@ -38,9 +38,11 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
@@ -116,6 +118,20 @@ fun DocumentsTab(
     var favVersion by remember { mutableIntStateOf(0) }
     val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val scope = rememberCoroutineScope()
+    // Save-to-file picker: one launcher for every doc (mime varies per doc, so
+    // the contract is "*/*" and the doc's original name is the suggested file
+    // name). The doc being saved is stashed in state when the icon is tapped
+    // and read back when the picker returns.
+    var pendingSaveDoc by remember { mutableStateOf<DocumentEntry?>(null) }
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val doc = pendingSaveDoc
+        pendingSaveDoc = null
+        if (uri == null || doc == null) return@rememberLauncherForActivityResult // user cancelled
+        scope.launch(Dispatchers.IO) {
+            val result = saveDocumentToUri(context, doc, uri)
+            withContext(Dispatchers.Main) { onShowMessage(result) }
+        }
+    }
     DocumentPickerHost(
         onPicked = { uri, name, mime, cat ->
             scope.launch(Dispatchers.IO) {
@@ -191,6 +207,11 @@ fun DocumentsTab(
                     DocumentRow(
                         doc = doc,
                         onOpen = { openDocument(context, doc)?.let(onShowMessage) },
+                        onShare = { shareDocument(context, doc)?.let(onShowMessage) },
+                        onSaveToFile = {
+                            pendingSaveDoc = doc
+                            savePicker.launch(doc.name)
+                        },
                         onDelete = { pendingDelete = doc },
                         isFavourite = VaultUiPrefs.favouriteKey("DOC", doc.id) in favourites,
                         onToggleFavourite = {
@@ -447,6 +468,8 @@ fun DocumentRow(
     onDelete: (() -> Unit)? = null,
     isFavourite: Boolean = false,
     onToggleFavourite: (() -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
+    onSaveToFile: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier
@@ -469,6 +492,16 @@ fun DocumentRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            if (onShare != null) {
+                IconButton(onClick = onShare, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Share, contentDescription = "Share ${doc.name}")
+                }
+            }
+            if (onSaveToFile != null) {
+                IconButton(onClick = onSaveToFile, modifier = Modifier.size(36.dp)) {
+                    Icon(Icons.Filled.Download, contentDescription = "Save ${doc.name} to file")
+                }
             }
             if (onToggleFavourite != null) {
                 IconButton(onClick = onToggleFavourite, modifier = Modifier.size(36.dp)) {
@@ -522,6 +555,61 @@ fun openDocument(context: android.content.Context, doc: DocumentEntry): String? 
     }
 }
 
+/**
+ * Decrypts to private cache and hands the file to another app via the system
+ * share sheet. Returns an error message when sharing fails instead of
+ * swallowing it — callers surface it (Snackbar on Home/Vault, Toast on
+ * detail screens). Returns null on success.
+ *
+ * No extra confirmation: the share sheet itself is the confirmation — the
+ * file only leaves the vault to the app the user picks there.
+ *
+ * The decrypted temp file is deliberately NOT deleted here: the receiving app
+ * reads it asynchronously, after this call returns. It is cleaned up by
+ * [FileVault.wipeCache], called on lock, like the view-temp files.
+ */
+fun shareDocument(context: android.content.Context, doc: DocumentEntry): String? {
+    return try {
+        val tmp = FileVault.decryptToCache(context, doc.storedName, doc.name)
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = doc.mimeType.ifEmpty { "*/*" }
+            putExtra(Intent.EXTRA_STREAM, uri)
+            putExtra(Intent.EXTRA_SUBJECT, doc.name)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            context.startActivity(Intent.createChooser(intent, "Share ${doc.name}"))
+        } catch (_: ActivityNotFoundException) {
+            return "No app on this phone can share “${doc.name}”."
+        }
+        null
+    } catch (e: Exception) {
+        "Couldn’t share “${doc.name}”: ${e.message ?: "decryption failed"}"
+    }
+}
+
+/**
+ * Exports a decrypted copy of [doc] to the user-chosen [uri] (from the
+ * system save picker). Returns a message for the caller to surface —
+ * success or failure. The decrypted temp file is deleted immediately in
+ * [finally]: the user chose a permanent location, so no temp copy may linger.
+ */
+fun saveDocumentToUri(context: android.content.Context, doc: DocumentEntry, uri: Uri): String {
+    var tmp: File? = null
+    return try {
+        tmp = FileVault.decryptToCache(context, doc.storedName, doc.name)
+        val out = context.contentResolver.openOutputStream(uri)
+            ?: throw IllegalStateException("couldn’t open the chosen location")
+        out.use { sink -> tmp.inputStream().use { it.copyTo(sink) } }
+        "Saved “${doc.name}”."
+    } catch (e: Exception) {
+        "Couldn’t save “${doc.name}”: ${e.message ?: "export failed"}"
+    } finally {
+        tmp?.delete()
+    }
+}
+
 /** Attachments section for card/ID detail screens. */
 @Composable
 fun AttachmentSection(ownerType: String, ownerId: Long) {
@@ -530,6 +618,20 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
     val docs by dao.observeForOwner(ownerType, ownerId).collectAsState(initial = emptyList())
     var pendingDelete by remember { mutableStateOf<DocumentEntry?>(null) }
     val scope = rememberCoroutineScope()
+    // Same save-to-file picker as the Docs list; detail screens have no
+    // Snackbar host in scope, so the result is surfaced with a Toast.
+    var pendingSaveDoc by remember { mutableStateOf<DocumentEntry?>(null) }
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
+        val doc = pendingSaveDoc
+        pendingSaveDoc = null
+        if (uri == null || doc == null) return@rememberLauncherForActivityResult // user cancelled
+        scope.launch(Dispatchers.IO) {
+            val result = saveDocumentToUri(context, doc, uri)
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, result, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
 
     DocumentPickerHost(ownerType = ownerType, ownerId = ownerId)
 
@@ -557,6 +659,15 @@ fun AttachmentSection(ownerType: String, ownerId: Long) {
                             // Detail screens have no Snackbar host in scope.
                             Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                         }
+                    },
+                    onShare = {
+                        shareDocument(context, doc)?.let { error ->
+                            Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                        }
+                    },
+                    onSaveToFile = {
+                        pendingSaveDoc = doc
+                        savePicker.launch(doc.name)
                     },
                     onDelete = { pendingDelete = doc },
                 )
