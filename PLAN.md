@@ -1,92 +1,82 @@
-# FinMan — Build Plan (working title)
+# FinVault — Build Plan
 
-Personal, offline-first Android vault + financial manager for Nandan.
-Decisions locked 2026-10-03: local encrypted storage, encrypted Google Drive
-backup, on-device AI extraction only, private GitHub repo.
+Personal, offline-first Android vault for Nandan. Kotlin + Jetpack Compose,
+minSdk 29, package `app.finman`. Private repo. Renamed from FinMan in
+November 2026. Updated 2026-11-19 to reflect the shipped fresh-UI redesign
+and the remaining release work.
 
-## 1. What we're building (three parts)
+## Current state (main @ c53d8d9, v0.3.2)
 
-### Part A — Autofill (passwords + credit cards)
-- Android `AutofillService`: fills logins (username/password) and card
-  details (number, expiry, CVV, holder name) into other apps and browsers.
-- Inline suggestions on Android 11+, unlock-required before any fill.
-- Entry-to-app matching with mismatch warnings (basic anti-phishing).
+- Vault: cards, logins, IDs, documents (encrypted files) and notes, with
+  search, sort, filters, per-category add flows and reveal/copy behind the
+  device screen lock. Card/ID/photo attachments supported.
+- Lock: fingerprint-first with PIN fallback, auto-lock, masking on timeout
+  and background, FLAG_SECURE on sensitive screens.
+- Autofill: system AutofillService for logins and cards.
+- Capture: ML Kit on-device card scan, NFC EMV tap-to-read.
+- Backup: encrypted file export/import (Argon2id passphrase); optional
+  Google Drive backup (needs one-time Google Cloud OAuth client setup).
+- Home + Vault fresh UI, theme accents (light/dark/deep-black).
+- Tests: 31 JVM tests (navigation, document picker flows, reveal/masking,
+  crypto derivation, startup) plus Roborazzi screenshot coverage.
+- CI: `FinVault validation` workflow is manual-only (Actions tab > Run
+  workflow). Nothing runs on push; no automatic Actions minutes.
+- Signed test builds install in place on Nandan's phone; the build tested
+  and approved on-device on 2026-11-19 is the current main binary.
 
-### Part B — Vault (cards, IDs, documents, files)
-- Credit/debit cards: number, expiry, CVV, holder, PIN, plus card photo.
-  Add via manual entry, camera scan (ML Kit OCR), or NFC tap
-  (EMV contactless: reads PAN + expiry, never CVV).
-- Passwords: site/app, username, password, notes. Generator included.
-- Government IDs: Aadhaar, PAN, DL, passport — photo + key fields, view/copy.
-- Files: any important document (PDF/image) stored encrypted in the vault.
-- View/copy with `FLAG_SECURE` (no screenshots/recents preview) on
-  sensitive screens; auto-lock timer; clipboard auto-clear.
+## Pending: release readiness
 
-### Part C — Financial management (statements → dashboards)
-- Import bank + credit card statement PDFs (file picker; later: Drive
-  folder watch).
-- Per-bank parsers (start: HDFC + major card issuers, generic fallback),
-  normalized into one transaction table:
-  `date, amount, merchant, category, source_account, source_card, type`.
-- Dedupe: card bill paid from bank = one transfer, not two expenses.
-- Categorization: merchant rules first, on-device learning over time.
-- Dashboards: spend by category / card / account, monthly trends,
-  top merchants — all computed on-device.
+1. **Optimized release build (R8 + resource shrinking).**
+   Current builds are signed release builds with minification and shrinking
+   off. The R8 step does not finish in the current build environment.
+   Routes: build on a machine that can complete R8 (e.g. Nandan's laptop
+   with Android Studio / Gradle), or a one-time manual CI run of the full
+   suite (bills Actions minutes — only with explicit approval). Keep rules
+   for the crypto/DB reflection paths already exist in
+   `app/proguard-rules.pro`, and the repo has release-variant instrumented
+   tests for the minified build; the optimized APK needs its own device
+   check before it replaces the testing baseline.
 
-## 2. Architecture
+2. **Production signing key.**
+   Every build so far is signed with the debug keystore committed in this
+   private repo. That keeps the certificate stable so updates install in
+   place, but it is not a production-secret signing identity.
+   Decision pending: generate a real upload key stored outside the repo.
+   Impact to plan around: switching keys changes the certificate, so the
+   existing installed app cannot be updated in place — Android requires a
+   matching cert. Vault data is device-local and Keystore keys die on
+   reinstall, so a signing change must be sequenced with a verified
+   backup/restore path (see 3) before anyone touches the installed app.
+   Staying on the current key remains a valid choice for private sideload
+   use only; it rules out Play Store distribution.
 
-- **Language/UI:** Kotlin, Jetpack Compose, minSdk 29 (Android 10+).
-- **Storage:** Room + SQLCipher. DB passphrase in Android Keystore
-  (never in code or prefs).
-- **Auth:** BiometricPrompt + device credential fallback; per-session key.
-- **OCR:** ML Kit on-device text recognition (no cloud).
-- **NFC:** IsoDep EMV read for cards.
-- **PDF:** renderer for preview; text extraction + regex parsers per bank.
-- **Charts:** Vico (Compose-native).
-- **Backup:** encrypted blob to the user's Google Drive via OAuth
-  (Drive API is available to individuals). **Gotcha:** Keystore keys die
-  on reinstall, so the backup is encrypted with a key derived from a
-  user-chosen backup passphrase (Argon2id) — restore works on a new phone.
-- **CI:** GitHub Actions builds a signed debug APK on every push;
-  Nandan installs it on his vivo X300 Pro for testing.
+3. **Backup/restore hardening.**
+   Encrypted export and Drive backup exist, but end-to-end restore onto a
+   fresh install is not yet proven reliable. This blocks any signing-key
+   switch (2) and any "just reinstall" advice. Verify and fix the restore
+   flow first, with a scripted round-trip test.
 
-## 3. Security posture (honest version)
+4. **Final verification pass.**
+   After 1–3: full test suite, a fresh-install device check (lock/unlock,
+   reveal auth, add flows per category, document picker, autofill, backup
+   export/restore), and a published (not draft) GitHub release with the
+   final APK and notes.
 
-- AES-256 at rest (SQLCipher), Keystore-held keys, biometric gate,
-  no analytics, no cloud except the encrypted Drive backup.
-- Realistic limits: a rooted/compromised device, shoulder-surfing, or a
-  weak backup passphrase defeat all of this. We document, not oversell.
+## Deferred
 
-## 4. Phases
+- Home-screen widget (explicitly postponed).
+- Drive folder auto-import of statements, statement parser tuning with
+  real samples, search tags.
 
-| Phase | Scope | Size |
-|---|---|---|
-| 0 | Toolchain (JDK/SDK/Gradle) on build VM, project scaffold, private repo, CI APK builds | S |
-| 1a | Vault core: encrypted DB (Room+SQLCipher, Keystore passphrase), biometric lock, CRUD for cards/passwords/IDs, view/copy with show-hide, auto-lock, FLAG_SECURE, clipboard auto-clear — DONE | L |
-| 1b | Vault capture: ML Kit on-device OCR scan for cards (camera + gallery), NFC EMV tap-to-read for cards, encrypted documents vault (files + card/ID attachments) — DONE | M |
-| 2 | AutofillService: logins + cards, 15-min post-unlock session — DONE | M |
-| 3 | Statement import: PDF picker, HDFC/ICICI/SBI/Axis + generic parsers (beta), normalized transactions, dedupe, categorization; dashboards: monthly spend, by-category, top merchants — DONE | L |
-| 5 | Encrypted backup: Drive API (Argon2id backup passphrase) + manual encrypted file export/import — DONE (Drive needs one-time Google Cloud OAuth client setup) | M |
-| 6 | Polish: Home tab (stats, quick actions, security checklist, recent), full Settings screen, auto-lock timeout, fixed debug keystore (stable cert/SHA-1) — DONE | M |
-| 6 | Polish: Drive folder auto-import, search/tags, statement password handling (DOB/PAN combos) | M |
+## Explicitly out of scope
 
-## 5. Collaboration loop (agreed)
-
-1. Assistant codes + builds + runs unit tests here; pushes to private repo.
-2. CI produces a debug APK per push; Nandan installs on his phone.
-3. Nandan tests, reports back with notes/screenshots/logcat.
-4. Fix, rebuild, repeat. Heavier UI/emulator testing on his VivoBook.
-
-## 6. Needs from Nandan (as phases arrive)
-
-- App name + package id confirmation (working title: FinMan).
-- Phase 3: 1–2 sample statement PDFs per bank/card to tune parsers
-  (scrubbed or real — real stays on his device, never in the repo).
-- Phase 5: Google account sign-in for Drive backup testing.
-
-## 7. Explicitly out of scope (for now)
-
-- Account Aggregator auto-sync: legally gated — FIU license requires a
-  regulated entity; individuals can't call AA APIs. PDF import is the
-  sanctioned path for a personal app.
+- Account Aggregator auto-sync (legally gated to regulated entities).
 - iOS port, family sharing, cloud sync across devices.
+- Play Store release until the signing and backup items above are resolved.
+
+## Working agreement
+
+- Changes land on a working branch with focused commits; tests and
+  screenshot checks run before any push.
+- Nandan gets a test APK first; merge to main only after his on-device OK.
+- No paid services or Actions runs without his explicit approval.
