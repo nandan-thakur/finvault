@@ -18,6 +18,11 @@ android {
         targetSdk = 34
         versionCode = 5
         versionName = "0.3.2"
+        // Instrumented tests run against the minified release build, so R8
+        // keep-rule gaps in crypto/DB paths fail on CI's emulator instead
+        // of in a user's vault.
+        testBuildType = "release"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Fixed debug keystore (base64, committed as text): every CI build signs
