@@ -5,7 +5,7 @@ minSdk 29, package `app.finman`. Private repo. Renamed from FinMan in
 November 2026. Updated 2026-11-19 to reflect the shipped fresh-UI redesign
 and the remaining release work.
 
-## Current state (main @ c53d8d9, v0.3.2)
+## Current state (app source baseline c53d8d9, v0.3.2)
 
 - Vault: cards, logins, IDs, documents (encrypted files) and notes, with
   search, sort, filters, per-category add flows and reveal/copy behind the
@@ -39,28 +39,31 @@ and the remaining release work.
 
 2. **Production signing key.**
    Every build so far is signed with the debug keystore committed in this
-   private repo. That keeps the certificate stable so updates install in
-   place, but it is not a production-secret signing identity.
-   Decision pending: generate a real upload key stored outside the repo.
-   Impact to plan around: switching keys changes the certificate, so the
-   existing installed app cannot be updated in place — Android requires a
-   matching cert. Vault data is device-local and Keystore keys die on
-   reinstall, so a signing change must be sequenced with a verified
-   backup/restore path (see 3) before anyone touches the installed app.
-   Staying on the current key remains a valid choice for private sideload
-   use only; it rules out Play Store distribution.
+   private repo. That has kept the certificate stable so updates have
+   installed in place, but it is not a production-secret signing identity.
+   Decision and research pending: secure production signing plus a
+   supported migration and distribution strategy. Changing the signing
+   certificate generally prevents an ordinary in-place update of the
+   existing install, and vault data is device-local with Keystore keys
+   that die on reinstall — so no key change, uninstall or distribution
+   move before a data-safe route is verified (see 3). What that route is
+   (key rotation options, sideload vs Play Store) is part of the pending
+   research, not a decided answer.
 
-3. **Backup/restore hardening.**
+3. **Backup/restore reliability (open problem).**
    Encrypted export and Drive backup exist, but end-to-end restore onto a
    fresh install is not yet proven reliable. This blocks any signing-key
-   switch (2) and any "just reinstall" advice. Verify and fix the restore
-   flow first, with a scripted round-trip test.
+   change (2) and any "just reinstall" advice. Approach not yet decided;
+   a verified restore path (with a scripted round-trip test) is needed
+   before any data-risking step. No implementation work on this is
+   currently authorized.
 
 4. **Final verification pass.**
-   After 1–3: full test suite, a fresh-install device check (lock/unlock,
-   reveal auth, add flows per category, document picker, autofill, backup
-   export/restore), and a published (not draft) GitHub release with the
-   final APK and notes.
+   After 1–3 are decided and done: full test suite and a device check of
+   the candidate build (lock/unlock, reveal auth, add flows per category,
+   document picker, autofill, backup export) on an install that puts no
+   existing vault data at risk, then a published (not draft) GitHub
+   release with the final APK and notes.
 
 ## Deferred
 
@@ -72,7 +75,8 @@ and the remaining release work.
 
 - Account Aggregator auto-sync (legally gated to regulated entities).
 - iOS port, family sharing, cloud sync across devices.
-- Play Store release until the signing and backup items above are resolved.
+- Play Store release until the signing and backup items above are
+  decided and verified.
 
 ## Working agreement
 
