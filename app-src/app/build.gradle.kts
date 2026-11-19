@@ -34,11 +34,20 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 + resource shrinking on. Keep rules for libraries that use
+            // reflection live in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Signed with the SAME keystore CI uses for debug builds, so a
+            // release APK installs as an in-place upgrade over any
+            // CI-installed build (same applicationId + same cert, no data
+            // loss) and the SHA-1 for the Drive OAuth client is unchanged.
+            // This is not a new signing identity.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -139,6 +148,10 @@ dependencies {
         exclude(group = "org.apache.httpcomponents")
     }
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
+
+    // JankStats: per-frame jank logging for the jitter investigation
+    // (redesign plan Phase 0). Logs to logcat only; nothing leaves the device.
+    implementation("androidx.metrics:metrics-performance:1.0.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
