@@ -1,8 +1,8 @@
-name: Build debug APK
+name: Build APKs
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'redesign/**']
   workflow_dispatch:
 
 jobs:
@@ -30,12 +30,23 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      # Debug APK: the everyday test build (unchanged).
+      # Release APK: R8-minified, signed with the same committed debug
+      # keystore, so it installs as an upgrade over CI debug builds and is
+      # the honest build for judging the felt jitter.
+      - name: Build debug and release APKs
+        run: gradle assembleDebug assembleRelease :benchmark:assembleRelease --no-daemon
 
-      - name: Upload APK artifact
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: finvault-debug-apk
           path: app-src/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-release-apk
+          path: app-src/app/build/outputs/apk/release/app-release.apk
           retention-days: 30
