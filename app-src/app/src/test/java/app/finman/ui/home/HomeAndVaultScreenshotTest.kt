@@ -90,10 +90,13 @@ class HomeAndVaultScreenshotTest {
     private val cards: List<CardEntry> = (1..27).map { i ->
         val bank = fakeBanks[i % fakeBanks.size]
         val holder = fakeHolders[i % fakeHolders.size]
+        // i == 9 is the clipping case: deliberately long label + holder,
+        // sorted into the first viewport (A) so the shot proves ellipsis.
         CardEntry(
             id = i.toLong(),
-            label = "$bank ${listOf("Platinum", "Everyday", "Rewards", "Travel")[i % 4]}",
-            holderName = holder,
+            label = if (i == 9) "Aurora Bank International Premium Travel Rewards"
+            else "$bank ${listOf("Platinum", "Everyday", "Rewards", "Travel")[i % 4]}",
+            holderName = if (i == 9) "Priya Sharma Venkataraman" else holder,
             number = "41111111%08d".format(1000_0000 + i),
             expiryMonth = (i % 12) + 1,
             expiryYear = 2026 + (i % 5),
