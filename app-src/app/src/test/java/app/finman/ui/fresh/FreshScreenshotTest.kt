@@ -245,8 +245,7 @@ class FreshScreenshotTest {
             onOpenItem = { _, _ -> },
             onAdd = {},
             onShowMessage = {},
-            autoPickDoc = false,
-            onDocPickConsumed = {},
+
         )
     }
 
@@ -262,8 +261,7 @@ class FreshScreenshotTest {
             onOpenItem = { _, _ -> },
             onAdd = {},
             onShowMessage = {},
-            autoPickDoc = false,
-            onDocPickConsumed = {},
+
         )
     }
 
@@ -413,8 +411,7 @@ class FreshScreenshotTest {
             onOpenItem = { _, _ -> },
             onAdd = {},
             onShowMessage = {},
-            autoPickDoc = false,
-            onDocPickConsumed = {},
+
         )
     }
 
@@ -476,8 +473,7 @@ class FreshScreenshotTest {
                 onOpenItem = { _, _ -> },
                 onAdd = {},
                 onShowMessage = {},
-                autoPickDoc = false,
-                onDocPickConsumed = {},
+
             )
         }
         composeTestRule.onNodeWithContentDescription("Filter").performClick()
@@ -499,8 +495,7 @@ class FreshScreenshotTest {
                 onOpenItem = { _, _ -> },
                 onAdd = {},
                 onShowMessage = {},
-                autoPickDoc = false,
-                onDocPickConsumed = {},
+
             )
         }
         captureVerified("fresh_documents")

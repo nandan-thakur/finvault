@@ -16,8 +16,9 @@ import androidx.compose.ui.unit.dp
 
 /** The add menu belongs only to Home and Vault. Each choice uses the existing add flow. */
 @Composable
-fun VaultAddMenu(onAdd: (VaultKind) -> Unit, modifier: Modifier = Modifier) {
+fun VaultAddMenu(onAdd: (VaultKind) -> Unit, modifier: Modifier = Modifier, contextualKind: VaultKind? = null) {
     var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(contextualKind) { expanded = false }
     BackHandler(expanded) { expanded = false }
     Box(modifier.fillMaxSize()) {
     if (expanded) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { expanded = false })
@@ -36,7 +37,7 @@ fun VaultAddMenu(onAdd: (VaultKind) -> Unit, modifier: Modifier = Modifier) {
             }
         }
         FloatingActionButton(
-            onClick = { expanded = !expanded },
+            onClick = { contextualKind?.let(onAdd) ?: run { expanded = !expanded } },
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
         ) {

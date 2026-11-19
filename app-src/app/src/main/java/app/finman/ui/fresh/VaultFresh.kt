@@ -196,8 +196,6 @@ fun VaultTabFresh(
     onOpenItem: (VaultKind, Long) -> Unit,
     onAdd: (VaultKind) -> Unit,
     onShowMessage: (String) -> Unit,
-    autoPickDoc: Boolean,
-    onDocPickConsumed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -239,16 +237,6 @@ fun VaultTabFresh(
     androidx.compose.runtime.SideEffect {
         onSectionChange(openSection)
         onSearchingChange(searching)
-    }
-
-    // Document picker host: encrypts picked files into the vault. Registered
-    // while the Vault tab is composed so PickTriggerRegistry.pick() lands here.
-    DocumentPickerHostFresh(onMessage = onShowMessage)
-    androidx.compose.runtime.LaunchedEffect(autoPickDoc) {
-        if (autoPickDoc) {
-            PickTriggerRegistry.pick()
-            onDocPickConsumed()
-        }
     }
 
     val counts = listOf(cards.size, passwords.size, ids.size, docs.size, notes.size)
@@ -931,6 +919,9 @@ fun DocumentPickerHostFresh(
     ownerType: String? = null,
     ownerId: Long? = null,
     onMessage: (String) -> Unit = {},
+    autoPick: Boolean = false,
+    onPickConsumed: () -> Unit = {},
+    onSaved: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -950,6 +941,15 @@ fun DocumentPickerHostFresh(
     DisposableEffect(launcher) {
         val unregister = PickTriggerRegistry.register(launcher)
         onDispose { unregister() }
+    }
+
+    // A single shell-level host consumes this request before launching.
+    // It is independent of outgoing/incoming animated Vault entries.
+    androidx.compose.runtime.LaunchedEffect(autoPick) {
+        if (autoPick) {
+            onPickConsumed()
+            launcher.launch("*/*")
+        }
     }
 
     if (showMeta && pendingUri != null) {
@@ -992,7 +992,10 @@ fun DocumentPickerHostFresh(
                                     createdAt = System.currentTimeMillis(),
                                 ),
                             )
-                            withContext(Dispatchers.Main) { onMessage("Added “$name”.") }
+                            withContext(Dispatchers.Main) {
+                                onSaved()
+                                onMessage("Added “$name”.")
+                            }
                         }
                     }
                 }) { Text("Save", color = emerald()) }

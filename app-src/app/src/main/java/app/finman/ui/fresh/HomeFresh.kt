@@ -229,15 +229,27 @@ fun HomeTabFresh(
 
 @Composable
 private fun QuickAddRow(onAdd: (VaultKind) -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VaultKind.entries.forEachIndexed { index, kind ->
-            QuickAddTile(
-                icon = kindIcon(kind),
-                label = kind.label,
-                onClick = { onAdd(kind) },
-                highlighted = index == 0,
-                modifier = Modifier.weight(1f),
-            )
+    // Two roomy columns replace the cramped five-across strip. The last
+    // category spans the row, keeping all five equally easy to reach.
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        VaultKind.entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { kind ->
+                    QuickAddTile(
+                        icon = kindIcon(kind),
+                        label = when (kind) {
+                            VaultKind.CARD -> "Cards"
+                            VaultKind.LOGIN -> "Logins"
+                            VaultKind.ID -> "IDs"
+                            VaultKind.DOC -> "Documents"
+                            VaultKind.NOTE -> "Notes"
+                        },
+                        onClick = { onAdd(kind) },
+                        highlighted = kind == VaultKind.CARD,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
     }
 }

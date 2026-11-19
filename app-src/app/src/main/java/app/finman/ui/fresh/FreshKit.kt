@@ -533,10 +533,12 @@ fun QuickAddTile(
             .clip(RoundedCornerShape(20.dp))
             .background(if (highlighted) chipHi() else fill())
             .clickable(interactionSource = interactionSource, indication = null, onClick = onClick)
+            .heightIn(min = 108.dp)
             .padding(vertical = FinSpacing.lg),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = ink(), modifier = Modifier.size(26.dp))
+        Icon(icon, contentDescription = null, tint = ink(), modifier = Modifier.size(30.dp))
         Spacer(Modifier.height(FinSpacing.sm))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ink())
     }

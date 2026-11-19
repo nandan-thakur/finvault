@@ -27,7 +27,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import app.finman.ui.docs.PickTriggerRegistry
+import app.finman.ui.fresh.DocumentPickerHostFresh
 import app.finman.ui.fresh.CustomizeHomeScreenFresh
 import app.finman.ui.fresh.FreshBottomBar
 import app.finman.ui.fresh.FreshTab
@@ -214,10 +214,22 @@ fun HomeScreen(
                 vaultSection = 3
                 requestedSection = 3
                 pendingDocPick = true
-                selectTab(FreshTab.VAULT)
+                if (currentRoute != HomeRoutes.VAULT) selectTab(FreshTab.VAULT)
             }
         }
     }
+
+    // One stable standalone picker, not one per animated Vault entry.
+    // A same-tab document add must not replace the category back stack.
+    DocumentPickerHostFresh(
+        autoPick = pendingDocPick,
+        onPickConsumed = { pendingDocPick = false },
+        onSaved = {
+            vaultSection = 3
+            requestedSection = 3
+        },
+        onMessage = ::showMessage,
+    )
 
     val isTabRoot = currentRoute == HomeRoutes.HOME ||
         currentRoute == HomeRoutes.SETTINGS ||
@@ -283,8 +295,6 @@ fun HomeScreen(
                         onOpenItem = ::openItem,
                         onAdd = ::quickAdd,
                         onShowMessage = ::showMessage,
-                        autoPickDoc = pendingDocPick,
-                        onDocPickConsumed = { pendingDocPick = false },
                     )
                 }
                 composable(HomeRoutes.SETTINGS) {
@@ -352,6 +362,7 @@ fun HomeScreen(
             if (currentRoute == HomeRoutes.HOME || currentRoute == HomeRoutes.VAULT) {
                 app.finman.ui.fresh.VaultAddMenu(
                     onAdd = ::quickAdd,
+                    contextualKind = if (currentRoute == HomeRoutes.VAULT && !vaultAtLanding && !vaultSearching) VaultKind.entries.getOrNull(vaultSection) else null,
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
             }
