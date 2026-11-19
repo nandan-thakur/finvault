@@ -9,7 +9,7 @@ plugins {
 
 android {
     namespace = "app.finman"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "app.finman"

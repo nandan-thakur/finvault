@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "app.finman.benchmark"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         minSdk = 29
