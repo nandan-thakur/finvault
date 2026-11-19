@@ -151,10 +151,10 @@ fun HomeTabFresh(
                 body = "Add your first card, login, ID, document or note. Everything stays encrypted on this phone.",
             )
             Spacer(Modifier.height(16.dp))
-            SectionTitle("Quick add")
+            SectionTitle("Browse vault")
             Spacer(Modifier.height(12.dp))
-            QuickAddRow(onAdd)
-            Spacer(Modifier.height(32.dp))
+            QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4 }) }
+            Spacer(Modifier.height(100.dp))
             return@Column
         }
 
@@ -181,9 +181,9 @@ fun HomeTabFresh(
                 }
                 HomePrefs.SECTION_QUICK_ADD -> {
                     Spacer(Modifier.height(24.dp))
-                    SectionTitle("Quick add")
+                    SectionTitle("Browse vault")
                     Spacer(Modifier.height(12.dp))
-                    QuickAddRow(onAdd)
+                    QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4 }) }
                 }
                 HomePrefs.SECTION_PINNED -> {
                     val pinned = pinnedItems(
@@ -470,7 +470,7 @@ fun ProfileScreenFresh(
 
 private fun sectionLabel(section: String): String = when (section) {
     HomePrefs.SECTION_NUDGE -> "Security nudge"
-    HomePrefs.SECTION_QUICK_ADD -> "Quick add"
+    HomePrefs.SECTION_QUICK_ADD -> "Browse vault"
     HomePrefs.SECTION_PINNED -> "Pinned"
     HomePrefs.SECTION_HEALTH -> "Vault health"
     else -> section

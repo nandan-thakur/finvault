@@ -51,6 +51,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -970,8 +971,15 @@ private fun ImportPassphraseSheet(
 
 @Composable
 fun DiagnosticsScreenFresh(onBack: () -> Unit) {
-    val total = JankTracker.totalFrames
-    val janky = JankTracker.jankyFrames
+    var total by remember { mutableStateOf(JankTracker.totalFrames) }
+    var janky by remember { mutableStateOf(JankTracker.jankyFrames) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(1000)
+            total = JankTracker.totalFrames
+            janky = JankTracker.jankyFrames
+        }
+    }
     val pct = if (total > 0) "%.1f%%".format(100.0 * janky / total) else "0.0%"
 
     SettingsScrollPage(
@@ -979,7 +987,7 @@ fun DiagnosticsScreenFresh(onBack: () -> Unit) {
         onBack = onBack,
         subtitle = "Smoothness on this phone. Nothing here ever leaves it.",
     ) {
-        SectionTitle("This session")
+        SectionTitle("Since app start or last reset")
         ListCard {
             ItemRow(
                 onClick = null,
@@ -989,12 +997,12 @@ fun DiagnosticsScreenFresh(onBack: () -> Unit) {
             RowDivider()
             ItemRow(
                 onClick = null,
-                title = { RowTitle("Dropped frames") },
+                title = { RowTitle("Janky frames") },
                 trailing = { Text("$janky · $pct", style = MaterialTheme.typography.titleMedium, color = ink2()) },
             )
         }
         Spacer(Modifier.height(FinSpacing.lg))
-        LockNowStyleAction(text = "Reset counters", onClick = { JankTracker.reset() })
+        LockNowStyleAction(text = "Reset counters", onClick = { JankTracker.reset(); total = 0L; janky = 0L })
         Spacer(Modifier.height(FinSpacing.lg))
         InfoNote("Diagnostics count frames only. They never record what is in your vault.")
     }

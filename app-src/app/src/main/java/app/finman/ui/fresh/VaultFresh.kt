@@ -549,14 +549,7 @@ private fun VaultCategoryView(
             }
         }
 
-        if (totalCount > 0) {
-            FabAdd(
-                onClick = onAdd,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 20.dp, bottom = 20.dp),
-            )
-        }
+
     }
 
     if (showFilters && kind == VaultKind.CARD) {

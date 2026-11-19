@@ -212,3 +212,13 @@ tasks.withType<Test>().configureEach {
         systemProperty("roborazzi.test.record", "true")
     }
 }
+
+// Bounded serial JVM validation for small local build hosts.
+tasks.withType<Test>().configureEach {
+    if (providers.gradleProperty("finvault.boundedTests").orNull == "true") {
+        maxHeapSize = "448m"
+        maxParallelForks = 1
+        forkEvery = 1
+        jvmArgs("-XX:MaxMetaspaceSize=192m", "-XX:ActiveProcessorCount=2")
+    }
+}

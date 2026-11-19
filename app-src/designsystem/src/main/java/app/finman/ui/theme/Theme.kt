@@ -314,7 +314,7 @@ fun nudgeText(): Color =
 @Composable
 fun FinManTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    accent: ThemeAccent = ThemeAccent.GREEN,
+    accent: ThemeAccent = ThemeAccent.BLUE,
     /** True to use the pure-black Deep Black scheme instead of the grey Dark one. */
     deepBlack: Boolean = false,
     content: @Composable () -> Unit
@@ -402,8 +402,8 @@ object ThemePrefs {
             ThemeMode.valueOf(prefs.getString(KEY_MODE, null) ?: ThemeMode.SYSTEM.name)
         }.getOrDefault(ThemeMode.SYSTEM)
         val accent = runCatching {
-            ThemeAccent.valueOf(prefs.getString(KEY_ACCENT, null) ?: ThemeAccent.GREEN.name)
-        }.getOrDefault(ThemeAccent.GREEN)
+            ThemeAccent.valueOf(prefs.getString(KEY_ACCENT, null) ?: ThemeAccent.BLUE.name)
+        }.getOrDefault(ThemeAccent.BLUE)
         return ThemeSettings(mode, accent)
     }
 
@@ -433,7 +433,7 @@ object ThemePrefs {
  */
 fun themeAccentColor(accent: ThemeAccent, darkTheme: Boolean): Color = when (accent) {
     ThemeAccent.GREEN -> if (darkTheme) Color(0xFF8CC7A9) else Color(0xFF0E5C40)
-    ThemeAccent.BLUE -> if (darkTheme) Color(0xFFA9C6DE) else Color(0xFF52779E)
+    ThemeAccent.BLUE -> if (darkTheme) Color(0xFF8DB0F2) else Color(0xFF175DDC)
     ThemeAccent.PLUM -> if (darkTheme) Color(0xFFCDB2DA) else Color(0xFF7D5E8C)
     ThemeAccent.TEAL -> if (darkTheme) Color(0xFFA3CCC8) else Color(0xFF4E7D7A)
     ThemeAccent.AMBER -> if (darkTheme) Color(0xFFD9BE8C) else Color(0xFF8A6D3B)
@@ -483,9 +483,9 @@ private fun colorSchemeFor(darkTheme: Boolean, deepBlack: Boolean, accent: Theme
             Color(0xFF0C3D2B),
         ) // unreachable, GREEN returns above
         ThemeAccent.BLUE -> if (darkTheme) {
-            Triple(Color(0xFF2F4557), Color(0xFFDCE8F2), Color(0xFF1F3448))
+            Triple(Color(0xFF1B3A73), Color(0xFFDCE7FB), Color(0xFF0C3276))
         } else {
-            Triple(Color(0xFFDCE8F2), Color(0xFF1F3448), Color(0xFFFFFFFF))
+            Triple(Color(0xFFDCE7FB), Color(0xFF0C3276), Color(0xFFFFFFFF))
         }
         ThemeAccent.PLUM -> if (darkTheme) {
             Triple(Color(0xFF463152), Color(0xFFEADFF0), Color(0xFF35203F))

@@ -1,8 +1,6 @@
 package app.finman.util
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.setValue
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Session jank counters fed by the JankStats listener in MainActivity
@@ -11,20 +9,23 @@ import androidx.compose.runtime.setValue
  * numbers are visible without logcat.
  */
 object JankTracker {
-    // Internal setters so unit/screenshot tests can seed fictional state.
-    var totalFrames by mutableLongStateOf(0L)
-        internal set
-    var jankyFrames by mutableLongStateOf(0L)
-        internal set
+    private val total = AtomicLong()
+    private val janky = AtomicLong()
+    var totalFrames: Long
+        get() = total.get()
+        internal set(value) { total.set(value) }
+    var jankyFrames: Long
+        get() = janky.get()
+        internal set(value) { janky.set(value) }
 
     fun onFrame(isJank: Boolean) {
-        totalFrames++
-        if (isJank) jankyFrames++
+        total.incrementAndGet()
+        if (isJank) janky.incrementAndGet()
     }
 
     fun reset() {
-        totalFrames = 0L
-        jankyFrames = 0L
+        total.set(0L)
+        janky.set(0L)
     }
 
     val summary: String

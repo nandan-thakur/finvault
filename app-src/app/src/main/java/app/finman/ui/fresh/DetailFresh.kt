@@ -40,6 +40,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -170,9 +172,11 @@ private fun SecretRow(
     secret: String,
     masked: String,
     copyLabel: String = label,
+    sharedRevealed: Boolean? = null,
 ) {
     val context = LocalContext.current
-    var revealed by remember { mutableStateOf(false) }
+    var ownRevealed by remember(secret) { mutableStateOf(false) }
+    val revealed = sharedRevealed ?: ownRevealed
     ItemRow(
         onClick = null,
         title = {
@@ -200,11 +204,11 @@ private fun SecretRow(
             }
         },
         trailing = {
-            IconButton(onClick = {
+            if (sharedRevealed == null) IconButton(onClick = {
                 if (revealed) {
-                    revealed = false
+                    ownRevealed = false
                 } else {
-                    withRevealAuth(context, "Reveal $label") { revealed = true }
+                    withRevealAuth(context, "Reveal $label") { ownRevealed = true }
                 }
             }) {
                 Icon(
@@ -306,6 +310,25 @@ fun CardDetailScreenFresh(
         }
         return
     }
+    var detailsRevealed by remember(cardId) { mutableStateOf(false) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, cardId) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE ||
+                event == androidx.lifecycle.Lifecycle.Event.ON_STOP) detailsRevealed = false
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            detailsRevealed = false
+        }
+    }
+    LaunchedEffect(cardId, detailsRevealed) {
+        if (detailsRevealed) {
+            kotlinx.coroutines.delay(30_000)
+            detailsRevealed = false
+        }
+    }
     var showDelete by remember { mutableStateOf(false) }
 
     DetailColumn(
@@ -331,19 +354,27 @@ fun CardDetailScreenFresh(
         Spacer(Modifier.height(16.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "Card number and CVV stay hidden until you reveal them with your fingerprint or your phone's screen lock.",
+            text = "Number and CVV start hidden on each card. PIN reveal and copying still require your fingerprint or phone screen lock.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Details")
+        SectionAction(if (detailsRevealed) "Hide card details" else "Reveal card details") {
+            detailsRevealed = !detailsRevealed
+        }
         Spacer(Modifier.height(12.dp))
         ListCard {
             SecretRow(
                 label = "Card number",
                 secret = formatCardNumber(card.number),
                 masked = maskPan(card.number),
+                sharedRevealed = detailsRevealed,
             )
             RowDivider()
-            SecretRow(label = "CVV", secret = card.cvv, masked = "•••")
+            SecretRow(label = "CVV", secret = card.cvv, masked = "•••", sharedRevealed = detailsRevealed)
+            if (card.pin.isNotEmpty()) {
+                RowDivider()
+                SecretRow(label = "Card PIN", secret = card.pin, masked = "••••")
+            }
             RowDivider()
             CopyRow(
                 label = "Expiry",

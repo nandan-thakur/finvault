@@ -142,6 +142,7 @@ fun CardEditScreenFresh(
     var number by remember { mutableStateOf("") }
     var expiry by remember { mutableStateOf("") }
     var cvv by remember { mutableStateOf("") }
+    var cardPin by remember { mutableStateOf("") }
     var bank by remember { mutableStateOf<String?>(null) }
     var owner by remember { mutableStateOf("Me") }
     var network by remember { mutableStateOf<String?>(null) }
@@ -161,6 +162,7 @@ fun CardEditScreenFresh(
                 number = formatCardNumber(entry.number)
                 expiry = "%02d/%02d".format(entry.expiryMonth, entry.expiryYear % 100)
                 cvv = entry.cvv
+                cardPin = entry.pin
                 bank = entry.bank.ifEmpty { null }
                 owner = entry.owner.ifEmpty { "Me" }
                 network = entry.network.ifEmpty { null }
@@ -188,7 +190,7 @@ fun CardEditScreenFresh(
     val effectiveNetwork = network ?: detected
 
     val dirty = label.isNotBlank() || holder.isNotBlank() || digits.isNotEmpty() ||
-        cvv.isNotEmpty() || note.isNotBlank()
+        cvv.isNotEmpty() || cardPin.isNotEmpty() || note.isNotBlank()
 
     fun numberError(): String? = when {
         digits.isEmpty() -> "Enter the card number"
@@ -207,11 +209,12 @@ fun CardEditScreenFresh(
         cvv.length !in 3..4 -> "CVV is 3–4 digits"
         else -> null
     }
+    fun pinError(): String? = if (cardPin.isNotEmpty() && cardPin.length !in 4..6) "PIN is 4 to 6 digits" else null
     fun holderError(): String? = if (holder.isBlank()) "Enter the name on the card" else null
     fun labelError(): String? = if (label.isBlank()) "Give the card a name, e.g. HDFC Regalia" else null
 
     val valid = labelError() == null && holderError() == null &&
-        numberError() == null && expiryError() == null && cvvError() == null
+        numberError() == null && expiryError() == null && cvvError() == null && pinError() == null
 
     fun requestClose() {
         if (dirty) showDiscard = true else onBack()
@@ -238,6 +241,7 @@ fun CardEditScreenFresh(
                 expiryMonth = month,
                 expiryYear = year,
                 cvv = cvv,
+                pin = cardPin,
                 notes = note.trim(),
                 owner = owner,
                 bank = bank ?: "",
@@ -315,6 +319,19 @@ fun CardEditScreenFresh(
                 if (attempted) FieldError(cvvError())
             }
         }
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Card PIN (optional)")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            secret = true,
+            value = cardPin,
+            onValueChange = { cardPin = it.filter(Char::isDigit).take(6) },
+            placeholder = "4 to 6 digits",
+            mono = true,
+            keyboardType = KeyboardType.NumberPassword,
+        )
+        if (attempted) FieldError(pinError())
         Spacer(Modifier.height(16.dp))
 
         SelectWithMenu(

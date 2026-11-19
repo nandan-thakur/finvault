@@ -121,14 +121,22 @@ fun HomeScreen(
     // Restore the tab the user was on before a lock/unlock cycle.
     LaunchedEffect(Unit) {
         if (initialTab != HomeRoutes.HOME) {
-            tabNav.navigate(initialTab) {
-                popUpTo(HomeRoutes.HOME) { saveState = true }
+            tabNav.navigate(when (tabForRoute(initialTab)) {
+                FreshTab.HOME -> HomeRoutes.HOME
+                FreshTab.VAULT -> HomeRoutes.VAULT
+                FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+            }) {
+                popUpTo(HomeRoutes.HOME) { saveState = false }
                 launchSingleTop = true
-                restoreState = true
+                restoreState = false
             }
         }
     }
-    LaunchedEffect(currentRoute) { onTabChanged(currentRoute) }
+    LaunchedEffect(currentRoute) { onTabChanged(when (tabForRoute(currentRoute)) {
+        FreshTab.HOME -> HomeRoutes.HOME
+        FreshTab.VAULT -> HomeRoutes.VAULT
+        FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+    }) }
     LaunchedEffect(vaultSection) { onVaultSectionChanged(vaultSection) }
     LaunchedEffect(requestedTab) {
         if (requestedTab != null) {
@@ -142,9 +150,9 @@ fun HomeScreen(
                 FreshTab.VAULT -> HomeRoutes.VAULT
                 FreshTab.SETTINGS -> HomeRoutes.SETTINGS
             }) {
-                popUpTo(HomeRoutes.HOME) { saveState = true }
+                popUpTo(HomeRoutes.HOME) { saveState = false }
                 launchSingleTop = true
-                restoreState = true
+                restoreState = false
             }
             onRequestedTabConsumed()
         }
@@ -167,9 +175,9 @@ fun HomeScreen(
             vaultResetToken++
         }
         tabNav.navigate(route) {
-            popUpTo(HomeRoutes.HOME) { saveState = true }
+            popUpTo(HomeRoutes.HOME) { saveState = false }
             launchSingleTop = true
-            restoreState = true
+            restoreState = false
         }
     }
     fun showMessage(msg: String) {
@@ -241,8 +249,8 @@ fun HomeScreen(
                             requestedSection = section
                             selectTab(FreshTab.VAULT)
                         },
-                        onOpenSecurity = { tabNav.navigate(SettingsRoutes.SECURITY) },
-                        onOpenBackup = { tabNav.navigate(SettingsRoutes.BACKUP) },
+                        onOpenSecurity = { selectTab(FreshTab.SETTINGS); tabNav.navigate(SettingsRoutes.SECURITY) },
+                        onOpenBackup = { selectTab(FreshTab.SETTINGS); tabNav.navigate(SettingsRoutes.BACKUP) },
                     )
                 }
                 composable(HomeRoutes.VAULT) {
@@ -313,8 +321,8 @@ fun HomeScreen(
                         )
                         ProfileScreenFresh(
                             onBack = { tabNav.popBackStack() },
-                            onOpenSecurity = { tabNav.navigate(SettingsRoutes.SECURITY) },
-                            onOpenBackup = { tabNav.navigate(SettingsRoutes.BACKUP) },
+                            onOpenSecurity = { selectTab(FreshTab.SETTINGS); tabNav.navigate(SettingsRoutes.SECURITY) },
+                            onOpenBackup = { selectTab(FreshTab.SETTINGS); tabNav.navigate(SettingsRoutes.BACKUP) },
                             onLock = onLock,
                         )
                     }
@@ -328,6 +336,12 @@ fun HomeScreen(
                         CustomizeHomeScreenFresh()
                     }
                 }
+            }
+            if (currentRoute == HomeRoutes.HOME || currentRoute == HomeRoutes.VAULT) {
+                app.finman.ui.fresh.VaultAddMenu(
+                    onAdd = ::quickAdd,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
             SnackbarHost(
                 hostState = snackbarHostState,
