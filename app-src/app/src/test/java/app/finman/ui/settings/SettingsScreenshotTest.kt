@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import app.finman.ui.theme.FinManTheme
 import app.finman.util.JankTracker
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -62,7 +64,9 @@ class SettingsScreenshotTest {
     fun diagnosticsSection_emptySession() {
         composeTestRule.setContent {
             FinManTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
                 DiagnosticsSection()
+            }
             }
         }
         composeTestRule.captureVerified("settings_diagnostics_empty")
@@ -73,7 +77,8 @@ class SettingsScreenshotTest {
         JankTracker.jankyFrames = 37L
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                DiagnosticsSection()
+Surface(color = MaterialTheme.colorScheme.background) {                DiagnosticsSection()
+            }
             }
         }
         composeTestRule.captureVerified("settings_diagnostics_${if (dark) "dark" else "light"}")
