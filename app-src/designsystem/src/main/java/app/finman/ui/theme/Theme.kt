@@ -10,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import android.os.Build
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -166,11 +167,19 @@ private val DeepBlackColors = darkColorScheme(
 )
 
 /**
+ * Robolectric's typeface loading cannot apply variable-font wght axes
+ * and fails with "Could not load font". Screenshot tests therefore fall
+ * back to the platform default / monospace families; layout, colours and
+ * metrics are still exercised, glyph shapes are approximations.
+ */
+private val underRobolectric = Build.FINGERPRINT.contains("robolectric", ignoreCase = true)
+
+/**
  * Instrument Sans, bundled as a single variable TTF (OFL, res/font).
  * Weights are applied through the wght variation axis, which needs
  * API 26+ (the app's minSdk); below that the default instance renders.
  */
-private val InstrumentSans = FontFamily(
+private val InstrumentSans = if (underRobolectric) FontFamily.Default else FontFamily(
     Font(R.font.instrument_sans, FontWeight.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(R.font.instrument_sans, FontWeight.Medium,
@@ -182,7 +191,7 @@ private val InstrumentSans = FontFamily(
 )
 
 /** IBM Plex Mono for secrets: card numbers, CVV, PINs, passwords. */
-val FinMonoFamily = FontFamily(
+val FinMonoFamily = if (underRobolectric) FontFamily.Monospace else FontFamily(
     Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
     Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
 )
