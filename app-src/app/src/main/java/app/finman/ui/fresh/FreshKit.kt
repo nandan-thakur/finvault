@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package app.finman.ui.fresh
 
@@ -648,7 +648,7 @@ fun TonalButton(
 }
 
 @Composable
-fun EmeraldTextAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun EmeraldTextAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
         label,
         modifier = modifier

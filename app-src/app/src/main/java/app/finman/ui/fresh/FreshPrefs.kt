@@ -139,3 +139,31 @@ object ProfilePrefs {
     fun initial(context: Context): String =
         firstName(context).take(1).uppercase()
 }
+
+/**
+ * First-run checklist state: whether the password-manager import was done,
+ * and whether the user dismissed the checklist. Moved from the old
+ * ui/home/HomeTab.kt; the prefs file name is unchanged.
+ */
+object FirstRunPrefs {
+    private const val PREFS = "finman_first_run"
+    private const val KEY_PM_IMPORT_DONE = "pm_import_done"
+    private const val KEY_CHECKLIST_DISMISSED = "checklist_dismissed"
+
+    private fun prefs(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun isPmImportDone(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_PM_IMPORT_DONE, false)
+
+    fun markPmImportDone(context: Context) {
+        prefs(context).edit().putBoolean(KEY_PM_IMPORT_DONE, true).apply()
+    }
+
+    fun isChecklistDismissed(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_CHECKLIST_DISMISSED, false)
+
+    fun dismissChecklist(context: Context) {
+        prefs(context).edit().putBoolean(KEY_CHECKLIST_DISMISSED, true).apply()
+    }
+}

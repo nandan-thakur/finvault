@@ -28,7 +28,7 @@ import app.finman.import.commitPmImport
 import app.finman.import.parsePmExport
 import app.finman.import.readExportBytes
 import app.finman.ui.docs.queryFileMeta
-import app.finman.ui.home.FirstRunPrefs
+import app.finman.ui.fresh.FirstRunPrefs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

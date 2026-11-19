@@ -250,11 +250,12 @@ fun HomeScreen(
                             crumb = "Home",
                         )
                         ProfileScreenFresh(
-                        onBack = { tabNav.popBackStack() },
-                        onOpenSecurity = { tabNav.navigate(SettingsRoutes.SECURITY) },
-                        onOpenBackup = { tabNav.navigate(SettingsRoutes.BACKUP) },
-                        onLock = onLock,
-                    )
+                            onBack = { tabNav.popBackStack() },
+                            onOpenSecurity = { tabNav.navigate(SettingsRoutes.SECURITY) },
+                            onOpenBackup = { tabNav.navigate(SettingsRoutes.BACKUP) },
+                            onLock = onLock,
+                        )
+                    }
                 }
                 composable(HomeRoutes.CUSTOMIZE_HOME) {
                     Column(Modifier.fillMaxSize()) {
