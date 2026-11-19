@@ -69,6 +69,7 @@ import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
 import app.finman.ui.components.GroupedCard
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import app.finman.ui.components.GroupedDivider
