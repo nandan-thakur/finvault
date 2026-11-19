@@ -1,31 +1,36 @@
 package app.finman.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Backspace
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import app.finman.ui.fresh.emerald
+import app.finman.ui.fresh.fill
+import app.finman.ui.fresh.ink
+import app.finman.ui.fresh.ink2
+import app.finman.ui.theme.FinSpacing
 
 /**
  * Shared PIN-pad UI, used by the lock screen and by Settings (PIN setup /
- * change). Dependency-free apart from Material 3 / material icons.
+ * change). Fresh-design styling: circular fill keys, ink digits.
  */
 
 /** Row of filled/empty dots showing how many PIN digits are entered. */
@@ -33,19 +38,15 @@ import androidx.compose.ui.unit.sp
 fun PinDots(entered: Int, total: Int, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         repeat(total) { index ->
             Box(
                 modifier = Modifier
-                    .size(14.dp)
+                    .size(16.dp)
                     .background(
-                        color = if (index < entered) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
+                        color = if (index < entered) emerald() else fill(),
                         shape = CircleShape,
                     ),
             )
@@ -53,9 +54,27 @@ fun PinDots(entered: Int, total: Int, modifier: Modifier = Modifier) {
     }
 }
 
+@Composable
+private fun PinKey(label: String, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .size(76.dp)
+            .clip(CircleShape)
+            .background(fill())
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Medium),
+            color = ink(),
+        )
+    }
+}
+
 /**
  * 3×4 keypad: digits 1–9, then blank / 0 / backspace. When [onFingerprint]
- * is non-null, a "Use fingerprint" text button is shown below the pad.
+ * is non-null, a "Use fingerprint instead" action is shown below the pad.
  */
 @Composable
 fun PinPad(
@@ -75,49 +94,43 @@ fun PinPad(
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 for (digit in row) {
-                    TextButton(
-                        onClick = { onDigit(digit) },
-                        modifier = Modifier.size(72.dp),
-                    ) {
-                        Text(
-                            text = digit.toString(),
-                            fontSize = 28.sp,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    }
+                    PinKey(label = digit.toString(), onClick = { onDigit(digit) })
                 }
             }
+            Spacer(Modifier.height(FinSpacing.md))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Spacer(Modifier.size(72.dp))
-            TextButton(
-                onClick = { onDigit('0') },
-                modifier = Modifier.size(72.dp),
-            ) {
-                Text(
-                    text = "0",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-            IconButton(
-                onClick = onBackspace,
-                modifier = Modifier.size(72.dp),
+            Spacer(Modifier.size(76.dp))
+            PinKey(label = "0", onClick = { onDigit('0') })
+            Box(
+                modifier = Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBackspace),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Filled.Backspace,
                     contentDescription = "Delete",
+                    tint = ink2(),
                 )
             }
         }
         if (onFingerprint != null) {
-            TextButton(onClick = onFingerprint) {
-                Text("Use fingerprint")
-            }
+            Spacer(Modifier.height(FinSpacing.xl))
+            Text(
+                text = "Use fingerprint instead",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = emerald(),
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable(onClick = onFingerprint)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            )
         }
     }
 }

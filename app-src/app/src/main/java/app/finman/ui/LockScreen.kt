@@ -6,11 +6,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -144,30 +147,17 @@ private fun PinLockScreen(
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            tonalElevation = 0.dp,
-            modifier = Modifier.size(88.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(FinSpacing.lg))
+        app.finman.ui.fresh.BrandMark(size = 80.dp)
+        Spacer(Modifier.height(FinSpacing.xl))
         Text(
             text = "Enter your PIN",
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.displaySmall,
             fontWeight = FontWeight.Bold,
+            color = app.finman.ui.fresh.ink(),
         )
-        Spacer(Modifier.height(FinSpacing.lg))
+        Spacer(Modifier.height(FinSpacing.xl))
         PinDots(entered = entered.length, total = total)
-        Spacer(Modifier.height(FinSpacing.lg))
+        Spacer(Modifier.height(FinSpacing.xl))
         val message = when {
             coolingDown -> "Too many attempts — try again in ${cooldownSeconds}s"
             pinError != null -> pinError
@@ -224,37 +214,22 @@ private fun BiometricLockScreen(
             .fillMaxSize()
             .clickable(role = Role.Button, onClickLabel = "Unlock") { onBiometricUnlock() }
             .padding(FinSpacing.xl),
-        verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        // Brand mark: lock glyph on a primary-container tile.
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.primaryContainer,
-            tonalElevation = 0.dp,
-            modifier = Modifier.size(88.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Filled.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(40.dp),
-                )
-            }
-        }
-        Spacer(Modifier.height(FinSpacing.lg))
+        Spacer(Modifier.weight(1f))
+        app.finman.ui.fresh.BrandMark(size = 96.dp)
+        Spacer(Modifier.height(FinSpacing.xl))
         Text(
-            text = "FinVault",
-            fontSize = 40.sp,
+            text = "Welcome back",
+            style = MaterialTheme.typography.displayMedium,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
+            color = app.finman.ui.fresh.ink(),
         )
         Spacer(Modifier.height(FinSpacing.sm))
         Text(
             text = "Your vault is locked",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+            color = app.finman.ui.fresh.ink2(),
         )
         if (error != null) {
             Spacer(Modifier.height(FinSpacing.lg))
@@ -262,26 +237,41 @@ private fun BiometricLockScreen(
                 text = "Couldn't unlock — please try again.",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(FinSpacing.xs))
-            Text(
-                text = error,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = app.finman.ui.fresh.ink(),
                 textAlign = TextAlign.Center,
             )
         }
         Spacer(Modifier.height(FinSpacing.xl))
-        Button(onClick = onBiometricUnlock) {
-            Text("Unlock")
+        androidx.compose.material3.Button(
+            onClick = onBiometricUnlock,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(28.dp),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                containerColor = app.finman.ui.fresh.emerald(),
+                contentColor = androidx.compose.ui.graphics.Color.White,
+            ),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Fingerprint,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(Modifier.size(FinSpacing.sm))
+            Text(
+                "Unlock with fingerprint",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
         }
-        Spacer(Modifier.height(FinSpacing.lg))
+        Spacer(Modifier.weight(1f))
         Text(
-            text = "Tap anywhere to try again",
+            text = "Everything in FinVault stays encrypted on this phone",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = app.finman.ui.fresh.ink2(),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.navigationBarsPadding(),
         )
     }
 }
