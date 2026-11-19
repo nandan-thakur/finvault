@@ -39,7 +39,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -318,6 +317,7 @@ fun VaultTextField(
         visualTransformation = visualTransformation,
         isError = isError,
         supportingText = supportingText,
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -362,6 +362,7 @@ fun VaultSecretField(
         },
         isError = isError,
         supportingText = supportingText,
+        shape = MaterialTheme.shapes.medium,
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -688,11 +689,21 @@ fun EditFormScaffold(
             content = content,
         )
         Spacer(Modifier.height(8.dp))
-        Button(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
-            Text(saveLabel)
+        Button(
+            onClick = onSave,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Text(saveLabel, style = MaterialTheme.typography.titleMedium)
         }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = ::requestBack, modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            onClick = ::requestBack,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+        ) {
             Text("Cancel")
         }
     }
