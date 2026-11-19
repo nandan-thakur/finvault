@@ -1064,7 +1064,7 @@ fun CardArtThumb(
                 .clip(RoundedCornerShape(2.dp))
                 .background(Color.White.copy(alpha = 0.35f)),
         )
-        Text(
+        AutoShrinkText(
             networkLabel.uppercase(),
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -1075,7 +1075,7 @@ fun CardArtThumb(
                 fontSize = 8.sp,
             ),
             color = Color.White,
-            maxLines = 1,
+            minSize = 5.sp,
         )
     }
 }

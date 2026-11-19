@@ -823,7 +823,7 @@ fun VaultDataScreenFresh(onBack: () -> Unit) {
 
         SectionTitle("Drive backup (optional)", modifier = Modifier.padding(top = FinSpacing.xl))
         ListCard {
-            Column(Modifier.padding(FinSpacing.lg)) { BackupSection() }
+            Column(Modifier.padding(FinSpacing.lg)) { BackupSection(showStatus = false) }
         }
 
         SectionTitle("From another app", modifier = Modifier.padding(top = FinSpacing.xl))

@@ -69,7 +69,7 @@ private fun formatBackupDate(millis: Long): String =
  * fails and the raw error is shown.
  */
 @Composable
-fun BackupSection() {
+fun BackupSection(showStatus: Boolean = true) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var status by remember { mutableStateOf<String?>(null) }
@@ -147,29 +147,31 @@ fun BackupSection() {
     }
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        // Backup state, always visible: date + method, or a never-backed-up warning.
-        if (lastBackup > 0) {
+        if (showStatus) {
+            // Backup state, always visible: date + method, or a never-backed-up warning.
+            if (lastBackup > 0) {
+                Text(
+                    "Last backup: ${formatBackupDate(lastBackup)} · ${lastMethod ?: "File"}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                )
+            } else {
+                Text(
+                    "Never backed up — your vault lives only on this phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
-                "Last backup: ${formatBackupDate(lastBackup)} · ${lastMethod ?: "File"}",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
+                "Backups are only as fresh as your last export.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        } else {
-            Text(
-                "Never backed up — your vault lives only on this phone.",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.error,
-            )
+            Spacer(Modifier.height(12.dp))
+            Text("Drive backup (optional)", fontWeight = FontWeight.Medium)
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Backups are only as fresh as your last export.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        Text("Drive backup (optional)", fontWeight = FontWeight.Medium)
         Text(
             "Encrypted with a backup passphrase (Argon2id). " +
                 "Lose the passphrase = lose the backup. " +
