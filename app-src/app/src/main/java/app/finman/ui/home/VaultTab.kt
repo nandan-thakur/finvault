@@ -1522,7 +1522,7 @@ internal fun CardRow(
     }
 }
 
-/** Compact login row: monogram, title + username, copy username / password. */
+/** Compact login row: monogram, title + username, pin star. Copy lives on the detail screen behind the reveal guard. */
 @Composable
 internal fun LoginRow(
     pw: PasswordEntry,
@@ -1595,9 +1595,9 @@ internal fun LoginRow(
  * Keep uses — and the A–Z letter headers and heavy list rows of the other
  * vault lists are deliberately absent here. The incoming list is already
  * filtered (search) and sorted (A–Z / recent) by the caller; partition
- * keeps each group's relative order. Search, sort, star and copy all
- * still work: search and sort act on the list above, and each card
- * carries its own star + copy actions.
+ * keeps each group's relative order. Search and sort act on the list
+ * above; each card carries its pin star, and copy lives on the detail
+ * screen.
  */
 @Composable
 private fun NotesGrid(
@@ -1665,7 +1665,7 @@ private fun NotesGridLabel(text: String) {
     )
 }
 
-/** One Keep-style note card: title + body snippet, star + copy actions. */
+/** One Keep-style note card: title + body snippet + pin star. */
 @Composable
 private fun NoteGridCard(
     note: SecureNoteEntry,
@@ -1727,7 +1727,7 @@ private fun NoteGridCard(
     }
 }
 
-/** Compact note row: initial tile, title, first-line body preview, copy. */
+/** Compact note row: initial tile, title, first-line body preview, pin star. */
 @Composable
 private fun NoteRow(
     note: SecureNoteEntry,
@@ -1792,7 +1792,7 @@ private fun NoteRow(
     }
 }
 
-/** Compact ID row: type badge, label, masked number, copy. */
+/** Compact ID row: type badge, label, masked number, pin star. */
 @Composable
 private fun IdRow(
     id: IdEntry,
