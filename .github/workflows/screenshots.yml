@@ -1,0 +1,102 @@
+name: Screenshot tests
+
+on:
+  # Manual only (user cost constraint). The cheap targeted validation:
+  # no APK assembly, no benchmark, no emulator - just the release-variant
+  # unit tests with explicit Roborazzi record mode, then a strict gate.
+  workflow_dispatch:
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app-src
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Ensure Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;34.0.0" "platform-tools" > /dev/null
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      # Record mode is set explicitly on the forked test JVM via the
+      # finvault.recordScreenshots project property (see app/build.gradle.kts);
+      # the tests themselves assert it is set before capturing, and each
+      # test asserts its PNG exists right after captureRoboImage.
+      - name: Run screenshot tests (explicit record mode)
+        run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
+
+      # Strict gate: the exact 16 expected PNGs, the exact 3 test classes,
+      # the exact 16 test cases. Discovery prints first so any wrong-location
+      # write is visible in the log.
+      - name: Verify exact screenshots and test counts
+        run: |
+          echo '--- test result XMLs:'
+          find app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' -print | sort
+          echo '--- every PNG under the source tree from the last hour:'
+          find . -name '*.png' -mmin -60 -print || true
+          expected='settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty home_overview_light home_overview_dark vault_categories_light vault_categories_dark vault_list_rows_light vault_list_rows_dark form_card_narrow_light form_card_narrow_dark detail_card_narrow_light detail_card_narrow_dark documents_narrow_light documents_narrow_dark documents_empty_light'
+          missing=0
+          for name in $expected; do
+            f="app/build/outputs/roborazzi/$name.png"
+            if [ ! -s "$f" ]; then echo "MISSING: $f"; missing=$((missing+1)); fi
+          done
+          for cls in app.finman.ui.settings.SettingsScreenshotTest app.finman.ui.home.HomeAndVaultScreenshotTest app.finman.ui.home.FormAndDetailScreenshotTest; do
+            if [ ! -f "app/build/test-results/testReleaseUnitTest/TEST-$cls.xml" ]; then
+              echo "MISSING TEST CLASS: $cls"; missing=$((missing+1))
+            fi
+          done
+          cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
+          echo "test cases executed: $cases"
+          if [ "$cases" != "16" ]; then echo "::error::expected exactly 16 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$missing" -gt 0 ]; then
+            echo "::error::screenshot verification failed ($missing problems)"
+            exit 1
+          fi
+
+      - name: Upload screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-screenshots
+          path: app-src/app/build/outputs/roborazzi/
+          retention-days: 30
+
+      # Evidence on every outcome: which tests ran, pass/fail, durations.
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-unit-test-reports
+          path: app-src/app/build/test-results/testReleaseUnitTest/
+          if-no-files-found: ignore
+
+      # Any PNG written ANYWHERE (staged with paths), so a wrong-location
+      # write is an inspectable artifact instead of log archaeology.
+      - name: Stage stray PNG discovery
+        if: always()
+        run: |
+          mkdir -p ../shot-discovery
+          find . -name '*.png' -mmin -60 -exec cp --parents {} ../shot-discovery/ \; 2>/dev/null || true
+          find ../shot-discovery -name '*.png' | head -50
+
+      - name: Upload PNG discovery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-png-discovery
+          path: shot-discovery/
+          if-no-files-found: ignore

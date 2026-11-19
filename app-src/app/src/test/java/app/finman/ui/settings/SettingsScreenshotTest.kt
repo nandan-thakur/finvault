@@ -86,6 +86,14 @@ class SettingsScreenshotTest {
      * check turns a no-op into a named test failure.
      */
     private fun androidx.compose.ui.test.junit4.ComposeTestRule.captureVerified(name: String) {
+        // Record mode must have been set explicitly on this JVM
+        // (-Pfinvault.recordScreenshots=true, or the recordRoborazzi*
+        // task which sets the same property); otherwise captureRoboImage
+        // is a silent no-op.
+        check(System.getProperty("roborazzi.test.record") == "true") {
+            "Roborazzi record mode is OFF for this test JVM; run with " +
+                "-Pfinvault.recordScreenshots=true or the recordRoborazzi task"
+        }
         val path = "build/outputs/roborazzi/$name.png"
         onRoot().captureRoboImage(path)
         assertTrue(

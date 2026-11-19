@@ -201,3 +201,14 @@ tasks.register("ensureDebugKeystore") {
     }
 }
 tasks.named("preBuild") { dependsOn("ensureDebugKeystore") }
+
+// Screenshot record mode is set EXPLICITLY on the forked test JVM when CI
+// asks for it (-Pfinvault.recordScreenshots=true), never implied by task
+// graph wiring alone: that indirection is what produced green CI runs
+// with zero recorded PNGs (captureRoboImage is a no-op outside record
+// mode). The tests assert this property is set before capturing.
+tasks.withType<Test>().configureEach {
+    if (providers.gradleProperty("finvault.recordScreenshots").orNull == "true") {
+        systemProperty("roborazzi.test.record", "true")
+    }
+}
