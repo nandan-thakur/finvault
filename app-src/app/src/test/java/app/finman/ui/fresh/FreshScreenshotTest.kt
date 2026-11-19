@@ -66,10 +66,8 @@ import org.robolectric.annotation.GraphicsMode
 class FreshScreenshotTest {
 
     init {
-        // Robolectric cannot load the bundled variable fonts; test-only
-        // fallback families (see finFontOverride* in the theme).
-        finFontOverrideSans = FontFamily.Default
-        finFontOverrideMono = FontFamily.Monospace
+        // Real bundled fonts: they load fine under Robolectric now that the
+        // TTFs are valid, so no finFontOverride* fallback is installed.
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         shadowOf(context.packageManager).addActivityIfNotPresent(
             ComponentName(context.packageName, ComponentActivity::class.java.name),
