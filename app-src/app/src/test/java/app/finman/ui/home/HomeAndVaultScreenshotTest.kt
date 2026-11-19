@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -71,6 +73,10 @@ class HomeAndVaultScreenshotTest {
     private fun homeOverview(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
+                // Paint the theme background like the app's root Surface;
+                // without it the test root is transparent (white PNG) and
+                // dark-theme text outside cards renders light-on-white.
+                Surface(color = MaterialTheme.colorScheme.background) {
                 Column {
                     SectionHeader(title = "Recently added")
                     Spacer(Modifier.height(8.dp))
@@ -103,6 +109,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
+            }
         composeTestRule.captureVerified("home_overview_${if (dark) "dark" else "light"}")
     }
 
@@ -124,6 +131,10 @@ class HomeAndVaultScreenshotTest {
         )
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
+                // Paint the theme background like the app's root Surface;
+                // without it the test root is transparent (white PNG) and
+                // dark-theme text outside cards renders light-on-white.
+                Surface(color = MaterialTheme.colorScheme.background) {
                 Column {
                     Spacer(Modifier.height(16.dp))
                     SectionHeader(title = "Categories")
@@ -137,6 +148,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
+            }
         composeTestRule.captureVerified("vault_categories_${if (dark) "dark" else "light"}")
     }
 
@@ -151,6 +163,10 @@ class HomeAndVaultScreenshotTest {
     private fun vaultListRows(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
+                // Paint the theme background like the app's root Surface;
+                // without it the test root is transparent (white PNG) and
+                // dark-theme text outside cards renders light-on-white.
+                Surface(color = MaterialTheme.colorScheme.background) {
                 Column {
                     CardRow(
                         card = CardEntry(
@@ -192,6 +208,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
+            }
         composeTestRule.captureVerified("vault_list_rows_${if (dark) "dark" else "light"}")
     }
 

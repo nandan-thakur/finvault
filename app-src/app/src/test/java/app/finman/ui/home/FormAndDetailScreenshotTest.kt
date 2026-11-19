@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +73,7 @@ class FormAndDetailScreenshotTest {
     private fun formCard(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                Box(Modifier.width(360.dp)) {
+Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
                     EditFormScaffold(
                         title = "Add card",
                         dirty = false,
@@ -100,6 +101,7 @@ class FormAndDetailScreenshotTest {
                     }
                 }
             }
+            }
         }
         composeTestRule.captureVerified("form_card_narrow_${if (dark) "dark" else "light"}")
     }
@@ -115,7 +117,7 @@ class FormAndDetailScreenshotTest {
     private fun detailCard(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                Box(Modifier.width(360.dp)) {
+Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
                     Column {
                         Text(
                             "HDFC Regalia",
@@ -135,6 +137,7 @@ class FormAndDetailScreenshotTest {
                     }
                 }
             }
+            }
         }
         composeTestRule.captureVerified("detail_card_narrow_${if (dark) "dark" else "light"}")
     }
@@ -150,7 +153,7 @@ class FormAndDetailScreenshotTest {
     private fun documentsPopulated(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                Box(Modifier.width(360.dp)) {
+Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
                     Column {
                         SectionHeader(title = "Docs")
                         Spacer(Modifier.height(8.dp))
@@ -178,6 +181,7 @@ class FormAndDetailScreenshotTest {
                     }
                 }
             }
+            }
         }
         composeTestRule.captureVerified("documents_narrow_${if (dark) "dark" else "light"}")
     }
@@ -186,7 +190,7 @@ class FormAndDetailScreenshotTest {
     fun documentsEmpty_light() {
         composeTestRule.setContent {
             FinManTheme(darkTheme = false) {
-                Box(Modifier.width(360.dp)) {
+Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
                     Column {
                         SectionHeader(title = "Docs")
                         EmptyListHint(
@@ -195,6 +199,7 @@ class FormAndDetailScreenshotTest {
                         )
                     }
                 }
+            }
             }
         }
         composeTestRule.captureVerified("documents_empty_light")
