@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
@@ -192,6 +193,7 @@ private fun SecretRow(
                     compact = "••• " + masked.filter(Char::isDigit).takeLast(4),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = app.finman.ui.theme.FinMonoFamily,
+                        fontSize = 15.sp,
                     ),
                     color = ink(),
                 )
