@@ -741,6 +741,7 @@ fun AppearanceScreenFresh(onBack: () -> Unit) {
 
 /* ================= Vault & data ================= */
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun VaultDataScreenFresh(onBack: () -> Unit) {
     val context = LocalContext.current
