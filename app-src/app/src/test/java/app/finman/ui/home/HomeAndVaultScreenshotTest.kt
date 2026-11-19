@@ -18,7 +18,9 @@ import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
@@ -152,7 +154,13 @@ class HomeAndVaultScreenshotTest {
         content: @Composable (PaddingValues) -> Unit,
     ) {
         Scaffold(
-            topBar = { HomeTopBar(onLock = {}) },
+            // Mirrors HomeScreen: the brand bar hides while a Vault
+            // category is open; the section header carries lock there.
+            topBar = {
+                if (!(route == HomeRoutes.VAULT && !vaultAtLanding)) {
+                    HomeTopBar(onLock = {})
+                }
+            },
             bottomBar = { HomeBottomBar(currentRoute = route, onSelect = {}) },
             floatingActionButton = {
                 HomeFab(
@@ -262,6 +270,7 @@ class HomeAndVaultScreenshotTest {
                             onShowFilterSheet = {},
                             sort = CardSort.AZ,
                             onSortChange = {},
+                            onLock = {},
                         )
                         ThinSearchBar(query = "", onQueryChange = {}, onSearchSubmit = {})
                         Box(modifier = Modifier.weight(1f)) {
@@ -281,6 +290,36 @@ class HomeAndVaultScreenshotTest {
             }
         }
         composeTestRule.captureVerified("vault_cards_${if (dark) "dark" else "light"}")
+    }
+
+    // ---- Regression: pinned logins must appear in Home's Pinned list ----
+
+    @Test
+    fun pinnedLoginShowsOnHome() {
+        // Regression for the favourite-kind mismatch: Home filtered pinned
+        // items with kind "PASSWORD" while VaultUiPrefs stores "LOGIN", so
+        // a login starred in the Vault tab never appeared on Home.
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+        VaultUiPrefs.toggleFavourite(context, "LOGIN", logins.first().id)
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = false) {
+                HomeTabContent(
+                    cardsOrNull = cards,
+                    passwordsOrNull = logins,
+                    idsOrNull = ids,
+                    notesOrNull = notes,
+                    docsOrNull = docs,
+                    onAddCard = {}, onAddPassword = {}, onAddId = {},
+                    onAddDoc = {}, onAddNote = {},
+                    onOpenSettings = {},
+                    onOpenVaultSection = {},
+                    onOpenCard = {}, onOpenPassword = {}, onOpenId = {},
+                    onOpenNote = {}, onOpenDoc = {},
+                )
+            }
+        }
+        composeTestRule.onNodeWithText("Pinned").assertExists()
+        composeTestRule.onNodeWithText(logins.first().title).assertExists()
     }
 
     /**

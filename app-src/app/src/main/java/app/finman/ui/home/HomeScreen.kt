@@ -184,7 +184,14 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { HomeTopBar(onLock = onLock) },
+        // Brand bar on the three tabs; hidden while a Vault category is
+        // open, where the merged section header (with its own lock action)
+        // takes over - one bar instead of two stacked.
+        topBar = {
+            if (!(currentRoute == HomeRoutes.VAULT && !vaultAtLanding)) {
+                HomeTopBar(onLock = onLock)
+            }
+        },
         bottomBar = {
             HomeBottomBar(currentRoute = currentRoute, onSelect = ::selectTab)
         },
@@ -257,6 +264,7 @@ fun HomeScreen(
                     onShowMessage = ::showMessage,
                     autoPickDoc = pendingDocPick,
                     onDocPickConsumed = { pendingDocPick = false },
+                    onLock = onLock,
                 )
             }
             composable(HomeRoutes.SETTINGS) {
