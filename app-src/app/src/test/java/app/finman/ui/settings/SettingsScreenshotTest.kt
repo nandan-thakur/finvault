@@ -64,7 +64,7 @@ class SettingsScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "settings_diagnostics_empty.png",
+            "build/outputs/roborazzi/settings_diagnostics_empty.png",
         )
     }
 
@@ -77,7 +77,7 @@ class SettingsScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "settings_diagnostics_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/settings_diagnostics_${if (dark) "dark" else "light"}.png",
         )
     }
 }

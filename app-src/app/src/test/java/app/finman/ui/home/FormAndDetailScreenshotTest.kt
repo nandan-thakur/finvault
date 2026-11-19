@@ -100,7 +100,7 @@ class FormAndDetailScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "form_card_narrow_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/form_card_narrow_${if (dark) "dark" else "light"}.png",
         )
     }
 
@@ -137,7 +137,7 @@ class FormAndDetailScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "detail_card_narrow_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/detail_card_narrow_${if (dark) "dark" else "light"}.png",
         )
     }
 
@@ -182,7 +182,7 @@ class FormAndDetailScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "documents_narrow_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/documents_narrow_${if (dark) "dark" else "light"}.png",
         )
     }
 
@@ -201,6 +201,6 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage("documents_empty_light.png")
+        composeTestRule.onRoot().captureRoboImage("build/outputs/roborazzi/documents_empty_light.png")
     }
 }
