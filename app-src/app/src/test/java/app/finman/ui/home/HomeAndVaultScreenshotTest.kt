@@ -18,7 +18,6 @@ import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -318,8 +317,9 @@ class HomeAndVaultScreenshotTest {
                 )
             }
         }
-        composeTestRule.onNodeWithText("Pinned").assertExists()
-        composeTestRule.onNodeWithText(logins.first().title).assertExists()
+        // fetchSemanticsNode throws when the node is absent.
+        composeTestRule.onNodeWithText("Pinned").fetchSemanticsNode()
+        composeTestRule.onNodeWithText(logins.first().title).fetchSemanticsNode()
     }
 
     /**
