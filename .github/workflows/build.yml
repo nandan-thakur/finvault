@@ -8,6 +8,15 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      suite:
+        description: 'screenshots = unit/screenshot tests only (no APK assembly, no benchmark, no emulator); full = whole graph'
+        required: false
+        default: 'full'
+        type: choice
+        options:
+          - full
+          - screenshots
 
 jobs:
   build:
@@ -40,6 +49,7 @@ jobs:
       # keystore, so it installs as an upgrade over CI debug builds and is
       # the honest build for judging the felt jitter.
       - name: Build debug and release APKs
+        if: ${{ inputs.suite != 'screenshots' }}
         run: gradle assembleDebug assembleRelease :app:assembleReleaseAndroidTest :benchmark:assembleRelease --no-daemon
 
       # JVM screenshot tests render the redesigned surfaces (Home, Vault
@@ -48,43 +58,64 @@ jobs:
       # verification without a device. Unit tests target the release
       # variant (testBuildType = release).
       - name: Record screenshots
-        run: gradle :app:recordRoborazziRelease --no-daemon
+        run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
-      # Empty output must FAIL the job: on 19 Nov the upload step succeeded
-      # with "no files found" and produced a green run with zero PNGs.
-      # Also print full discovery BEFORE failing so a wrong-location write
-      # is visible in the log, and a test-count check so zero discovered
-      # tests cannot pass silently.
-      - name: Verify screenshots were recorded
+      # Strict gate: the exact 16 expected PNGs, the exact 3 test
+      # classes, exactly 16 executed test cases. Discovery prints first
+      # so any wrong-location write is visible in the log. NOTE: run
+      # steps execute with cwd=app-src (job default) - module-relative
+      # paths here; upload steps below use repo-root-relative paths.
+      - name: Verify exact screenshots and test counts
         run: |
           echo '--- test result XMLs:'
-          find app/build/test-results/testReleaseUnitTest -name '*.xml' -print | sort
-          tests=$(find app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' | wc -l)
-          echo "test classes reported: $tests"
-          echo '--- every PNG written under the build tree in the last hour:'
+          find app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' -print | sort
+          echo '--- every PNG under the source tree from the last hour:'
           find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
           ls -la app/*.png 2>/dev/null || echo none
-          dir=app/build/outputs/roborazzi
-          count=$(find "$dir" -name '*.png' 2>/dev/null | wc -l)
-          echo "recorded PNGs: $count"
-          if [ "$tests" -lt 3 ]; then
-            echo "::error::expected at least 3 unit test classes reported, found $tests"
-            exit 1
-          fi
-          if [ "$count" -lt 16 ]; then
-            echo "::error::expected at least 16 screenshot PNGs, found $count"
+          expected='settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty home_overview_light home_overview_dark vault_categories_light vault_categories_dark vault_list_rows_light vault_list_rows_dark form_card_narrow_light form_card_narrow_dark detail_card_narrow_light detail_card_narrow_dark documents_narrow_light documents_narrow_dark documents_empty_light'
+          missing=0
+          for name in $expected; do
+            f="app/build/outputs/roborazzi/$name.png"
+            if [ ! -s "$f" ]; then echo "MISSING: $f"; missing=$((missing+1)); fi
+          done
+          for cls in app.finman.ui.settings.SettingsScreenshotTest app.finman.ui.home.HomeAndVaultScreenshotTest app.finman.ui.home.FormAndDetailScreenshotTest; do
+            if [ ! -f "app/build/test-results/testReleaseUnitTest/TEST-$cls.xml" ]; then
+              echo "MISSING TEST CLASS: $cls"; missing=$((missing+1))
+            fi
+          done
+          cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
+          echo "test cases executed: $cases"
+          if [ "$cases" != "16" ]; then echo "::error::expected exactly 16 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$missing" -gt 0 ]; then
+            echo "::error::screenshot verification failed ($missing problems)"
             exit 1
           fi
 
-      # Evidence on every outcome: which tests actually ran, pass/fail,
-      # durations. Diagnosis never depends on a missing artifact again.
+      # Evidence on every outcome: which tests ran, pass/fail, durations.
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: finvault-unit-test-reports
           path: app-src/app/build/test-results/testReleaseUnitTest/
+          if-no-files-found: ignore
+
+      # Any PNG written ANYWHERE (staged with paths), so a wrong-location
+      # write is an inspectable artifact instead of log archaeology.
+      - name: Stage stray PNG discovery
+        if: always()
+        run: |
+          mkdir -p ../shot-discovery
+          find . -name '*.png' -mmin -60 -exec cp --parents {} ../shot-discovery/ \; 2>/dev/null || true
+          find ../shot-discovery -name '*.png' | head -50
+
+      - name: Upload PNG discovery
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-png-discovery
+          path: shot-discovery/
           if-no-files-found: ignore
 
       - name: Upload screenshot artifacts
@@ -95,6 +126,7 @@ jobs:
           retention-days: 30
 
       - name: Upload debug APK artifact
+        if: ${{ inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-debug-apk
@@ -102,6 +134,7 @@ jobs:
           retention-days: 30
 
       - name: Upload release APK artifact
+        if: ${{ inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-release-apk
@@ -109,6 +142,7 @@ jobs:
           retention-days: 30
 
       - name: Upload release androidTest APK artifact
+        if: ${{ inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-release-androidtest-apk
@@ -122,6 +156,7 @@ jobs:
   # run spent ~7 min rebuilding inside this job, then hung silently for
   # 26 min. Install and instrumentation are individually bounded now.
   instrumented-test:
+    if: ${{ inputs.suite != 'screenshots' }}
     needs: build
     # Pinned: ubuntu-latest (26.04) has no KVM for the emulator, which
     # forces -accel off and the AVD never finishes booting (adb exit 224).
