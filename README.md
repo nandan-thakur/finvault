@@ -21,7 +21,15 @@ Previously known as FinMan — renamed to FinVault in November 2026.
 
 ## Build
 
-Debug APKs are built by GitHub Actions on every push to `main` — download the `finvault-debug-apk` artifact from the latest run. Or build locally with Android Studio.
+Build locally with Android Studio, or from the command line:
+
+    cd app-src && ./gradlew assembleDebug
+
+CI (`FinVault validation`) is manual-only to keep Actions usage deliberate:
+Actions tab > **Run workflow**, pick a branch. The `full` suite builds the
+debug and release APKs and runs the emulator tests; the `screenshots` suite
+runs only the JVM unit/screenshot tests. APKs and test reports are attached
+to the run as artifacts.
 
 ## Privacy
 
