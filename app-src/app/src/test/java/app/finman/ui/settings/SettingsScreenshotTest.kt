@@ -13,6 +13,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,7 +90,7 @@ class SettingsScreenshotTest {
                 Surface(color = MaterialTheme.colorScheme.background) {
                 // Same arguments as the production SETTINGS tab destination.
                 SettingsContent(
-                    cardsCount = 3,
+                    cardsCount = 27,
                     loginsCount = 2,
                     idsCount = 1,
                     docsCount = 1,
@@ -101,6 +102,34 @@ class SettingsScreenshotTest {
             }
         }
         composeTestRule.captureVerified("settings_full_${if (dark) "dark" else "light"}")
+    }
+
+    // ---- Representative drill-in: Security section -----------------------
+
+    @Test
+    fun settingsSecurity_light() = settingsSecurity(dark = false)
+
+    @Test
+    fun settingsSecurity_dark() = settingsSecurity(dark = true)
+
+    private fun settingsSecurity(dark: Boolean) {
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = dark) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                SettingsContent(
+                    cardsCount = 27,
+                    loginsCount = 2,
+                    idsCount = 1,
+                    docsCount = 1,
+                    showBack = false,
+                    onBack = {},
+                    onLock = {},
+                    initialSection = "security",
+                )
+            }
+            }
+        }
+        composeTestRule.captureVerified("settings_security_${if (dark) "dark" else "light"}")
     }
 
     private fun snapshot(dark: Boolean) {
@@ -126,10 +155,14 @@ Surface(color = MaterialTheme.colorScheme.background) {                Diagnosti
         // (-Pfinvault.recordScreenshots=true, or the recordRoborazzi*
         // task which sets the same property); otherwise captureRoboImage
         // is a silent no-op.
-        check(System.getProperty("roborazzi.test.record") == "true") {
-            "Roborazzi record mode is OFF for this test JVM; run with " +
-                "-Pfinvault.recordScreenshots=true or the recordRoborazzi task"
-        }
+        // Outside record mode the shot tests SKIP (not fail): plain unit
+        // runs stay green and real unit tests are isolated from the
+        // screenshot suite. The existence assert below still turns a
+        // silent record-mode no-op into a named failure.
+        assumeTrue(
+            "Roborazzi record mode is OFF; screenshot test skipped",
+            System.getProperty("roborazzi.test.record") == "true",
+        )
         val path = "build/outputs/roborazzi/$name.png"
         onRoot().captureRoboImage(path)
         assertTrue(

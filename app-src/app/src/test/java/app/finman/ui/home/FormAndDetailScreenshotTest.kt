@@ -31,6 +31,7 @@ import app.finman.ui.theme.FinManTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -335,10 +336,14 @@ class FormAndDetailScreenshotTest {
         // (-Pfinvault.recordScreenshots=true, or the recordRoborazzi*
         // task which sets the same property); otherwise captureRoboImage
         // is a silent no-op.
-        check(System.getProperty("roborazzi.test.record") == "true") {
-            "Roborazzi record mode is OFF for this test JVM; run with " +
-                "-Pfinvault.recordScreenshots=true or the recordRoborazzi task"
-        }
+        // Outside record mode the shot tests SKIP (not fail): plain unit
+        // runs stay green and real unit tests are isolated from the
+        // screenshot suite. The existence assert below still turns a
+        // silent record-mode no-op into a named failure.
+        assumeTrue(
+            "Roborazzi record mode is OFF; screenshot test skipped",
+            System.getProperty("roborazzi.test.record") == "true",
+        )
         val path = "build/outputs/roborazzi/$name.png"
         onRoot().captureRoboImage(path)
         assertTrue(

@@ -65,6 +65,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -175,6 +176,8 @@ internal fun SettingsContent(
     showBack: Boolean = true,
     onBack: () -> Unit = {},
     onLock: () -> Unit = {},
+    // Test hook: open directly on a drill-in section (landing when null).
+    initialSection: String? = null,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -231,6 +234,12 @@ internal fun SettingsContent(
     var fileWorking by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    // Settings is a landing of grouped destinations, not a wall of toggles
+    // (user feedback, 19 Nov: "Settings still same"). null = landing;
+    // a section key = its drill-in. All functionality preserved behind the
+    // destinations.
+    var openSection by rememberSaveable { mutableStateOf(initialSection) }
+
     val exportPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
@@ -274,7 +283,8 @@ internal fun SettingsContent(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp),
         ) {
-            // Local vault summary, NordPass-Profile style: counts + backup state.
+            if (openSection == null) {
+            // Local vault summary: counts + backup state.
             GroupedCard {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -314,7 +324,77 @@ internal fun SettingsContent(
                     )
                 }
             }
-            SettingsSection("Security") {
+            Spacer(Modifier.height(16.dp))
+            GroupedCard {
+                SettingsDestination(
+                    icon = Icons.Filled.Fingerprint,
+                    title = "Security",
+                    subtitle = (if (fingerprintEnrolled) "Fingerprint on" else "Fingerprint off") +
+                        " · " + (if (pinSet) "PIN set" else "No PIN"),
+                    onClick = { openSection = "security" },
+                )
+                GroupedDivider(indent = 52.dp)
+                SettingsDestination(
+                    icon = Icons.Filled.Key,
+                    title = "Autofill",
+                    subtitle = if (autofillOn) "On" else "Off",
+                    onClick = { openSection = "autofill" },
+                )
+                GroupedDivider(indent = 52.dp)
+                SettingsDestination(
+                    icon = Icons.Filled.Palette,
+                    title = "Appearance",
+                    subtitle = themeSettings.mode.name.replace('_', ' ').lowercase()
+                        .replaceFirstChar { it.uppercase() },
+                    onClick = { openSection = "appearance" },
+                )
+                GroupedDivider(indent = 52.dp)
+                SettingsDestination(
+                    icon = Icons.Filled.Shield,
+                    title = "Vault & data",
+                    subtitle = if (lastBackup > 0) "Backed up ${formatBackupDate(lastBackup)}"
+                    else "Never backed up",
+                    subtitleColor = if (lastBackup > 0) null else MaterialTheme.colorScheme.error,
+                    onClick = { openSection = "data" },
+                )
+                GroupedDivider(indent = 52.dp)
+                SettingsDestination(
+                    icon = Icons.Filled.Timer,
+                    title = "Diagnostics",
+                    subtitle = "Smoothness counters",
+                    onClick = { openSection = "diagnostics" },
+                )
+                GroupedDivider(indent = 52.dp)
+                SettingsDestination(
+                    icon = Icons.Filled.Info,
+                    title = "About",
+                    subtitle = "FinVault 0.3.2",
+                    onClick = { openSection = "about" },
+                )
+            }
+            } else {
+                // Drill-in header: back to the Settings landing.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { openSection = null }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "Settings",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
+            if (openSection == "security") SettingsSection("Security") {
                 // Fingerprint — enrolled status; "Set up" opens system enrolment.
                 SettingsRow(
                     icon = Icons.Filled.Fingerprint,
@@ -383,7 +463,7 @@ internal fun SettingsContent(
                 }
             }
 
-            SettingsSection("Autofill") {
+            if (openSection == "autofill") SettingsSection("Autofill") {
                 SettingsRow(
                     icon = Icons.Filled.Key,
                     title = "Autofill service",
@@ -461,7 +541,7 @@ internal fun SettingsContent(
                 )
             }
 
-            SettingsSection("Appearance") {
+            if (openSection == "appearance") SettingsSection("Appearance") {
                 SettingsRow(
                     icon = Icons.Filled.Palette,
                     title = "Theme",
@@ -541,7 +621,7 @@ internal fun SettingsContent(
                 )
             }
 
-            SettingsSection("Vault & data") {
+            if (openSection == "data") SettingsSection("Vault & data") {
                 BackupSection()
                 FieldSpacer()
                 Text("Backup file (no Google account needed)", fontWeight = FontWeight.Medium)
@@ -576,9 +656,9 @@ internal fun SettingsContent(
                 ImportSection()
             }
 
-            DiagnosticsSection()
+            if (openSection == "diagnostics") DiagnosticsSection()
 
-            SettingsSection("About") {
+            if (openSection == "about") SettingsSection("About") {
                 SettingsRow(
                     icon = Icons.Filled.Info,
                     title = "FinVault 0.3.2",
@@ -756,6 +836,32 @@ internal fun DiagnosticsSection() {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+}
+
+/** One destination row on the Settings landing: icon, title, live status
+ *  summary, chevron. Opens the section drill-in. */
+@Composable
+private fun SettingsDestination(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    subtitleColor: Color? = null,
+    onClick: () -> Unit,
+) {
+    SettingsRow(
+        icon = icon,
+        title = title,
+        subtitle = subtitle,
+        subtitleColor = subtitleColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
+        trailing = {
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        onClick = onClick,
+    )
 }
 
 @Composable
