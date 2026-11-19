@@ -12,7 +12,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: app-src
@@ -103,7 +103,7 @@ jobs:
     # forces -accel off and the AVD never finishes booting (adb exit 224).
     runs-on: ubuntu-24.04
     # Hard cap: fail fast instead of burning minutes on a hang.
-    timeout-minutes: 25
+    timeout-minutes: 15
     steps:
       - name: Enable KVM for the Android emulator
         run: |
@@ -125,19 +125,28 @@ jobs:
           target: default
           arch: x86_64
           profile: pixel_6
-          emulator-boot-timeout: 600
-          # Every phase bounded: install 3 min each, instrumentation 10
-          # min (per-test @Test timeouts bound inside at 3 min each).
+          emulator-boot-timeout: 180
+          # Every phase bounded: installs 2 min each, instrumentation
+          # 5 min (per-test @Test timeouts bound inside at 3 min each);
+          # the job cap of 15 min wins over all of these.
           script: |
+            set -o pipefail
             ls -la apk/
-            timeout 180 adb install -r apk/app-release.apk
-            timeout 180 adb install -r apk/app-release-androidTest.apk
+            timeout 120 adb install -r apk/app-release.apk
+            timeout 120 adb install -r apk/app-release-androidTest.apk
             adb logcat -c
             (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
-            timeout 600 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner
+            timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.out
             code=$?
             pkill -f "adb logcat" || true
-            exit $code
+            if [ $code -ne 0 ]; then exit $code; fi
+            # am instrument exit status alone is not proof: require a
+            # nonzero passing test count from the raw (-r) output.
+            if ! grep -qE 'OK \([1-9][0-9]* tests?\)' instrument.out; then
+              echo "::error::instrumentation did not report a passing nonzero test count"
+              cat instrument.out
+              exit 1
+            fi
 
       # Device-side evidence on every outcome, green or red. Synthetic
       # vault data only - the tests create it themselves.
