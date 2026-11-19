@@ -12,9 +12,11 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -25,81 +27,66 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
- * Neutral colour schemes for light, dark and deep black.
+ * Fresh FinVault palette (2026-11 redesign): warm paper surfaces with an
+ * emerald accent. Light scheme tokens:
+ *   background #FBFBF8 (warm off-white), surface #FEFEFC (cards/tab bar),
+ *   ink #15170F (onBackground/onSurface), ink2 #5B6053 (onSurfaceVariant),
+ *   hairline #E9E7DD (outlineVariant), fill/pill #F1F2EC (surfaceVariant),
+ *   emerald primary #0E5C40, chip-hi primaryContainer #DCEFE3.
+ * Nudge/amber tokens are exposed via [nudgeBg]/[nudgeText].
  *
- * Shared design language (motion, shimmer, typography, shapes, tokens):
- * see ~/workspace/DESIGN_LANGUAGE.md — it is the single source of truth
- * and FinFolio implements the same values.
- *
- * Surfaces, backgrounds, containers, outlines and secondary/tertiary
- * tokens are NEUTRAL GREY (R == G == B) in every scheme and are shared
- * by all 8 accents — no accent seeds them. Only the primary family
- * (primary / primaryContainer / onPrimaryContainer / inversePrimary)
- * changes with the accent, so switching accents recolours buttons,
- * selected states, highlights and the FAB, and never the background
- * or card tint.
- *
- * This is the fix for the reported bug ("UI keeps its greenish tint
- * no matter which accent is picked"): the old schemes were green-seeded
- * end to end — light background/surface #FBFDF8, dark background/surface
- * #0E1512, green-grey containers (#F2F5F0…#E0E5E0 light, #131C17…#2D3831
- * dark), green secondary/tertiary — and [colorSchemeFor] only overrode
- * the four primary tokens for non-green accents. So picking Blue changed
- * the buttons but the background, cards and secondary text stayed green.
- * Tonal elevation was NOT a contributor: every surface already sets
- * `tonalElevation = 0.dp`, so no surfaceTint overlay is ever applied.
+ * Dark and Deep Black schemes keep their neutral-grey structure; only the
+ * GREEN accent family moved to the new emerald.
  *
  * TONAL ELEVATION — do NOT "fix" tint with `surfaceTint = Color.Transparent`.
  * M3 computes the overlay as `surfaceTint.copy(alpha).compositeOver(color)`,
- * so transparent black still lays black at 5–12% alpha and greys white
+ * so transparent black still lays black at 5-12% alpha and greys white
  * cards/nav. The real fix is `tonalElevation = 0.dp` on cards, nav bars and
- * surfaces (see FinDesign.kt) and separating surfaces by border/colour,
- * not elevation. `surfaceTint` is therefore left at its default (primary);
- * with tonalElevation 0 no overlay is ever applied.
+ * surfaces and separating surfaces by border/colour, not elevation.
  */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF4F7A63),
+    primary = Color(0xFF0E5C40),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFDCEBE0),
-    onPrimaryContainer = Color(0xFF1E332A),
-    secondary = Color(0xFF5A5A5A),
+    primaryContainer = Color(0xFFDCEFE3),
+    onPrimaryContainer = Color(0xFF0C3D2B),
+    secondary = Color(0xFF5B6053),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE0E0E0),
-    onSecondaryContainer = Color(0xFF1A1A1A),
-    tertiary = Color(0xFF616161),
+    secondaryContainer = Color(0xFFEDF2EC),
+    onSecondaryContainer = Color(0xFF22261E),
+    tertiary = Color(0xFF5B6053),
     onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFE5E5E5),
-    onTertiaryContainer = Color(0xFF1F1F1F),
+    tertiaryContainer = Color(0xFFEDF2EC),
+    onTertiaryContainer = Color(0xFF22261E),
     error = Color(0xFFBA1A1A),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFFDAD6),
     onErrorContainer = Color(0xFF410002),
-    background = Color(0xFFFCFCFC),
-    onBackground = Color(0xFF1A1A1A),
-    surface = Color(0xFFFCFCFC),
-    onSurface = Color(0xFF1A1A1A),
-    surfaceVariant = Color(0xFFE0E0E0),
-    onSurfaceVariant = Color(0xFF444444),
-    surfaceDim = Color(0xFFDADADA),
-    surfaceBright = Color(0xFFFCFCFC),
+    background = Color(0xFFFBFBF8),
+    onBackground = Color(0xFF15170F),
+    surface = Color(0xFFFEFEFC),
+    onSurface = Color(0xFF15170F),
+    surfaceVariant = Color(0xFFF1F2EC),
+    onSurfaceVariant = Color(0xFF5B6053),
+    surfaceDim = Color(0xFFE9E7DD),
+    surfaceBright = Color(0xFFFEFEFC),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF5F5F5),
-    surfaceContainer = Color(0xFFEFEFEF),
-    surfaceContainerHigh = Color(0xFFE9E9E9),
-    surfaceContainerHighest = Color(0xFFE3E3E3),
-    outline = Color(0xFF737373),
-    outlineVariant = Color(0xFFC6C6C6),
-    inverseSurface = Color(0xFF2E2E2E),
-    inverseOnSurface = Color(0xFFF1F1F1),
-    inversePrimary = Color(0xFFA8CDB4),
+    surfaceContainerLow = Color(0xFFF7F7F2),
+    surfaceContainer = Color(0xFFF1F2EC),
+    surfaceContainerHigh = Color(0xFFEBEDE4),
+    surfaceContainerHighest = Color(0xFFE5E7DC),
+    outline = Color(0xFF8A8F80),
+    outlineVariant = Color(0xFFE9E7DD),
+    inverseSurface = Color(0xFF2A2D24),
+    inverseOnSurface = Color(0xFFF1F2EC),
+    inversePrimary = Color(0xFF8CC7A9),
     scrim = Color(0xFF000000),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFA8CDB4),
-    onPrimary = Color(0xFF1E332A),
-    primaryContainer = Color(0xFF2E4A3A),
-    onPrimaryContainer = Color(0xFFDCEBE0),
+    primary = Color(0xFF8CC7A9),
+    onPrimary = Color(0xFF0C3D2B),
+    primaryContainer = Color(0xFF1B4534),
+    onPrimaryContainer = Color(0xFFDCEFE3),
     secondary = Color(0xFFC0C0C0),
     onSecondary = Color(0xFF262626),
     secondaryContainer = Color(0xFF383838),
@@ -116,7 +103,7 @@ private val DarkColors = darkColorScheme(
     onBackground = Color(0xFFE3E3E3),
     surface = Color(0xFF121212),
     onSurface = Color(0xFFE3E3E3),
-    surfaceVariant = Color(0xFF444444),
+    surfaceVariant = Color(0xFF2E2E2E),
     onSurfaceVariant = Color(0xFFC6C6C6),
     surfaceDim = Color(0xFF0B0B0B),
     surfaceBright = Color(0xFF383838),
@@ -129,23 +116,20 @@ private val DarkColors = darkColorScheme(
     outlineVariant = Color(0xFF444444),
     inverseSurface = Color(0xFFE3E3E3),
     inverseOnSurface = Color(0xFF1A1A1A),
-    inversePrimary = Color(0xFF4F7A63),
+    inversePrimary = Color(0xFF0E5C40),
     scrim = Color(0xFF000000),
 )
 
 /**
  * Deep Black (AMOLED) scheme: pure-black background/surface with the
  * containers lifted just enough to stay readable and separable, and
- * outlines bright enough that hairline borders stay visible. Primary
- * family is the same as Dark (GREEN values shown here; [colorSchemeFor]
- * overrides them per accent). Secondary/tertiary stay neutral grey,
- * like the other schemes.
+ * outlines bright enough that hairline borders stay visible.
  */
 private val DeepBlackColors = darkColorScheme(
-    primary = Color(0xFFA8CDB4),
-    onPrimary = Color(0xFF1E332A),
-    primaryContainer = Color(0xFF2E4A3A),
-    onPrimaryContainer = Color(0xFFDCEBE0),
+    primary = Color(0xFF8CC7A9),
+    onPrimary = Color(0xFF0C3D2B),
+    primaryContainer = Color(0xFF1B4534),
+    onPrimaryContainer = Color(0xFFDCEFE3),
     secondary = Color(0xFFC6C6C6),
     onSecondary = Color(0xFF1A1A1A),
     secondaryContainer = Color(0xFF242424),
@@ -175,112 +159,119 @@ private val DeepBlackColors = darkColorScheme(
     outlineVariant = Color(0xFF333333),
     inverseSurface = Color(0xFFE8E8E8),
     inverseOnSurface = Color(0xFF111111),
-    inversePrimary = Color(0xFF4F7A63),
+    inversePrimary = Color(0xFF0E5C40),
     scrim = Color(0xFF000000),
 )
 
 /**
- * Inter, the app's typeface — the same family FinFolio bundles (OFL
- * licence, files in res/font). Weights Regular / Medium / SemiBold /
- * Bold / ExtraBold, mirroring FinfolioTheme.kt's definition.
+ * Instrument Sans, bundled as a single variable TTF (OFL, res/font).
+ * Weights are applied through the wght variation axis, which needs
+ * API 26+ (the app's minSdk); below that the default instance renders.
  */
-private val Inter = FontFamily(
-    Font(R.font.inter_regular, FontWeight.Normal),
-    Font(R.font.inter_medium, FontWeight.Medium),
-    Font(R.font.inter_semibold, FontWeight.SemiBold),
-    Font(R.font.inter_bold, FontWeight.Bold),
-    Font(R.font.inter_extrabold, FontWeight.ExtraBold),
+private val InstrumentSans = FontFamily(
+    Font(R.font.instrument_sans, FontWeight.Normal,
+        variationSettings = FontVariation.Settings(FontVariation.weight(400))),
+    Font(R.font.instrument_sans, FontWeight.Medium,
+        variationSettings = FontVariation.Settings(FontVariation.weight(500))),
+    Font(R.font.instrument_sans, FontWeight.SemiBold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(600))),
+    Font(R.font.instrument_sans, FontWeight.Bold,
+        variationSettings = FontVariation.Settings(FontVariation.weight(700))),
 )
 
-/**
- * Calm type scale in Inter. Sizes, line-heights and weights are the M3
- * defaults with slightly tighter headlines so dense vault lists stay
- * readable; only the family changed (was the system font).
- */
+/** IBM Plex Mono for secrets: card numbers, CVV, PINs, passwords. */
+val FinMonoFamily = FontFamily(
+    Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
+    Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
+)
+
+/** Type scale in Instrument Sans. Display/headline styles are the big
+ *  screen titles of the fresh design; body styles stay close to M3. */
 private val FinTypography = Typography(
     displayLarge = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 57.sp,
-        lineHeight = 64.sp, letterSpacing = (-0.25).sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 40.sp,
+        lineHeight = 46.sp, letterSpacing = (-0.5).sp,
     ),
     displayMedium = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 45.sp,
-        lineHeight = 52.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 34.sp,
+        lineHeight = 40.sp, letterSpacing = (-0.4).sp,
     ),
     displaySmall = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 36.sp,
-        lineHeight = 44.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 30.sp,
+        lineHeight = 36.sp, letterSpacing = (-0.3).sp,
     ),
     headlineLarge = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 32.sp,
-        lineHeight = 40.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 28.sp,
+        lineHeight = 34.sp, letterSpacing = (-0.2).sp,
     ),
     headlineMedium = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 28.sp,
-        lineHeight = 36.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 24.sp,
+        lineHeight = 30.sp, letterSpacing = 0.sp,
     ),
     headlineSmall = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 24.sp,
-        lineHeight = 32.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 20.sp,
+        lineHeight = 26.sp, letterSpacing = 0.sp,
     ),
     titleLarge = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Normal, fontSize = 22.sp,
-        lineHeight = 28.sp, letterSpacing = 0.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.Bold, fontSize = 18.sp,
+        lineHeight = 24.sp, letterSpacing = 0.sp,
     ),
     titleMedium = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Medium, fontSize = 16.sp,
-        lineHeight = 24.sp, letterSpacing = 0.15.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold, fontSize = 16.sp,
+        lineHeight = 22.sp, letterSpacing = 0.sp,
     ),
     titleSmall = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Medium, fontSize = 14.sp,
-        lineHeight = 20.sp, letterSpacing = 0.1.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+        lineHeight = 20.sp, letterSpacing = 0.sp,
     ),
     bodyLarge = TextStyle(
-        fontFamily = Inter,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal, fontSize = 16.sp,
-        lineHeight = 24.sp, letterSpacing = 0.5.sp,
+        lineHeight = 24.sp, letterSpacing = 0.sp,
     ),
     bodyMedium = TextStyle(
-        fontFamily = Inter,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal, fontSize = 14.sp,
-        lineHeight = 20.sp, letterSpacing = 0.25.sp,
+        lineHeight = 20.sp, letterSpacing = 0.sp,
     ),
     bodySmall = TextStyle(
-        fontFamily = Inter,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Normal, fontSize = 12.sp,
-        lineHeight = 16.sp, letterSpacing = 0.4.sp,
+        lineHeight = 16.sp, letterSpacing = 0.sp,
     ),
     labelLarge = TextStyle(
-        fontFamily = Inter,
-        fontWeight = FontWeight.Medium, fontSize = 14.sp,
-        lineHeight = 20.sp, letterSpacing = 0.1.sp,
+        fontFamily = InstrumentSans,
+        fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
+        lineHeight = 20.sp, letterSpacing = 0.sp,
     ),
     labelMedium = TextStyle(
-        fontFamily = Inter,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Medium, fontSize = 12.sp,
-        lineHeight = 16.sp, letterSpacing = 0.5.sp,
+        lineHeight = 16.sp, letterSpacing = 0.sp,
     ),
     labelSmall = TextStyle(
-        fontFamily = Inter,
+        fontFamily = InstrumentSans,
         fontWeight = FontWeight.Medium, fontSize = 11.sp,
-        lineHeight = 16.sp, letterSpacing = 0.5.sp,
+        lineHeight = 15.sp, letterSpacing = 0.sp,
     ),
 )
 
+/** Fresh shapes: cards 24, chips/fields 16, pills fully rounded. */
 private val FinShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
 )
 
 /** Shared spacing tokens. Prefer these over literals in new code. */
@@ -291,6 +282,16 @@ object FinSpacing {
     val lg = 16.dp
     val xl = 24.dp
 }
+
+/** Nudge/amber card background (Home security nudge). Follows the theme. */
+@Composable
+fun nudgeBg(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFFFBEFD2) else Color(0xFF3A2E15)
+
+/** Nudge/amber card foreground (title/body text and icons). */
+@Composable
+fun nudgeText(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) Color(0xFF8A6A14) else Color(0xFFE8D5A8)
 
 @Composable
 fun FinManTheme(
@@ -305,8 +306,6 @@ fun FinManTheme(
         typography = FinTypography,
         shapes = FinShapes,
         content = {
-            // Shared shimmer theme (DESIGN_LANGUAGE.md §3): every
-            // Modifier.shimmer() below this point uses it.
             CompositionLocalProvider(LocalShimmerTheme provides SharedShimmerTheme) {
                 content()
             }
@@ -415,7 +414,7 @@ object ThemePrefs {
  * dark primaries are soft pastel tints.
  */
 fun themeAccentColor(accent: ThemeAccent, darkTheme: Boolean): Color = when (accent) {
-    ThemeAccent.GREEN -> if (darkTheme) Color(0xFFA8CDB4) else Color(0xFF4F7A63)
+    ThemeAccent.GREEN -> if (darkTheme) Color(0xFF8CC7A9) else Color(0xFF0E5C40)
     ThemeAccent.BLUE -> if (darkTheme) Color(0xFFA9C6DE) else Color(0xFF52779E)
     ThemeAccent.PLUM -> if (darkTheme) Color(0xFFCDB2DA) else Color(0xFF7D5E8C)
     ThemeAccent.TEAL -> if (darkTheme) Color(0xFFA3CCC8) else Color(0xFF4E7D7A)
@@ -461,9 +460,9 @@ private fun colorSchemeFor(darkTheme: Boolean, deepBlack: Boolean, accent: Theme
     // onPrimaryContainer); light onPrimary is white for every accent.
     val (primaryContainer, onPrimaryContainer, onPrimary) = when (accent) {
         ThemeAccent.GREEN -> Triple(
-            Color(0xFFDCEBE0),
-            Color(0xFF1E332A),
-            Color(0xFF1E332A),
+            Color(0xFFDCEFE3),
+            Color(0xFF0C3D2B),
+            Color(0xFF0C3D2B),
         ) // unreachable, GREEN returns above
         ThemeAccent.BLUE -> if (darkTheme) {
             Triple(Color(0xFF2F4557), Color(0xFFDCE8F2), Color(0xFF1F3448))

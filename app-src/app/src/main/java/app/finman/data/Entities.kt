@@ -15,6 +15,14 @@ data class CardEntry(
     val cvv: String,
     val pin: String = "",
     val notes: String = "",
+    /** Who the card belongs to ("Me", "Family member", or a free-text name). Empty = unknown. */
+    val owner: String = "",
+    /** Issuing bank as entered by the user. Empty = unknown. */
+    val bank: String = "",
+    /** "Credit" or "Debit". Empty = unknown. */
+    val cardType: String = "",
+    /** Network override ("Visa", "Mastercard", ...). Empty = auto-detect from the number. */
+    val network: String = "",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
