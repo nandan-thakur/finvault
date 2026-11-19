@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
@@ -53,7 +55,10 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +68,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -791,8 +798,10 @@ fun FreshField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
     minHeight: Dp = 54.dp,
+    secret: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
 ) {
+    var secretRevealed by remember { mutableStateOf(false) }
     val style = MaterialTheme.typography.bodyLarge.copy(
         color = ink(),
         fontFamily = if (mono) FinMonoFamily else null,
@@ -822,11 +831,29 @@ fun FreshField(
                 singleLine = singleLine,
                 textStyle = style,
                 cursorBrush = SolidColor(emerald()),
-                keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = if (secret) KeyboardType.Password else keyboardType,
+                ),
+                visualTransformation = if (secret && !secretRevealed) {
+                    PasswordVisualTransformation()
+                } else {
+                    VisualTransformation.None
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        if (trailing != null) {
+        if (secret) {
+            Spacer(Modifier.width(FinSpacing.sm))
+            Icon(
+                if (secretRevealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                contentDescription = if (secretRevealed) "Hide" else "Show",
+                tint = ink2(),
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(PillShape)
+                    .clickable { secretRevealed = !secretRevealed },
+            )
+        } else if (trailing != null) {
             Spacer(Modifier.width(FinSpacing.sm))
             trailing()
         }

@@ -37,7 +37,6 @@ import app.finman.ui.fresh.ProfileScreenFresh
 import app.finman.ui.fresh.TabTopBar
 import app.finman.ui.fresh.VaultKind
 import app.finman.ui.fresh.VaultTabFresh
-import app.finman.ui.settings.SettingsScreen
 import app.finman.ui.theme.ScreenEnter
 import app.finman.ui.theme.ScreenExit
 import app.finman.ui.theme.ScreenPopEnter
@@ -269,9 +268,42 @@ fun HomeScreen(
                     )
                 }
                 composable(HomeRoutes.SETTINGS) {
-                    // Fresh settings landing lands in a later commit; the
-                    // existing screen stays reachable until then.
-                    SettingsScreen(showBack = false, onLock = onLock)
+                    app.finman.ui.fresh.SettingsLandingFresh(
+                        onOpenSection = { dest -> tabNav.navigate(dest) },
+                        onLock = onLock,
+                    )
+                }
+                composable(SettingsRoutes.SECURITY) {
+                    app.finman.ui.fresh.SecurityScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                        onLock = onLock,
+                    )
+                }
+                composable(SettingsRoutes.AUTOFILL) {
+                    app.finman.ui.fresh.AutofillScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                    )
+                }
+                composable(SettingsRoutes.APPEARANCE) {
+                    app.finman.ui.fresh.AppearanceScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                    )
+                }
+                composable(SettingsRoutes.BACKUP) {
+                    app.finman.ui.fresh.VaultDataScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                    )
+                }
+                composable(SettingsRoutes.DIAGNOSTICS) {
+                    app.finman.ui.fresh.DiagnosticsScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                    )
+                }
+                composable(SettingsRoutes.ABOUT) {
+                    app.finman.ui.fresh.AboutScreenFresh(
+                        onBack = { tabNav.popBackStack() },
+                        onLock = onLock,
+                    )
                 }
                 composable(HomeRoutes.PROFILE) {
                     Column(Modifier.fillMaxSize()) {
