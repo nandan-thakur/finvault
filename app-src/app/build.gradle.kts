@@ -93,6 +93,10 @@ android {
 }
 
 dependencies {
+    // Shared design language (Step 2 extraction: theme, motion, FinDesign
+    // components, Inter fonts). Values are unchanged from the in-app copies.
+    implementation(project(":designsystem"))
+
     val composeBom = platform("androidx.compose:compose-bom:2024.10.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)
