@@ -37,6 +37,18 @@ jobs:
       - name: Build debug and release APKs
         run: gradle assembleDebug assembleRelease :benchmark:assembleRelease --no-daemon
 
+      # JVM screenshot tests render the real Settings Diagnostics section to
+      # PNGs (Roborazzi/Robolectric) - visual verification without a device.
+      - name: Record Settings screenshots
+        run: gradle :app:recordRoborazziDebug --no-daemon
+
+      - name: Upload screenshot artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-screenshots
+          path: app-src/app/build/outputs/roborazzi/
+          retention-days: 30
+
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
