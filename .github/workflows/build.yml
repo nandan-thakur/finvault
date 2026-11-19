@@ -1,8 +1,12 @@
 name: Build APKs
 
 on:
+  # Cost control (user constraint, 19 Nov): branch pushes no longer burn
+  # Actions minutes - every push to redesign/** used to spawn a full
+  # build + emulator matrix. CI on redesign branches is now manual only:
+  # Actions tab > Build APKs > Run workflow > pick the branch.
   push:
-    branches: [main, 'redesign/**']
+    branches: [main]
   workflow_dispatch:
 
 jobs:
