@@ -5,7 +5,6 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import app.finman.ui.theme.finFontOverrideMono
 import app.finman.ui.theme.finFontOverrideSans
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,10 +27,13 @@ class MainActivitySmokeTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
-    @Before
-    fun setUp() {
-        finFontOverrideSans = androidx.compose.ui.text.font.FontFamily.Default
-        finFontOverrideMono = androidx.compose.ui.text.font.FontFamily.Monospace
+    companion object {
+        @JvmStatic
+        @org.junit.BeforeClass
+        fun overrideFonts() {
+            finFontOverrideSans = androidx.compose.ui.text.font.FontFamily.Default
+            finFontOverrideMono = androidx.compose.ui.text.font.FontFamily.Monospace
+        }
     }
 
     @Test
