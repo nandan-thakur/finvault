@@ -167,12 +167,21 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     // JVM screenshot tests (Roborazzi/Robolectric): render real composables
-    // to PNGs on the JVM, no emulator, no biometric path.
+    // to PNGs on the JVM, no emulator, no biometric path. ui-test-manifest
+    // must be on the TEST classpath (not debugImplementation): unit tests
+    // target the release variant via testBuildType.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
     testImplementation("androidx.compose.ui:ui-test-junit4")
+    testImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // On-device runtime regression tests (CoreRuntimeTest), run by CI's
+    // emulator job against the minified release build.
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 // ---- Fixed debug keystore (see comment above) ----
