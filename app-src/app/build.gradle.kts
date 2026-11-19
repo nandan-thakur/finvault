@@ -5,11 +5,12 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("io.github.takahirom.roborazzi")
 }
 
 android {
     namespace = "app.finman"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "app.finman"
@@ -17,6 +18,11 @@ android {
         targetSdk = 34
         versionCode = 5
         versionName = "0.3.2"
+        // Instrumented tests run against the minified release build, so R8
+        // keep-rule gaps in crypto/DB paths fail on CI's emulator instead
+        // of in a user's vault.
+        testBuildType = "release"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     // Fixed debug keystore (base64, committed as text): every CI build signs
@@ -34,11 +40,20 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            // R8 + resource shrinking on. Keep rules for libraries that use
+            // reflection live in proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // Signed with the SAME keystore CI uses for debug builds, so a
+            // release APK installs as an in-place upgrade over any
+            // CI-installed build (same applicationId + same cert, no data
+            // loss) and the SHA-1 for the Drive OAuth client is unchanged.
+            // This is not a new signing identity.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -51,6 +66,10 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     packaging {
@@ -140,8 +159,29 @@ dependencies {
     }
     implementation("org.bouncycastle:bcprov-jdk18on:1.78.1")
 
+    // JankStats: per-frame jank logging for the jitter investigation
+    // (redesign plan Phase 0). Logs to logcat only; nothing leaves the device.
+    implementation("androidx.metrics:metrics-performance:1.0.0")
+
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    // JVM screenshot tests (Roborazzi/Robolectric): render real composables
+    // to PNGs on the JVM, no emulator, no biometric path. The compose host
+    // activity is registered in the SHADOW PackageManager inside the test
+    // class (see SettingsScreenshotTest), so nothing test-only enters any
+    // shipped manifest - ui-test-manifest stays debug-only.
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.15.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
+    testImplementation("io.github.takahirom.roborazzi:roborazzi-compose:1.43.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+
+    // On-device runtime regression tests (CoreRuntimeTest), run by CI's
+    // emulator job against the minified release build.
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
 }
 
 // ---- Fixed debug keystore (see comment above) ----

@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "FinVault"
 include(":app")
+include(":benchmark")

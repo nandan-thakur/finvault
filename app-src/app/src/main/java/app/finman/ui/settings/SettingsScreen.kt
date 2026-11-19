@@ -547,6 +547,8 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                 ImportSection()
             }
 
+            DiagnosticsSection()
+
             SettingsSection("About") {
                 SettingsRow(
                     icon = Icons.Filled.Info,
@@ -702,6 +704,27 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                     }
                 }
             },
+        )
+    }
+}
+
+/** The Diagnostics section, extracted so JVM screenshot tests can render
+ *  the exact production row with fictional JankTracker state. */
+@Composable
+internal fun DiagnosticsSection() {
+    SettingsSection("Diagnostics") {
+        SettingsRow(
+            icon = Icons.Filled.Timer,
+            title = "Smoothness",
+            subtitle = app.finman.util.JankTracker.summary,
+            trailing = {
+                TextButton(onClick = { app.finman.util.JankTracker.reset() }) { Text("Reset") }
+            },
+        )
+        Text(
+            "Counts frames that render too slowly while you use the app. Counts stay on your phone.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

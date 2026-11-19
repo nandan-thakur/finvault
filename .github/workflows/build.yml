@@ -1,8 +1,8 @@
-name: Build debug APK
+name: Build APKs
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'redesign/**']
   workflow_dispatch:
 
 jobs:
@@ -23,19 +23,82 @@ jobs:
 
       - name: Ensure Android SDK packages
         run: |
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-34" "build-tools;34.0.0" "platform-tools" > /dev/null
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;34.0.0" "platform-tools" > /dev/null
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      # Debug APK: the everyday test build (unchanged).
+      # Release APK: R8-minified, signed with the same committed debug
+      # keystore, so it installs as an upgrade over CI debug builds and is
+      # the honest build for judging the felt jitter.
+      - name: Build debug and release APKs
+        run: gradle assembleDebug assembleRelease :benchmark:assembleRelease --no-daemon
 
-      - name: Upload APK artifact
+      # JVM screenshot tests render the real Settings Diagnostics section to
+      # PNGs (Roborazzi/Robolectric) - visual verification without a device.
+      # Unit tests target the release variant (testBuildType = release).
+      - name: Record Settings screenshots
+        run: gradle :app:recordRoborazziRelease --no-daemon
+
+      - name: Upload screenshot artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-screenshots
+          path: app-src/app/build/outputs/roborazzi/
+          retention-days: 30
+
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: finvault-debug-apk
           path: app-src/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Upload release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-release-apk
+          path: app-src/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30
+
+  # Runtime regression on the MINIFIED release build: SQLCipher DB,
+  # Keystore-wrapped keys, Argon2id backup crypto, encrypted file vault.
+  # Synthetic data on a throwaway emulator - no real vault, no restore.
+  instrumented-test:
+    # Pinned: ubuntu-latest (26.04) has no KVM for the emulator, which
+    # forces -accel off and the AVD never finishes booting (adb exit 224).
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable KVM for the Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Run core runtime tests on emulator (release)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: default
+          arch: x86_64
+          profile: pixel_6
+          emulator-boot-timeout: 600
+          working-directory: app-src
+          script: gradle :app:connectedAndroidTest --no-daemon
