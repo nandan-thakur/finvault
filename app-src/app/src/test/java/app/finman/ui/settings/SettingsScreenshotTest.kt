@@ -7,8 +7,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import app.finman.ui.home.HomeBottomBar
 import app.finman.ui.home.HomeRoutes
 import app.finman.ui.home.HomeTopBar
@@ -103,9 +106,7 @@ class SettingsScreenshotTest {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
                 SettingsShell { padding ->
-                androidx.compose.foundation.layout.Box(
-                    modifier = androidx.compose.ui.Modifier.padding(padding),
-                ) {
+                Box(modifier = Modifier.padding(padding)) {
                 // Same arguments as the production SETTINGS tab destination.
                 SettingsContent(
                     cardsCount = 27,
@@ -135,9 +136,7 @@ class SettingsScreenshotTest {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
                 SettingsShell { padding ->
-                androidx.compose.foundation.layout.Box(
-                    modifier = androidx.compose.ui.Modifier.padding(padding),
-                ) {
+                Box(modifier = Modifier.padding(padding)) {
                 SettingsContent(
                     cardsCount = 27,
                     loginsCount = 2,
