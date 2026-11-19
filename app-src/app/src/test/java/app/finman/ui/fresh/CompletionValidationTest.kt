@@ -5,6 +5,7 @@ import android.content.ComponentName
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
@@ -66,25 +67,29 @@ class CompletionValidationTest {
         render {
             if (present) CardDetailScreenFresh(id, {}, {}, FreshTab.VAULT, {}) else Text("Away")
         }
-        ui.onNodeWithText("Reveal card details").assertExists()
+        ui.onNodeWithContentDescription("Reveal card details").assertExists()
+        ui.onNodeWithText("Reveal card details").assertDoesNotExist()
         ui.onNodeWithText("4111 1111 1111 1111").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal Card number").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal CVV").assertDoesNotExist()
         capture("card_hidden")
-        ui.onNodeWithText("Reveal card details").performClick()
+        ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.onNodeWithText("4111 1111 1111 1111").assertExists()
         ui.onNodeWithText("123").assertExists()
         ui.onNodeWithText("4821").assertDoesNotExist()
         capture("card_revealed")
+        ui.onNodeWithContentDescription("Hide card details").performClick()
+        ui.onNodeWithText("123").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { id=second }
         ui.onNodeWithText("5555 5555 5555 4444").assertDoesNotExist()
-        ui.onNodeWithText("Reveal card details").assertExists()
-        ui.onNodeWithText("Reveal card details").performClick()
+        ui.onNodeWithContentDescription("Reveal card details").assertExists()
+        ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { present=false }
         ui.onNodeWithText("Away").assertExists()
         ui.runOnIdle { present=true }
         ui.onNodeWithText("5555 5555 5555 4444").assertDoesNotExist()
-        ui.onNodeWithText("Reveal card details").assertExists()
+        ui.onNodeWithContentDescription("Reveal card details").assertExists()
     }
     @Test fun menuAndCategories() {
         var selected: VaultKind? = null
@@ -153,11 +158,11 @@ class CompletionValidationTest {
         render { CompositionLocalProvider(androidx.compose.ui.platform.LocalLifecycleOwner provides owner) {
             CardDetailScreenFresh(first, {}, {}, FreshTab.VAULT, {})
         } }
-        ui.onNodeWithText("Reveal card details").performClick()
+        ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.onNodeWithText("123").assertExists()
         ui.mainClock.advanceTimeBy(30_100)
         ui.onNodeWithText("123").assertDoesNotExist()
-        ui.onNodeWithText("Reveal card details").performClick()
+        ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { owner.registry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) }
         ui.onNodeWithText("123").assertDoesNotExist()
     }
@@ -200,6 +205,17 @@ class CompletionValidationTest {
             }
         }
         capture("large_text")
+    }
+    @Test fun brandHeader() {
+        render { Column { TabTopBar(profileInitial="T", onProfile={}, onLock={}, lockIcon=androidx.compose.material.icons.Icons.Default.Lock); BrandMark(size=androidx.compose.ui.unit.Dp(80f)) } }
+        capture("brand_header")
+    }
+    @Test fun pinUnlockBrand() {
+        app.finman.security.PinManager.setPin(ctx, "4821")
+        try {
+            render { app.finman.ui.LockScreen(error=null, onBiometricUnlock={}, onPinUnlock={}) }
+            capture("pin_unlock_brand")
+        } finally { app.finman.security.PinManager.clearPin(ctx) }
     }
     @Test fun counters() {
         JankTracker.reset();repeat(100) { JankTracker.onFrame(it%20==0) }

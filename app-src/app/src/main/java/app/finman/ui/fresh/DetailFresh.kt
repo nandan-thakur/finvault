@@ -9,6 +9,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -357,10 +358,16 @@ fun CardDetailScreenFresh(
             text = "Number and CVV start hidden on each card. PIN reveal and copying still require your fingerprint or phone screen lock.",
         )
         Spacer(Modifier.height(20.dp))
-        SectionTitle("Details")
-        SectionAction(if (detailsRevealed) "Hide card details" else "Reveal card details") {
-            detailsRevealed = !detailsRevealed
-        }
+        SectionTitle("Details", action = {
+            IconButton(onClick = { detailsRevealed = !detailsRevealed }) {
+                Icon(
+                    if (detailsRevealed) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                    contentDescription = if (detailsRevealed) "Hide card details" else "Reveal card details",
+                    tint = ink(),
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+        })
         Spacer(Modifier.height(12.dp))
         ListCard {
             SecretRow(

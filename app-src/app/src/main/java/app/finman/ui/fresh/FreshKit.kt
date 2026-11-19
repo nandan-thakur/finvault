@@ -103,23 +103,14 @@ fun Modifier.screenBg(): Modifier = this.background(MaterialTheme.colorScheme.ba
 
 /* ---------- Brand / top bars ---------- */
 
-/** Emerald rounded-square brand mark with a white shield. */
+/** Shared card-and-lock artwork used by headers, unlock and About. */
 @Composable
 fun BrandMark(modifier: Modifier = Modifier, size: Dp = 40.dp) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(12.dp))
-            .background(emerald()),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            Icons.Outlined.Shield,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onPrimary,
-            modifier = Modifier.size(size * 0.55f),
-        )
-    }
+    androidx.compose.foundation.Image(
+        painter = androidx.compose.ui.res.painterResource(app.finman.R.drawable.brand_mark),
+        contentDescription = null,
+        modifier = modifier.size(size).clip(RoundedCornerShape(size * 0.23f)),
+    )
 }
 
 /** Circle with the profile initial, chip-hi background. */
