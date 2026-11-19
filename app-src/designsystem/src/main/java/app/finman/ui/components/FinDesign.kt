@@ -61,9 +61,9 @@ fun SectionHeader(
         Column(modifier = Modifier.weight(1f, fill = false)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (subtitle != null) {
                 Text(

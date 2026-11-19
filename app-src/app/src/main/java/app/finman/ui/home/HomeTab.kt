@@ -200,7 +200,11 @@ private fun openAutofillSettings(context: Context) {
  */
 @Composable
 fun HomeTab(
-    onOpenAddChooser: () -> Unit,
+    onAddCard: () -> Unit,
+    onAddPassword: () -> Unit,
+    onAddId: () -> Unit,
+    onAddDoc: () -> Unit,
+    onAddNote: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenVaultSection: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
@@ -225,7 +229,11 @@ fun HomeTab(
         idsOrNull = idsOrNull,
         notesOrNull = notesOrNull,
         docsOrNull = docsOrNull,
-        onOpenAddChooser = onOpenAddChooser,
+        onAddCard = onAddCard,
+        onAddPassword = onAddPassword,
+        onAddId = onAddId,
+        onAddDoc = onAddDoc,
+        onAddNote = onAddNote,
         onOpenSettings = onOpenSettings,
         onOpenVaultSection = onOpenVaultSection,
         onOpenCard = onOpenCard,
@@ -249,7 +257,11 @@ internal fun HomeTabContent(
     idsOrNull: List<IdEntry>?,
     notesOrNull: List<SecureNoteEntry>?,
     docsOrNull: List<DocumentEntry>?,
-    onOpenAddChooser: () -> Unit,
+    onAddCard: () -> Unit,
+    onAddPassword: () -> Unit,
+    onAddId: () -> Unit,
+    onAddDoc: () -> Unit,
+    onAddNote: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenVaultSection: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
@@ -281,11 +293,6 @@ internal fun HomeTabContent(
             .sortedByDescending { it.createdAt }
             .take(8)
     }
-    val recent = remember(cards, passwords, ids, notes, docs) {
-        allItems(cards, passwords, ids, notes, docs)
-            .sortedByDescending { it.createdAt }
-            .take(5)
-    }
     val health = remember(passwords) { passwordHealth(passwords) }
     val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && notes.isEmpty() && docs.isEmpty()
 
@@ -297,31 +304,25 @@ internal fun HomeTabContent(
     ) {
         Spacer(Modifier.height(8.dp))
 
-        // ONE primary action (approved redesign plan, Home): everything the
-        // vault can add lives behind a single button opening the chooser
-        // sheet. The old 6-card Quick-add grid, the 4-tile stat strip and
-        // the duplicated Browse-vault grid are replaced by this action plus
-        // the grouped Categories card below - no more duplicate
-        // presentations with identical visual weight.
-        Button(
-            onClick = onOpenAddChooser,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp),
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Add to vault", style = MaterialTheme.typography.titleMedium)
-        }
+        // Quick add (user feedback, 19 Nov): one compact strip of the five
+        // kinds, each adding DIRECTLY - no giant primary button, no chooser
+        // sheet in the way. This is the only add chrome on Home.
+        QuickAddStrip(
+            onAddCard = onAddCard,
+            onAddPassword = onAddPassword,
+            onAddId = onAddId,
+            onAddDoc = onAddDoc,
+            onAddNote = onAddNote,
+        )
 
-        // Recent items first: the five newest things across every kind,
-        // each opening its existing detail screen.
-        if (!homeLoading && recent.isNotEmpty()) {
+        // Pinned favourites are the personal quick-access list (Recents was
+        // removed at the user's request: it leaked note/ID snippets onto
+        // Home and duplicated what Pinned does by choice).
+        if (!homeLoading && pinned.isNotEmpty()) {
             Spacer(Modifier.height(FinSpacing.xl))
-            SectionHeader(title = "Recently added")
+            SectionHeader(title = "Pinned")
             Spacer(Modifier.height(FinSpacing.sm))
-            recent.forEach { item ->
+            pinned.forEach { item ->
                 HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenNote, onOpenDoc) })
             }
         }
@@ -380,8 +381,9 @@ internal fun HomeTabContent(
         Spacer(Modifier.height(16.dp))
         // Password health, computed locally from the vault in memory:
         // reused / weak / short logins. No breach check, nothing sent anywhere.
-        // Tap jumps to the Vault Logins list to review.
-        if (passwords.isNotEmpty()) {
+        // Tap jumps to the Vault Logins list to review. Shown only when
+        // there is something to act on - a clean vault adds no chrome.
+        if (passwords.isNotEmpty() && (health.reused > 0 || health.weak > 0 || health.short > 0)) {
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -447,7 +449,7 @@ internal fun HomeTabContent(
                     Text("Your vault is empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Tap Add to vault above to store your first card, login, ID, note or document — everything stays encrypted on this phone.",
+                        "Use the quick-add row above to store your first card, login, ID, note or document — everything stays encrypted on this phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -456,16 +458,57 @@ internal fun HomeTabContent(
             }
         }
 
-        if (pinned.isNotEmpty()) {
-            Spacer(Modifier.height(16.dp))
-            Text("Pinned", fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            pinned.forEach { item ->
-                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenNote, onOpenDoc) })
-            }
-        }
-
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Compact quick-add strip: the five vault kinds in one low card, each
+ * opening its add flow directly. Replaces the full-width Add button that
+ * dominated Home. */
+@Composable
+private fun QuickAddStrip(
+    onAddCard: () -> Unit,
+    onAddPassword: () -> Unit,
+    onAddId: () -> Unit,
+    onAddDoc: () -> Unit,
+    onAddNote: () -> Unit,
+) {
+    GroupedCard {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            QuickAddItem(Icons.Filled.CreditCard, "Card", onAddCard, Modifier.weight(1f))
+            QuickAddItem(Icons.Filled.Key, "Login", onAddPassword, Modifier.weight(1f))
+            QuickAddItem(Icons.Filled.Badge, "ID", onAddId, Modifier.weight(1f))
+            QuickAddItem(Icons.Filled.Description, "Doc", onAddDoc, Modifier.weight(1f))
+            QuickAddItem(Icons.Filled.NoteAlt, "Note", onAddNote, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun QuickAddItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
     }
 }
 
