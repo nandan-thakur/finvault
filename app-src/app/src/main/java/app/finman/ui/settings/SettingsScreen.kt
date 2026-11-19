@@ -86,6 +86,7 @@ import app.finman.ui.backup.PassphraseDialog
 import app.finman.ui.components.FieldSpacer
 import app.finman.ui.components.SectionHeader
 import app.finman.ui.components.GroupedCard
+import app.finman.ui.components.GroupedDivider
 import app.finman.ui.theme.ThemeAccent
 import app.finman.ui.theme.ThemeMode
 import app.finman.ui.theme.ThemePrefs
