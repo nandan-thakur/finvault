@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -215,7 +215,11 @@ fun HomeScreen(
         ) {
             composable(HomeRoutes.HOME) {
                 HomeTab(
-                    onOpenAddChooser = { showAddChooser = true },
+                    onAddCard = onAddCard,
+                    onAddPassword = onAddPassword,
+                    onAddId = onAddId,
+                    onAddDoc = { PickTriggerRegistry.pick() },
+                    onAddNote = onAddNote,
                     onOpenSettings = { selectTab(BottomTab.SETTINGS) },
                     onOpenVaultSection = { section ->
                         vaultSection = section
@@ -305,7 +309,7 @@ internal fun HomeTopBar(onLock: () -> Unit) {
     ) {
         Text(
             text = "FinVault",
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.weight(1f),
         )
@@ -345,7 +349,7 @@ internal fun HomeFab(
     onAddNote: () -> Unit,
 ) {
     if (currentRoute != HomeRoutes.VAULT) return
-    FloatingActionButton(
+    SmallFloatingActionButton(
         onClick = {
             if (vaultAtLanding) {
                 // Categories landing: ask what to create instead

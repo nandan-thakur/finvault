@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
@@ -586,12 +587,28 @@ fun VaultTab(
             exit = ScreenExit,
         ) {
             if (section != null) {
+                // Count, filter and sort live IN the category header now
+                // (user feedback, 19 Nov: the old title + count/filter/sort
+                // rows were two stacked bars of chrome over a cramped list).
+                val headerCount = when (section) {
+                    0 -> visibleCards.size
+                    1 -> visiblePasswords.size
+                    2 -> visibleIds.size
+                    4 -> visibleNotes.size
+                    else -> visibleIds.size
+                }
                 CategoryHeader(
                     title = categories[section].title,
+                    count = headerCount,
                     onBack = { goToLanding() },
                     sharedTransitionScope = sharedTransitionScope,
                     animatedVisibilityScope = this,
                     section = section,
+                    showFilter = section == 0,
+                    activeFilterCount = activeFilterCount,
+                    onShowFilterSheet = { showFilterSheet = true },
+                    sort = activeSort,
+                    onSortChange = { sort = it.ordinal },
                 )
             }
         }
@@ -729,23 +746,26 @@ fun VaultTab(
                             // Cards filter button) sits above the list; the count is
                             // recomputed from the filtered items so it never shows
                             // the old section's list.
-                            val sectionCount = when (targetSection) {
-                                0 -> visibleCards.size
-                                1 -> visiblePasswords.size
-                                2 -> visibleIds.size
-                                4 -> visibleNotes.size
-                                else -> visibleIds.size
+                            // While searching, one thin caption row keeps the
+                            // result count visible; the header above carries
+                            // count/filter/sort the rest of the time.
+                            if (searching) {
+                                val sectionCount = when (targetSection) {
+                                    0 -> visibleCards.size
+                                    1 -> visiblePasswords.size
+                                    2 -> visibleIds.size
+                                    4 -> visibleNotes.size
+                                    else -> visibleIds.size
+                                }
+                                Text(
+                                    text = "$sectionCount result${if (sectionCount == 1) "" else "s"} for \u201c${query.trim()}\u201d",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                )
                             }
-                            VaultListHeader(
-                                count = sectionCount,
-                                searching = searching,
-                                query = query,
-                                showFilterButton = targetSection == 0,
-                                activeFilterCount = activeFilterCount,
-                                onShowFilterSheet = { showFilterSheet = true },
-                                sort = activeSort,
-                                onSortChange = { sort = it.ordinal },
-                            )
                             when (targetSection) {
                                 0 -> {
                                     // CardList fills the remaining space under
@@ -998,12 +1018,18 @@ internal fun ThinSearchBar(
 @Composable
 internal fun CategoryHeader(
     title: String,
+    count: Int,
     onBack: () -> Unit,
     // Null in JVM screenshot tests (no SharedTransitionLayout running);
     // the morph modifiers are simply skipped there.
     sharedTransitionScope: SharedTransitionScope?,
     animatedVisibilityScope: AnimatedVisibilityScope?,
     section: Int,
+    showFilter: Boolean = false,
+    activeFilterCount: Int = 0,
+    onShowFilterSheet: () -> Unit = {},
+    sort: CardSort = CardSort.AZ,
+    onSortChange: (CardSort) -> Unit = {},
 ) {
     // Shared-content state for the header ↔ category-card morph
     // (DESIGN_LANGUAGE.md §2): created here in composable context
@@ -1029,10 +1055,42 @@ internal fun CategoryHeader(
         }
         Text(
             title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "· $count",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
+        if (showFilter) {
+            Box {
+                IconButton(onClick = onShowFilterSheet, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        Icons.Filled.Tune,
+                        contentDescription = "Filters",
+                        tint = if (activeFilterCount > 0) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                if (activeFilterCount > 0) {
+                    androidx.compose.material3.Badge(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp),
+                    ) {
+                        Text("$activeFilterCount")
+                    }
+                }
+            }
+        }
+        SortMenu(sort = sort, onSortChange = onSortChange)
     }
 }
 
@@ -1387,9 +1445,13 @@ private fun SearchResultsList(
 internal fun SortMenu(sort: CardSort, onSortChange: (CardSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { open = true }) {
-            Text("Sort: ${sort.label}")
-            Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
+        IconButton(onClick = { open = true }, modifier = Modifier.size(40.dp)) {
+            Icon(
+                Icons.Filled.SwapVert,
+                contentDescription = "Sort: ${sort.label}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             CardSort.entries.forEach { option ->

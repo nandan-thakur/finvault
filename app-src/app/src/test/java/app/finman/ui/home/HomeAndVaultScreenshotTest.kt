@@ -44,9 +44,11 @@ import org.robolectric.annotation.GraphicsMode
  * Every shot assembles the REAL production composables — HomeScreen's
  * scaffold pieces (HomeTopBar / HomeBottomBar / HomeFab) plus the stateless
  * production content (HomeTabContent, VaultLandingContent, CategoryHeader,
- * ThinSearchBar, VaultListHeader, CardList) — with synthetic data instead of
- * the encrypted database. Nothing here is a re-layout: the arrangement
- * mirrors VaultTab's branches one for one. All content is fictional.
+ * ThinSearchBar, CardList) — with synthetic data instead of the encrypted
+ * database. Nothing here is a re-layout: the arrangement mirrors VaultTab's
+ * branches one for one. All content is fictional: made-up banks, made-up
+ * people, sequential fake numbers. Lists are sized like a real used vault
+ * (27 cards) so density and scrolling proportions are honest.
  * Record with:
  *   ./gradlew :app:recordRoborazziDebug
  * PNGs land in app/build/outputs/roborazzi/.
@@ -69,27 +71,34 @@ class HomeAndVaultScreenshotTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    // ---- Synthetic vault data (fictional people, numbers, documents) -----
+    // ---- Synthetic vault data (fictional banks, people, documents) -------
 
     private val base = 1_795_075_200_000L // 2026-11-19T09:00:00+05:30
 
-    private val cards = listOf(
-        CardEntry(
-            id = 1, label = "HDFC Regalia", holderName = "Priya Sharma",
-            number = "4111111111111111", expiryMonth = 8, expiryYear = 2029,
-            cvv = "123", createdAt = base - 86_400_000,
-        ),
-        CardEntry(
-            id = 2, label = "SBI SimplyCLICK add-on", holderName = "Rohan Sharma",
-            number = "5555555555554444", expiryMonth = 1, expiryYear = 2027,
-            cvv = "456", createdAt = base - 2 * 86_400_000,
-        ),
-        CardEntry(
-            id = 3, label = "ICICI Amazon Pay", holderName = "Priya Sharma Venkataraman",
-            number = "378282246310005", expiryMonth = 11, expiryYear = 2026,
-            cvv = "7890", createdAt = base - 3 * 86_400_000,
-        ),
+    private val fakeBanks = listOf(
+        "Aurora Bank", "Crestline", "Northgate", "Bluepine", "Meridian",
+        "Solstice", "Riverstone", "Lakeshore", "Copperfield",
     )
+
+    private val fakeHolders = listOf(
+        "Priya Sharma", "Rohan Verma", "Ananya Iyer", "Kabir Mehta",
+    )
+
+    /** 27 fictional cards so the list viewport is realistically long. */
+    private val cards: List<CardEntry> = (1..27).map { i ->
+        val bank = fakeBanks[i % fakeBanks.size]
+        val holder = fakeHolders[i % fakeHolders.size]
+        CardEntry(
+            id = i.toLong(),
+            label = "$bank ${listOf("Platinum", "Everyday", "Rewards", "Travel")[i % 4]}",
+            holderName = holder,
+            number = "41111111%08d".format(1000_0000 + i),
+            expiryMonth = (i % 12) + 1,
+            expiryYear = 2026 + (i % 5),
+            cvv = "%03d".format(100 + i),
+            createdAt = base - i * 86_400_000L,
+        )
+    }
 
     private val logins = listOf(
         PasswordEntry(
@@ -127,7 +136,7 @@ class HomeAndVaultScreenshotTest {
     )
 
     private val categories = listOf(
-        VaultCategory("Credit Cards", Icons.Filled.CreditCard, 3),
+        VaultCategory("Credit Cards", Icons.Filled.CreditCard, 27),
         VaultCategory("Logins", Icons.Filled.Key, 2),
         VaultCategory("IDs", Icons.Filled.Badge, 1),
         VaultCategory("Docs", Icons.Filled.Description, 1),
@@ -176,7 +185,8 @@ class HomeAndVaultScreenshotTest {
                             idsOrNull = ids,
                             notesOrNull = notes,
                             docsOrNull = docs,
-                            onOpenAddChooser = {},
+                            onAddCard = {}, onAddPassword = {}, onAddId = {},
+                            onAddDoc = {}, onAddNote = {},
                             onOpenSettings = {},
                             onOpenVaultSection = {},
                             onOpenCard = {}, onOpenPassword = {}, onOpenId = {},
@@ -231,8 +241,9 @@ class HomeAndVaultScreenshotTest {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
                 HomeScaffold(route = HomeRoutes.VAULT, vaultAtLanding = false, vaultSection = 0) { padding ->
-                    // Mirrors VaultTab's open-section branch: header morph row,
-                    // search bar, list header (count + filter + sort), list.
+                    // Mirrors VaultTab's open-section branch: the merged
+                    // header (back + title + count + filter + sort), search
+                    // bar, then the list.
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -241,22 +252,18 @@ class HomeAndVaultScreenshotTest {
                     ) {
                         CategoryHeader(
                             title = "Credit Cards",
+                            count = cards.size,
                             onBack = {},
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
                             section = 0,
-                        )
-                        ThinSearchBar(query = "", onQueryChange = {}, onSearchSubmit = {})
-                        VaultListHeader(
-                            count = cards.size,
-                            searching = false,
-                            query = "",
-                            showFilterButton = true,
+                            showFilter = true,
                             activeFilterCount = 0,
                             onShowFilterSheet = {},
                             sort = CardSort.AZ,
                             onSortChange = {},
                         )
+                        ThinSearchBar(query = "", onQueryChange = {}, onSearchSubmit = {})
                         Box(modifier = Modifier.weight(1f)) {
                             CardList(
                                 cards = cards,
