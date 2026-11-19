@@ -69,7 +69,7 @@ class FormAndDetailScreenshotTest {
         number = "4111111111111111", expiryMonth = 8, expiryYear = 2029,
         cvv = "123", pin = "4321",
         notes = "Family card shared with Amma; lounge access 12/year, international markup 2% + GST on foreign spends",
-        createdAt = base - 90 * 86_400_000, updatedAt = base - 2 * 86_400_000,
+        createdAt = base - 90L * 86_400_000, updatedAt = base - 2 * 86_400_000,
     )
 
     private val docs = listOf(
