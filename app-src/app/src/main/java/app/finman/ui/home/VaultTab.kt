@@ -1573,18 +1573,28 @@ internal fun CardRow(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            // One calm metadata line: holder first (it distinguishes family
-            // cards with similar names), then masked last4, then expiry.
-            // Tabular numerals, single line with ellipsis.
-            Text(
-                "${card.holderName} · •••• ${card.number.takeLast(4)} · ${expiryText(card)}",
-                style = MaterialTheme.typography.bodyMedium.copy(
-                    fontFeatureSettings = "tnum",
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            // One calm metadata line: holder + masked last4 ellipsize first;
+            // expiry keeps a fixed slot (it is the actionable fact).
+            Row {
+                Text(
+                    "${card.holderName} · •••• ${card.number.takeLast(4)}",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                Text(
+                    " · ${expiryText(card)}",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
