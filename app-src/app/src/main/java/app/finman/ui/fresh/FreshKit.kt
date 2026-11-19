@@ -81,6 +81,7 @@ import app.finman.ui.theme.nudgeBg
 import app.finman.ui.theme.nudgeText
 import app.finman.ui.theme.pressScale
 import app.finman.ui.theme.rememberPressScale
+import androidx.compose.ui.unit.TextUnit
 
 /* ---------- Token helpers ---------- */
 
@@ -1138,7 +1139,7 @@ fun CardArtLarge(
                 .background(Color.White.copy(alpha = 0.35f)),
         )
         Spacer(Modifier.height(FinSpacing.lg))
-        Text(
+        AutoShrinkText(
             maskedNumber,
             style = TextStyle(
                 fontFamily = FinMonoFamily,
@@ -1188,6 +1189,36 @@ fun CardArtLarge(
             }
         }
     }
+}
+
+/**
+ * Single-line text that steps its font size down (1sp at a time, to
+ * [minSize]) until it fits its width. Keeps long mono secrets on one
+ * readable line at larger system font scales without touching tap targets.
+ */
+@Composable
+fun AutoShrinkText(
+    text: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+    minSize: TextUnit = 10.sp,
+) {
+    val baseSize = style.fontSize
+    var size by remember(text, baseSize) { mutableStateOf(baseSize) }
+    Text(
+        text,
+        modifier = modifier,
+        style = style.copy(fontSize = size),
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { result ->
+            if (result.didOverflowWidth && size > minSize) {
+                size = (size.value - 1f).coerceAtLeast(minSize.value).sp
+            }
+        },
+    )
 }
 
 /** Padding for a full screen's scrollable content column. */

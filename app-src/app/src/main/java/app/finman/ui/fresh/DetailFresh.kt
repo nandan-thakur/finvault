@@ -177,14 +177,12 @@ private fun SecretRow(
         title = {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = ink2())
             Spacer(Modifier.height(2.dp))
-            Text(
+            AutoShrinkText(
                 if (revealed) secret else masked,
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontFamily = app.finman.ui.theme.FinMonoFamily,
                 ),
                 color = ink(),
-                maxLines = 1,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         },
         trailing = {

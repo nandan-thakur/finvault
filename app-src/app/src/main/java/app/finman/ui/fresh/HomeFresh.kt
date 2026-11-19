@@ -265,7 +265,7 @@ private fun pinnedItems(
         if (VaultUiPrefs.favouriteKey("CARD", c.id) in favourites) {
             out += PinnedItem(
                 VaultKind.CARD, c.id, c.label,
-                "${c.holderName} · ${maskPan(c.number).takeLast(6).trim()}",
+                "${c.holderName} · ${maskPan(c.number).takeLast(7).trim()}",
                 true, c.label, networkLabel(c),
             )
         }

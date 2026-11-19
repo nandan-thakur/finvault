@@ -638,7 +638,7 @@ private fun CardRow(card: CardEntry, favourites: Set<String>, onClick: () -> Uni
         onClick = onClick,
         leading = { CardArtThumb(card.label, networkLabel(card)) },
         title = { RowTitle(card.label) },
-        subtitle = { RowSubtitle("${card.holderName} · ${maskPan(card.number).takeLast(6).trim()}", mono = true) },
+        subtitle = { RowSubtitle("${card.holderName} · ${maskPan(card.number).takeLast(7).trim()}", mono = true) },
         trailing = { FavStar(favourites, "CARD", card.id); RowChevron() },
     )
 }
