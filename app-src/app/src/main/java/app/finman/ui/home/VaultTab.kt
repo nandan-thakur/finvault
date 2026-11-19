@@ -1566,9 +1566,6 @@ internal fun CardRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                // Holder name deliberately dropped from list rows (19 Nov
-                // feedback: it stole width and truncated the card name);
-                // it lives on the detail screen.
                 FavouriteStar(
                     isFavourite = isFavourite,
                     onToggle = onToggleFavourite,
@@ -1576,11 +1573,11 @@ internal fun CardRow(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            // One calm line: masked number + expiry, tabular numerals so
-            // digits line up, single line with ellipsis — never a wrapped
-            // mid-value number. Copy lives on the detail screen only.
+            // One calm metadata line: holder first (it distinguishes family
+            // cards with similar names), then masked last4, then expiry.
+            // Tabular numerals, single line with ellipsis.
             Text(
-                "${maskPan(card.number)} · ${expiryText(card)}",
+                "${card.holderName} · •••• ${card.number.takeLast(4)} · ${expiryText(card)}",
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFeatureSettings = "tnum",
                 ),
