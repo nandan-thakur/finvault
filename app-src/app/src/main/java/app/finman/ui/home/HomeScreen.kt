@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NoteAlt
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -253,11 +254,7 @@ fun HomeScreen(
         ) {
             composable(HomeRoutes.HOME) {
                 HomeTab(
-                    onScanCard = onScanCard,
-                    onAddCard = onAddCard,
-                    onAddPassword = onAddPassword,
-                    onAddId = onAddId,
-                    onAddNote = onAddNote,
+                    onOpenAddChooser = { showAddChooser = true },
                     onOpenSettings = { selectTab(BottomTab.SETTINGS) },
                     onOpenVaultSection = { section ->
                         vaultSection = section
@@ -307,6 +304,7 @@ fun HomeScreen(
                 sheetState = chooserSheetState,
             ) {
                 AddChooserSheet(
+                    onScanCard = { showAddChooser = false; onScanCard() },
                     onPickCard = { showAddChooser = false; onAddCard() },
                     onPickLogin = { showAddChooser = false; onAddPassword() },
                     onPickId = { showAddChooser = false; onAddId() },
@@ -335,6 +333,7 @@ fun HomeScreen(
  */
 @Composable
 private fun AddChooserSheet(
+    onScanCard: () -> Unit,
     onPickCard: () -> Unit,
     onPickLogin: () -> Unit,
     onPickId: () -> Unit,
@@ -353,6 +352,7 @@ private fun AddChooserSheet(
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(vertical = 8.dp),
         )
+        AddChooserRow(Icons.Filled.PhotoCamera, "Scan card", "Capture a card with the camera", onScanCard)
         AddChooserRow(Icons.Filled.CreditCard, "Credit Card", "Add a card", onPickCard)
         AddChooserRow(Icons.Filled.Key, "Login", "Save a username and password", onPickLogin)
         AddChooserRow(Icons.Filled.Badge, "ID", "Add an ID document", onPickId)

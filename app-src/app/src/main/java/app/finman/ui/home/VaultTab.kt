@@ -50,12 +50,10 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -99,6 +97,9 @@ import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
+import app.finman.ui.components.GroupedCard
+import app.finman.ui.components.GroupedDivider
+import app.finman.ui.components.SectionHeader
 import app.finman.ui.components.EmptyListHint
 import app.finman.ui.components.VaultSkeletonList
 import app.finman.ui.docs.DocumentRow
@@ -109,7 +110,6 @@ import app.finman.ui.theme.pressScale
 import app.finman.ui.theme.rememberPressScale
 import app.finman.ui.theme.vaultSharedBounds
 import app.finman.util.CardNetwork
-import app.finman.util.Clipboard
 import app.finman.util.detectNetwork
 import app.finman.util.maskPan
 
@@ -653,21 +653,28 @@ fun VaultTab(
                     }
                     targetSection == null && !searching -> {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Categories landing — no mixed all-items list.
+                            // Categories landing (approved redesign): ONE
+                            // grouped container with real hierarchy and live
+                            // counts instead of five uniform boxes. No mixed
+                            // all-items list. Each row keeps its shared-bounds
+                            // morph into the category list header.
                             Spacer(Modifier.height(16.dp))
-                            Text("Categories", fontWeight = FontWeight.Bold)
+                            SectionHeader(title = "Categories")
                             Spacer(Modifier.height(8.dp))
-                            categories.forEachIndexed { index, category ->
-                                VaultCategoryCard(
-                                    category = category,
-                                    onClick = { openCategory(index) },
-                                    sharedTransitionScope = sharedTransitionScope,
-                                    // This scope is the AnimatedContent's own: the
-                                    // card shares bounds with the list header that
-                                    // enters when this content exits.
-                                    animatedVisibilityScope = this@AnimatedContent,
-                                    section = index,
-                                )
+                            GroupedCard {
+                                categories.forEachIndexed { index, category ->
+                                    if (index > 0) GroupedDivider(indent = 56.dp)
+                                    VaultCategoryRow(
+                                        category = category,
+                                        onClick = { openCategory(index) },
+                                        sharedTransitionScope = sharedTransitionScope,
+                                        // This scope is the AnimatedContent's own:
+                                        // the row shares bounds with the list
+                                        // header that enters when this exits.
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                        section = index,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1053,9 +1060,11 @@ private fun CategoryHeader(
     }
 }
 
-/** One selectable category card on the landing: icon, title, live count, chevron. */
+/** One selectable category row inside the landing's GroupedCard: icon,
+ *  title, live count, chevron. Keeps the shared-bounds morph into the
+ *  category list header ("vault-card-{section}", DESIGN_LANGUAGE.md §2). */
 @Composable
-private fun VaultCategoryCard(
+private fun VaultCategoryRow(
     category: VaultCategory,
     onClick: () -> Unit,
     sharedTransitionScope: SharedTransitionScope,
@@ -1064,16 +1073,13 @@ private fun VaultCategoryCard(
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content state for the card ↔ list-header morph
+    // Shared-content state for the row ↔ list-header morph
     // (DESIGN_LANGUAGE.md §2): same key the list header uses.
     val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
-    androidx.compose.material3.Card(
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp)
-            // Shares bounds with the list header of the same section
-            // ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
+            // Shares bounds with the list header of the same section.
             .then(
                 sharedTransitionScope.vaultSharedBounds(
                     animatedVisibilityScope, cardState,
@@ -1086,14 +1092,10 @@ private fun VaultCategoryCard(
                 // interactionSource is passed — keep the default ripple.
                 indication = LocalIndication.current,
                 onClick = onClick
-            ),
+            )
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             Icon(
                 category.icon,
                 contentDescription = null,
@@ -1114,7 +1116,6 @@ private fun VaultCategoryCard(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
     }
 }
 
@@ -1458,7 +1459,6 @@ private fun CardRow(
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
@@ -1491,36 +1491,18 @@ private fun CardRow(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${maskPan(card.number)} · ${expiryText(card)}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    onClick = {
-                        Clipboard.copy(context, "Card number", card.number.filter(Char::isDigit))
-                    },
-                    enabled = card.number.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("Number", style = MaterialTheme.typography.labelSmall)
-                }
-                TextButton(
-                    onClick = { Clipboard.copy(context, "CVV", card.cvv) },
-                    enabled = card.cvv.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
-                    modifier = Modifier.height(32.dp),
-                ) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("CVV", style = MaterialTheme.typography.labelSmall)
-                }
-            }
+            // One calm line: masked number + expiry, tabular numerals so
+            // digits line up, single line with ellipsis — never a wrapped
+            // mid-value number. Copy lives on the detail screen only.
+            Text(
+                "${maskPan(card.number)} · ${expiryText(card)}",
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -1533,7 +1515,6 @@ private fun LoginRow(
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
@@ -1587,20 +1568,6 @@ private fun LoginRow(
                 onToggle = onToggleFavourite,
                 description = pw.title,
             )
-            IconButton(
-                onClick = { Clipboard.copy(context, "Username", pw.username) },
-                enabled = pw.username.isNotBlank(),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(Icons.Filled.Person, contentDescription = "Copy username")
-            }
-            IconButton(
-                onClick = { Clipboard.copy(context, "Password", pw.password) },
-                enabled = pw.password.isNotBlank(),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(Icons.Filled.Key, contentDescription = "Copy password")
-            }
         }
     }
 }
@@ -1691,7 +1658,6 @@ private fun NoteGridCard(
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     Surface(
@@ -1741,17 +1707,6 @@ private fun NoteGridCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
-                IconButton(
-                    onClick = { Clipboard.copy(context, "Note", note.body) },
-                    enabled = note.body.isNotBlank(),
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        Icons.Filled.ContentCopy,
-                        contentDescription = "Copy note",
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
             }
         }
     }
@@ -1765,7 +1720,6 @@ private fun NoteRow(
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
@@ -1819,13 +1773,6 @@ private fun NoteRow(
                 onToggle = onToggleFavourite,
                 description = note.title,
             )
-            IconButton(
-                onClick = { Clipboard.copy(context, "Note", note.body) },
-                enabled = note.body.isNotBlank(),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy note")
-            }
         }
     }
 }
@@ -1838,7 +1785,6 @@ private fun IdRow(
     onToggleFavourite: () -> Unit,
     onOpen: () -> Unit,
 ) {
-    val context = LocalContext.current
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     androidx.compose.material3.Card(
@@ -1874,7 +1820,9 @@ private fun IdRow(
                 )
                 Text(
                     "${id.idType} · ${maskPan(id.idNumber)}",
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFeatureSettings = "tnum",
+                    ),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1885,13 +1833,6 @@ private fun IdRow(
                 onToggle = onToggleFavourite,
                 description = id.label,
             )
-            IconButton(
-                onClick = { Clipboard.copy(context, "ID number", id.idNumber) },
-                enabled = id.idNumber.isNotBlank(),
-                modifier = Modifier.size(36.dp),
-            ) {
-                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy ID number")
-            }
         }
     }
 }

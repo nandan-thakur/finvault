@@ -4,13 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -30,10 +29,10 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.OpenInNew
-import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -41,7 +40,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
@@ -71,10 +69,12 @@ import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
+import app.finman.ui.components.GroupedCard
+import app.finman.ui.components.GroupedDivider
+import app.finman.ui.components.SectionHeader
 import app.finman.ui.components.passwordHealth
 import app.finman.ui.components.StatStripSkeleton
-import app.finman.ui.docs.DocumentPickerHost
-import app.finman.ui.docs.PickTriggerRegistry
+import app.finman.ui.theme.FinSpacing
 import app.finman.util.Clipboard
 import app.finman.util.maskPan
 import java.time.Instant
@@ -199,19 +199,17 @@ private fun openAutofillSettings(context: Context) {
 }
 
 /**
- * Home tab: vault overview with tappable counters, a compact 2-column
- * quick-add card grid, a Browse-vault category grid, a dismissible security
- * banner, pinned favourites and the backup line. No Money anywhere: the
- * import-statement action is gone. There is deliberately no "Recently
- * added" section — Home is an overview; the Vault tab owns the item lists.
+ * Home tab (redesigned, approved plan): ONE primary action ("Add to vault"
+ * opening the chooser sheet), recently added items first, then a single
+ * grouped Categories card with live counts and real hierarchy. Below:
+ * password health, the dismissible security banner, the first-run
+ * checklist, the backup line and pinned favourites. The old stat strip,
+ * Browse-vault grid and Quick-add grid (three duplicated presentations of
+ * the same destinations) are gone. No Money anywhere.
  */
 @Composable
 fun HomeTab(
-    onScanCard: () -> Unit,
-    onAddCard: () -> Unit,
-    onAddPassword: () -> Unit,
-    onAddId: () -> Unit,
-    onAddNote: () -> Unit,
+    onOpenAddChooser: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenVaultSection: (Int) -> Unit,
     onOpenCard: (Long) -> Unit,
@@ -252,6 +250,11 @@ fun HomeTab(
             .sortedByDescending { it.createdAt }
             .take(8)
     }
+    val recent = remember(cards, passwords, ids, notes, docs) {
+        allItems(cards, passwords, ids, notes, docs)
+            .sortedByDescending { it.createdAt }
+            .take(5)
+    }
     val health = remember(passwords) { passwordHealth(passwords) }
     val isEmptyVault = cards.isEmpty() && passwords.isEmpty() && ids.isEmpty() && notes.isEmpty() && docs.isEmpty()
 
@@ -261,174 +264,84 @@ fun HomeTab(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp),
     ) {
-        // Invisible host so the "Doc" quick-add chip can open the picker.
-        DocumentPickerHost()
         Spacer(Modifier.height(8.dp))
 
-        // Vault summary — a compact surface-toned strip, not a coloured
-        // block: four tappable stat tiles (icon + count + label) separated
-        // by hairline vertical dividers. Same flat Card as the Quick-add /
-        // Browse-vault cards (elevation 0, hairline outlineVariant border);
-        // the accent only colours the small icons. Each tile jumps to
-        // Vault → that category (0 Cards, 1 Logins, 2 IDs, 3 Docs).
-        // While the vault loads after unlock, the strip shows a skeleton
-        // (DESIGN_LANGUAGE.md §3) instead of 0 counts.
+        // ONE primary action (approved redesign plan, Home): everything the
+        // vault can add lives behind a single button opening the chooser
+        // sheet. The old 6-card Quick-add grid, the 4-tile stat strip and
+        // the duplicated Browse-vault grid are replaced by this action plus
+        // the grouped Categories card below - no more duplicate
+        // presentations with identical visual weight.
+        Button(
+            onClick = onOpenAddChooser,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+            shape = MaterialTheme.shapes.large,
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Add to vault", style = MaterialTheme.typography.titleMedium)
+        }
+
+        // Recent items first: the five newest things across every kind,
+        // each opening its existing detail screen.
+        if (!homeLoading && recent.isNotEmpty()) {
+            Spacer(Modifier.height(FinSpacing.xl))
+            SectionHeader(title = "Recently added")
+            Spacer(Modifier.height(FinSpacing.sm))
+            recent.forEach { item ->
+                HomeVaultRow(item = item, onOpen = { openRecent(item, onOpenCard, onOpenPassword, onOpenId, onOpenNote, onOpenDoc) })
+            }
+        }
+
+        Spacer(Modifier.height(FinSpacing.xl))
+        SectionHeader(title = "Categories")
+        Spacer(Modifier.height(FinSpacing.sm))
+        // While the vault loads after unlock, show a skeleton instead of
+        // 0 counts (same rule as the old stat strip).
         if (homeLoading) {
             StatStripSkeleton()
         } else {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                ),
-            ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                VaultStatTile(
-                    icon = Icons.Filled.CreditCard,
-                    count = cards.size,
-                    label = "Cards",
-                    modifier = Modifier.weight(1f),
-                ) { onOpenVaultSection(0) }
-                VerticalDivider(
-                    modifier = Modifier.height(36.dp),
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                )
-                VaultStatTile(
-                    icon = Icons.Filled.Key,
-                    count = passwords.size,
-                    label = "Logins",
-                    modifier = Modifier.weight(1f),
-                ) { onOpenVaultSection(1) }
-                VerticalDivider(
-                    modifier = Modifier.height(36.dp),
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                )
-                VaultStatTile(
-                    icon = Icons.Filled.Badge,
-                    count = ids.size,
-                    label = "IDs",
-                    modifier = Modifier.weight(1f),
-                ) { onOpenVaultSection(2) }
-                VerticalDivider(
-                    modifier = Modifier.height(36.dp),
-                    thickness = 1.dp,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                )
-                VaultStatTile(
-                    icon = Icons.Filled.Description,
-                    count = docs.size,
-                    label = "Docs",
-                    modifier = Modifier.weight(1f),
-                ) { onOpenVaultSection(3) }
-            }
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text("Browse vault", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        // Category cards with live counts — each opens the Vault tab directly
-        // into that category (0 Cards, 1 Logins, 2 IDs, 3 Docs, 4 Notes).
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
+            GroupedCard {
+                CategoryRow(
                     icon = Icons.Filled.CreditCard,
                     title = "Credit Cards",
-                    subtitle = "${cards.size} ${if (cards.size == 1) "card" else "cards"}",
-                    modifier = Modifier.weight(1f),
+                    count = cards.size,
+                    singular = "card",
                     onClick = { onOpenVaultSection(0) },
                 )
-                HomeGridCard(
+                GroupedDivider(indent = 52.dp)
+                CategoryRow(
                     icon = Icons.Filled.Key,
                     title = "Logins",
-                    subtitle = "${passwords.size} ${if (passwords.size == 1) "login" else "logins"}",
-                    modifier = Modifier.weight(1f),
+                    count = passwords.size,
+                    singular = "login",
                     onClick = { onOpenVaultSection(1) },
                 )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
+                GroupedDivider(indent = 52.dp)
+                CategoryRow(
                     icon = Icons.Filled.Badge,
                     title = "IDs",
-                    subtitle = "${ids.size} ${if (ids.size == 1) "ID" else "IDs"}",
-                    modifier = Modifier.weight(1f),
+                    count = ids.size,
+                    singular = "ID",
                     onClick = { onOpenVaultSection(2) },
                 )
-                HomeGridCard(
+                GroupedDivider(indent = 52.dp)
+                CategoryRow(
                     icon = Icons.Filled.Description,
                     title = "Docs",
-                    subtitle = "${docs.size} ${if (docs.size == 1) "doc" else "docs"}",
-                    modifier = Modifier.weight(1f),
+                    count = docs.size,
+                    singular = "doc",
                     onClick = { onOpenVaultSection(3) },
                 )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
+                GroupedDivider(indent = 52.dp)
+                CategoryRow(
                     icon = Icons.Filled.NoteAlt,
                     title = "Notes",
-                    subtitle = "${notes.size} ${if (notes.size == 1) "note" else "notes"}",
-                    modifier = Modifier.weight(1f),
+                    count = notes.size,
+                    singular = "note",
                     onClick = { onOpenVaultSection(4) },
-                )
-                Spacer(Modifier.weight(1f))
-            }
-        }
-
-        Spacer(Modifier.height(16.dp))
-        Text("Quick add", fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(8.dp))
-        // Compact 2-column grid of tappable cards — no horizontal scrolling,
-        // every action visible at a glance.
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
-                    icon = Icons.Filled.PhotoCamera,
-                    title = "Scan card",
-                    modifier = Modifier.weight(1f),
-                    onClick = onScanCard,
-                )
-                HomeGridCard(
-                    icon = Icons.Filled.CreditCard,
-                    title = "Card",
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddCard,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
-                    icon = Icons.Filled.Key,
-                    title = "Login",
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddPassword,
-                )
-                HomeGridCard(
-                    icon = Icons.Filled.Badge,
-                    title = "ID",
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddId,
-                )
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeGridCard(
-                    icon = Icons.Filled.Description,
-                    title = "Doc",
-                    modifier = Modifier.weight(1f),
-                    onClick = { PickTriggerRegistry.pick() },
-                )
-                HomeGridCard(
-                    icon = Icons.Filled.NoteAlt,
-                    title = "Note",
-                    modifier = Modifier.weight(1f),
-                    onClick = onAddNote,
                 )
             }
         }
@@ -503,7 +416,7 @@ fun HomeTab(
                     Text("Your vault is empty", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Add your first card, login, ID, note or document with the quick-add cards above — everything stays encrypted on this phone.",
+                        "Tap Add to vault above to store your first card, login, ID, note or document — everything stays encrypted on this phone.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -525,6 +438,48 @@ fun HomeTab(
     }
 }
 
+/** One row of the Categories grouped card: accent-tinted icon, title,
+ * live count, chevron. Opens the Vault tab in that category. */
+@Composable
+private fun CategoryRow(
+    icon: ImageVector,
+    title: String,
+    count: Int,
+    singular: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = FinSpacing.lg, vertical = FinSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(FinSpacing.md))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(title, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(
+                "$count ${if (count == 1) singular else singular + "s"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
+
 private fun openRecent(
     item: RecentItem,
     onOpenCard: (Long) -> Unit,
@@ -542,99 +497,7 @@ private fun openRecent(
     }
 }
 
-/**
- * One cell of the Home quick-add / Browse-vault grids: icon + title, an
- * optional count subtitle, and a chevron when it navigates somewhere.
- */
-@Composable
-private fun HomeGridCard(
-    icon: ImageVector,
-    title: String,
-    modifier: Modifier = Modifier,
-    subtitle: String? = null,
-    onClick: () -> Unit,
-) {
-    Card(
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-        modifier = modifier
-            .height(64.dp)
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp),
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(title, fontWeight = FontWeight.Medium, maxLines = 1)
-                if (subtitle != null) {
-                    Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                }
-            }
-            if (subtitle != null) {
-                Icon(
-                    Icons.Filled.ChevronRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-        }
-    }
-}
 
-/**
- * One tile of the Home vault-summary strip: a small primary-tinted icon
- * beside the live count, with the category label underneath. Tapping it
- * jumps to Vault → that category. Count is onSurface and the label is
- * onSurfaceVariant, so the accent appears only in the icon.
- */
-@Composable
-private fun VaultStatTile(
-    icon: ImageVector,
-    count: Int,
-    label: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-        modifier = modifier
-            .fillMaxHeight()
-            .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text("$count", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-        Text(
-            label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-}
 
 /**
  * Compact, dismissible one-line security banner. It lists how many of

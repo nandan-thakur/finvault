@@ -83,6 +83,7 @@ import app.finman.ui.PinPad
 import app.finman.ui.backup.BackupSection
 import app.finman.ui.backup.PassphraseDialog
 import app.finman.ui.components.FieldSpacer
+import app.finman.ui.components.SectionHeader
 import app.finman.ui.components.GroupedCard
 import app.finman.ui.theme.ThemeAccent
 import app.finman.ui.theme.ThemeMode
@@ -731,7 +732,9 @@ internal fun DiagnosticsSection() {
 
 @Composable
 private fun SettingsSection(title: String, content: @Composable () -> Unit) {
-    Text(title, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
+    // The one shared header style (approved redesign: settings uses the
+    // design-system components instead of ad-hoc bold Text headers).
+    SectionHeader(title = title, modifier = Modifier.padding(top = 16.dp, bottom = 8.dp))
     GroupedCard {
         Column(Modifier.padding(16.dp)) {
             content()
