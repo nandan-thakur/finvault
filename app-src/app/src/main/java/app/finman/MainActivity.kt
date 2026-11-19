@@ -51,17 +51,9 @@ import kotlinx.coroutines.launch
 import androidx.metrics.performance.JankStats
 import app.finman.security.FileVault
 import app.finman.ui.LockScreen
-import app.finman.ui.cards.CardDetailScreen
-import app.finman.ui.cards.CardEditScreen
 import app.finman.ui.home.HomeRoutes
 import app.finman.ui.home.HomeScreen
-import app.finman.ui.ids.IdDetailScreen
-import app.finman.ui.ids.IdEditScreen
 import app.finman.ui.nfc.NfcReadScreen
-import app.finman.ui.passwords.PasswordDetailScreen
-import app.finman.ui.passwords.PasswordEditScreen
-import app.finman.ui.notes.NoteDetailScreen
-import app.finman.ui.notes.NoteEditScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
@@ -302,7 +294,7 @@ class MainActivity : FragmentActivity() {
                                 ),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
-                                CardEditScreen(
+                                app.finman.ui.fresh.CardEditScreenFresh(
                                     cardId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
@@ -373,7 +365,7 @@ class MainActivity : FragmentActivity() {
                                 ),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
-                                PasswordEditScreen(
+                                app.finman.ui.fresh.PasswordEditScreenFresh(
                                     passwordId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
@@ -428,7 +420,7 @@ class MainActivity : FragmentActivity() {
                                 ),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
-                                NoteEditScreen(
+                                app.finman.ui.fresh.NoteEditScreenFresh(
                                     noteId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
@@ -481,7 +473,7 @@ class MainActivity : FragmentActivity() {
                                 ),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
-                                IdEditScreen(
+                                app.finman.ui.fresh.IdEditScreenFresh(
                                     idEntryId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },

@@ -1,0 +1,728 @@
+package app.finman.ui.fresh
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PhotoCamera
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import app.finman.data.CardEntry
+import app.finman.data.FinManDatabase
+import app.finman.data.IdEntry
+import app.finman.data.PasswordEntry
+import app.finman.data.SecureNoteEntry
+import app.finman.ui.scan.CardScanResult
+import app.finman.ui.scan.IdScanResult
+import app.finman.util.CardNetwork
+import app.finman.util.detectNetwork
+import app.finman.util.formatCardNumber
+import app.finman.util.luhnValid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private val ID_TYPES = listOf(
+    "Aadhaar", "PAN", "Driving Licence", "Passport", "Voter ID", "Vehicle RC", "Other",
+)
+private val BANK_OPTIONS = listOf(
+    "HDFC", "ICICI", "SBI", "Axis", "Kotak", "Amex", "BOB", "IndusInd", "Yes Bank", "Other",
+)
+private val NETWORK_OPTIONS = CardNetwork.entries
+    .filter { it != CardNetwork.UNKNOWN }
+    .map { it.displayName }
+
+/** Inline field error text (mockup 28). */
+@Composable
+private fun FieldError(message: String?) {
+    if (message != null) {
+        Spacer(Modifier.height(4.dp))
+        Text(
+            message,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+}
+
+/** Confirm dialog when leaving a dirty form. */
+@Composable
+private fun DiscardDialog(onDiscard: () -> Unit, onStay: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onStay,
+        title = { Text("Discard changes?") },
+        text = {
+            Text(
+                "You have unsaved changes. Leaving now loses them.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = ink2(),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDiscard) { Text("Discard", color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = {
+            TextButton(onClick = onStay) { Text("Keep editing", color = emerald()) }
+        },
+    )
+}
+
+/** Simple single-choice dropdown used by the Bank/Network/ID-type selects. */
+@Composable
+private fun SelectWithMenu(
+    label: String,
+    options: List<String>,
+    value: String?,
+    placeholder: String,
+    onSelect: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    FieldLabel(label)
+    Spacer(Modifier.height(6.dp))
+    androidx.compose.foundation.layout.Box {
+        SelectField(
+            value = value,
+            placeholder = placeholder,
+            onClick = { open = true },
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(option) },
+                    onClick = {
+                        onSelect(option)
+                        open = false
+                    },
+                )
+            }
+        }
+    }
+}
+
+/* ============================ Card form ============================ */
+
+@Composable
+fun CardEditScreenFresh(
+    cardId: Long?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    onScanClick: () -> Unit,
+    onNfcClick: () -> Unit,
+    scanResult: CardScanResult?,
+    onScanConsumed: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(cardId == null) }
+    var existing by remember { mutableStateOf<CardEntry?>(null) }
+
+    var label by remember { mutableStateOf("") }
+    var holder by remember { mutableStateOf("") }
+    var number by remember { mutableStateOf("") }
+    var expiry by remember { mutableStateOf("") }
+    var cvv by remember { mutableStateOf("") }
+    var bank by remember { mutableStateOf<String?>(null) }
+    var owner by remember { mutableStateOf("Me") }
+    var network by remember { mutableStateOf<String?>(null) }
+    var type by remember { mutableStateOf("Credit") }
+    var note by remember { mutableStateOf("") }
+
+    var attempted by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(cardId) {
+        if (cardId != null) {
+            val entry = withContext(Dispatchers.IO) { dao.getCard(cardId) }
+            if (entry != null) {
+                existing = entry
+                label = entry.label
+                holder = entry.holderName
+                number = formatCardNumber(entry.number)
+                expiry = "%02d/%02d".format(entry.expiryMonth, entry.expiryYear % 100)
+                cvv = entry.cvv
+                bank = entry.bank.ifEmpty { null }
+                owner = entry.owner.ifEmpty { "Me" }
+                network = entry.network.ifEmpty { null }
+                type = entry.cardType.ifEmpty { "Credit" }
+                note = entry.notes
+            }
+            loaded = true
+        }
+    }
+
+    LaunchedEffect(scanResult) {
+        scanResult?.let { r ->
+            number = formatCardNumber(r.pan)
+            if (r.expiryMonth != null && r.expiryYear != null) {
+                expiry = "%02d/%02d".format(r.expiryMonth, r.expiryYear % 100)
+            }
+            if (r.holderName.isNotBlank()) holder = r.holderName
+            onScanConsumed()
+        }
+    }
+
+    val digits = number.filter(Char::isDigit)
+    val expiryDigits = expiry.filter(Char::isDigit)
+    val detected = if (digits.length >= 2) detectNetwork(digits).displayName else null
+    val effectiveNetwork = network ?: detected
+
+    val dirty = label.isNotBlank() || holder.isNotBlank() || digits.isNotEmpty() ||
+        cvv.isNotEmpty() || note.isNotBlank()
+
+    fun numberError(): String? = when {
+        digits.isEmpty() -> "Enter the card number"
+        digits.length !in 14..19 -> "Card numbers have 14 to 19 digits"
+        !luhnValid(digits) -> "That card number doesn't look right"
+        else -> null
+    }
+    fun expiryError(): String? {
+        if (expiryDigits.length != 4) return "Use MM/YY"
+        val m = expiryDigits.take(2).toInt()
+        if (m !in 1..12) return "Month must be 01–12"
+        return null
+    }
+    fun cvvError(): String? = when {
+        cvv.isEmpty() -> "Enter the CVV"
+        cvv.length !in 3..4 -> "CVV is 3–4 digits"
+        else -> null
+    }
+    fun holderError(): String? = if (holder.isBlank()) "Enter the name on the card" else null
+    fun labelError(): String? = if (label.isBlank()) "Give the card a name, e.g. HDFC Regalia" else null
+
+    val valid = labelError() == null && holderError() == null &&
+        numberError() == null && expiryError() == null && cvvError() == null
+
+    fun requestClose() {
+        if (dirty) showDiscard = true else onBack()
+    }
+
+    if (!loaded) return
+
+    FormScaffold(
+        title = if (cardId == null) "Add card" else "Edit card",
+        onClose = ::requestClose,
+        actionLabel = if (cardId == null) "Save card" else "Save changes",
+        onAction = {
+            if (!valid) {
+                attempted = true
+                return@FormScaffold
+            }
+            val month = expiryDigits.take(2).toInt()
+            val year = 2000 + expiryDigits.takeLast(2).toInt()
+            val now = System.currentTimeMillis()
+            val entry = (existing ?: CardEntry(label = "", holderName = "", number = "", expiryMonth = 1, expiryYear = 2000, cvv = "")).copy(
+                label = label.trim(),
+                holderName = holder.trim(),
+                number = digits,
+                expiryMonth = month,
+                expiryYear = year,
+                cvv = cvv,
+                notes = note.trim(),
+                owner = owner,
+                bank = bank ?: "",
+                cardType = type,
+                network = if (network != null) network!! else "",
+                updatedAt = now,
+                createdAt = existing?.createdAt ?: now,
+            )
+            scope.launch(Dispatchers.IO) {
+                if (existing == null) dao.insertCard(entry) else dao.updateCard(entry)
+                withContext(Dispatchers.Main) { onDone() }
+            }
+        },
+    ) {
+        FieldLabel("Card name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = label, onValueChange = { label = it }, placeholder = "e.g. HDFC Regalia")
+        if (attempted) FieldError(labelError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Cardholder name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = holder, onValueChange = { holder = it }, placeholder = "Name on the card")
+        if (attempted) FieldError(holderError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Card number")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = number,
+            onValueChange = { typed ->
+                val d = typed.filter(Char::isDigit).take(19)
+                number = formatCardNumber(d)
+            },
+            placeholder = "0000 0000 0000 0000",
+            mono = true,
+            keyboardType = KeyboardType.Number,
+            trailing = {
+                IconButton(onClick = onScanClick) {
+                    Icon(Icons.Filled.PhotoCamera, contentDescription = "Scan card", tint = ink2())
+                }
+            },
+        )
+        if (attempted) FieldError(numberError())
+        Spacer(Modifier.height(4.dp))
+        EmeraldTextAction("Read with NFC instead", onClick = onNfcClick)
+        Spacer(Modifier.height(12.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                FieldLabel("Expiry")
+                Spacer(Modifier.height(6.dp))
+                FreshField(
+                    value = expiry,
+                    onValueChange = { typed ->
+                        val d = typed.filter(Char::isDigit).take(4)
+                        expiry = if (d.length > 2) d.take(2) + "/" + d.drop(2) else d
+                    },
+                    placeholder = "MM/YY",
+                    mono = true,
+                    keyboardType = KeyboardType.Number,
+                )
+                if (attempted) FieldError(expiryError())
+            }
+            androidx.compose.foundation.layout.Column(Modifier.weight(1f)) {
+                FieldLabel("CVV")
+                Spacer(Modifier.height(6.dp))
+                FreshField(
+                    value = cvv,
+                    onValueChange = { cvv = it.filter(Char::isDigit).take(4) },
+                    placeholder = "•••",
+                    mono = true,
+                    keyboardType = KeyboardType.NumberPassword,
+                )
+                if (attempted) FieldError(cvvError())
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+
+        SelectWithMenu(
+            label = "Bank",
+            options = BANK_OPTIONS,
+            value = bank,
+            placeholder = "Select bank",
+            onSelect = { bank = it },
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Owner")
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SegmentChip("Me", selected = owner == "Me", onClick = { owner = "Me" })
+            SegmentChip("Family member", selected = owner != "Me", onClick = { owner = "Family member" })
+        }
+        Spacer(Modifier.height(16.dp))
+
+        SelectWithMenu(
+            label = "Network",
+            options = NETWORK_OPTIONS,
+            value = effectiveNetwork,
+            placeholder = "Visa, Mastercard, RuPay…",
+            onSelect = { network = it },
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Type")
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SegmentChip("Credit", selected = type == "Credit", onClick = { type = "Credit" })
+            SegmentChip("Debit", selected = type == "Debit", onClick = { type = "Debit" })
+        }
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Note", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = note, onValueChange = { note = it }, placeholder = "e.g. primary household card")
+    }
+
+    if (showDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                showDiscard = false
+                onBack()
+            },
+            onStay = { showDiscard = false },
+        )
+    }
+}
+
+/* ============================ Login form ============================ */
+
+@Composable
+fun PasswordEditScreenFresh(
+    passwordId: Long?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(passwordId == null) }
+    var existing by remember { mutableStateOf<PasswordEntry?>(null) }
+
+    var title by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(passwordId) {
+        if (passwordId != null) {
+            val entry = withContext(Dispatchers.IO) { dao.getPassword(passwordId) }
+            if (entry != null) {
+                existing = entry
+                title = entry.title
+                username = entry.username
+                password = entry.password
+                url = entry.url
+                note = entry.notes
+            }
+            loaded = true
+        }
+    }
+
+    val dirty = title.isNotBlank() || username.isNotBlank() || password.isNotEmpty()
+    fun titleError(): String? = if (title.isBlank()) "Name this login, e.g. Gmail" else null
+    fun usernameError(): String? = if (username.isBlank()) "Enter the username or email" else null
+    fun passwordError(): String? = if (password.isEmpty()) "Enter the password" else null
+    val valid = titleError() == null && usernameError() == null && passwordError() == null
+
+    fun requestClose() {
+        if (dirty) showDiscard = true else onBack()
+    }
+
+    if (!loaded) return
+
+    FormScaffold(
+        title = if (passwordId == null) "Add login" else "Edit login",
+        onClose = ::requestClose,
+        actionLabel = if (passwordId == null) "Save login" else "Save changes",
+        onAction = {
+            if (!valid) {
+                attempted = true
+                return@FormScaffold
+            }
+            val now = System.currentTimeMillis()
+            val entry = (existing ?: PasswordEntry(title = "", username = "", password = "")).copy(
+                title = title.trim(),
+                username = username.trim(),
+                password = password,
+                url = url.trim(),
+                notes = note.trim(),
+                updatedAt = now,
+                createdAt = existing?.createdAt ?: now,
+            )
+            scope.launch(Dispatchers.IO) {
+                if (existing == null) dao.insertPassword(entry) else dao.updatePassword(entry)
+                withContext(Dispatchers.Main) { onDone() }
+            }
+        },
+    ) {
+        FieldLabel("Name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = title, onValueChange = { title = it }, placeholder = "e.g. Gmail")
+        if (attempted) FieldError(titleError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Username or email")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = username, onValueChange = { username = it }, placeholder = "you@example.com", mono = true)
+        if (attempted) FieldError(usernameError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Password")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = password, onValueChange = { password = it }, placeholder = "Password", mono = true)
+        if (attempted) FieldError(passwordError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Website", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = url, onValueChange = { url = it }, placeholder = "https://…", keyboardType = KeyboardType.Uri)
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Note", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = note, onValueChange = { note = it }, placeholder = "e.g. recovery phone ends 7061")
+    }
+
+    if (showDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                showDiscard = false
+                onBack()
+            },
+            onStay = { showDiscard = false },
+        )
+    }
+}
+
+/* ============================ ID form ============================ */
+
+@Composable
+fun IdEditScreenFresh(
+    idEntryId: Long?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+    onScanClick: () -> Unit = {},
+    scanResult: IdScanResult? = null,
+    onScanConsumed: () -> Unit = {},
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(idEntryId == null) }
+    var existing by remember { mutableStateOf<IdEntry?>(null) }
+
+    var idType by remember { mutableStateOf(ID_TYPES[0]) }
+    var label by remember { mutableStateOf("") }
+    var idNumber by remember { mutableStateOf("") }
+    var nameOnId by remember { mutableStateOf("") }
+    var validTill by remember { mutableStateOf("") }
+    var address by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(idEntryId) {
+        if (idEntryId != null) {
+            val entry = withContext(Dispatchers.IO) { dao.getId(idEntryId) }
+            if (entry != null) {
+                existing = entry
+                idType = entry.idType
+                label = entry.label
+                idNumber = entry.idNumber
+                nameOnId = entry.nameOnId
+                validTill = entry.validTill
+                address = entry.address
+                note = entry.notes
+            }
+            loaded = true
+        }
+    }
+
+    LaunchedEffect(scanResult) {
+        scanResult?.let { r ->
+            if (r.idType in ID_TYPES) idType = r.idType
+            if (r.idNumber.isNotBlank()) idNumber = r.idNumber
+            if (r.nameOnId.isNotBlank()) nameOnId = r.nameOnId
+            if (r.address.isNotBlank()) address = r.address
+            if (r.notes.isNotBlank()) note = r.notes
+            onScanConsumed()
+        }
+    }
+
+    val dirty = label.isNotBlank() || idNumber.isNotBlank() || nameOnId.isNotBlank()
+    fun labelError(): String? = if (label.isBlank()) "Name this ID, e.g. Nandan — Aadhaar" else null
+    fun numberError(): String? = if (idNumber.isBlank()) "Enter the ID number" else null
+    val valid = labelError() == null && numberError() == null
+
+    fun requestClose() {
+        if (dirty) showDiscard = true else onBack()
+    }
+
+    if (!loaded) return
+
+    FormScaffold(
+        title = if (idEntryId == null) "Add ID" else "Edit ID",
+        onClose = ::requestClose,
+        actionLabel = if (idEntryId == null) "Save ID" else "Save changes",
+        onAction = {
+            if (!valid) {
+                attempted = true
+                return@FormScaffold
+            }
+            val now = System.currentTimeMillis()
+            val entry = (existing ?: IdEntry(idType = idType, label = "", idNumber = "")).copy(
+                idType = idType,
+                label = label.trim(),
+                idNumber = idNumber.trim(),
+                nameOnId = nameOnId.trim(),
+                validTill = validTill.trim(),
+                address = address.trim(),
+                notes = note.trim(),
+                updatedAt = now,
+                createdAt = existing?.createdAt ?: now,
+            )
+            scope.launch(Dispatchers.IO) {
+                if (existing == null) dao.insertId(entry) else dao.updateId(entry)
+                withContext(Dispatchers.Main) { onDone() }
+            }
+        },
+    ) {
+        SelectWithMenu(
+            label = "ID type",
+            options = ID_TYPES,
+            value = idType,
+            placeholder = "Select type",
+            onSelect = { idType = it },
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = label, onValueChange = { label = it }, placeholder = "e.g. Nandan — Aadhaar")
+        if (attempted) FieldError(labelError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("ID number")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = idNumber, onValueChange = { idNumber = it }, placeholder = "0000 0000 0000", mono = true)
+        if (attempted) FieldError(numberError())
+        Spacer(Modifier.height(4.dp))
+        EmeraldTextAction("Scan ID with camera instead", onClick = onScanClick)
+        Spacer(Modifier.height(12.dp))
+
+        FieldLabel("Name on ID", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = nameOnId, onValueChange = { nameOnId = it }, placeholder = "As printed")
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Valid till", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = validTill, onValueChange = { validTill = it }, placeholder = "e.g. 31 Dec 2030")
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Address", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = address,
+            onValueChange = { address = it },
+            placeholder = "Address on the ID",
+            singleLine = false,
+            minHeight = 88.dp,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Note", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = note, onValueChange = { note = it }, placeholder = "e.g. linked mobile ends 7061")
+    }
+
+    if (showDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                showDiscard = false
+                onBack()
+            },
+            onStay = { showDiscard = false },
+        )
+    }
+}
+
+/* ============================ Note form ============================ */
+
+@Composable
+fun NoteEditScreenFresh(
+    noteId: Long?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(noteId == null) }
+    var existing by remember { mutableStateOf<SecureNoteEntry?>(null) }
+
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(noteId) {
+        if (noteId != null) {
+            val entry = withContext(Dispatchers.IO) { dao.getNote(noteId) }
+            if (entry != null) {
+                existing = entry
+                title = entry.title
+                body = entry.body
+            }
+            loaded = true
+        }
+    }
+
+    val dirty = title.isNotBlank() || body.isNotBlank()
+    fun titleError(): String? = if (title.isBlank()) "Give the note a title" else null
+    val valid = titleError() == null
+
+    fun requestClose() {
+        if (dirty) showDiscard = true else onBack()
+    }
+
+    if (!loaded) return
+
+    FormScaffold(
+        title = if (noteId == null) "Add note" else "Edit note",
+        onClose = ::requestClose,
+        actionLabel = if (noteId == null) "Save note" else "Save changes",
+        onAction = {
+            if (!valid) {
+                attempted = true
+                return@FormScaffold
+            }
+            val now = System.currentTimeMillis()
+            val entry = (existing ?: SecureNoteEntry(title = "")).copy(
+                title = title.trim(),
+                body = body,
+                updatedAt = now,
+                createdAt = existing?.createdAt ?: now,
+            )
+            scope.launch(Dispatchers.IO) {
+                if (existing == null) dao.insertNote(entry) else dao.updateNote(entry)
+                withContext(Dispatchers.Main) { onDone() }
+            }
+        },
+    ) {
+        FieldLabel("Title")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = title, onValueChange = { title = it }, placeholder = "e.g. Insurance renewal checklist")
+        if (attempted) FieldError(titleError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Note")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = body,
+            onValueChange = { body = it },
+            placeholder = "Write it down…",
+            singleLine = false,
+            minHeight = 180.dp,
+        )
+    }
+
+    if (showDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                showDiscard = false
+                onBack()
+            },
+            onStay = { showDiscard = false },
+        )
+    }
+}
