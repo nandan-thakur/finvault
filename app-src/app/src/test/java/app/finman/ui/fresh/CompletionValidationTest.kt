@@ -10,6 +10,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.graphics.Color
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.finman.data.*
@@ -49,8 +53,8 @@ class CompletionValidationTest {
         Unit
     }
     @After fun cleanup() { ui.runOnIdle { mounted=false }; ui.waitForIdle(); FinManDatabase.overrideForTesting(null); db.close() }
-    private fun render(dark: Boolean = false, black: Boolean = false, content: @Composable () -> Unit) {
-        ui.setContent { FinManTheme(darkTheme=dark, deepBlack=black) {
+    private fun render(dark: Boolean = false, black: Boolean = false, accent: ThemeAccent = ThemeAccent.BLUE, content: @Composable () -> Unit) {
+        ui.setContent { FinManTheme(darkTheme=dark, deepBlack=black, accent=accent) {
             Surface(Modifier.fillMaxSize(), color=MaterialTheme.colorScheme.background) { if (mounted) content() }
         } }
         ui.waitForIdle()
@@ -216,6 +220,90 @@ class CompletionValidationTest {
             render { app.finman.ui.LockScreen(error=null, onBiometricUnlock={}, onPinUnlock={}) }
             capture("pin_unlock_brand")
         } finally { app.finman.security.PinManager.clearPin(ctx) }
+    }
+
+    @OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+    @Test fun backFromDetailReturnsToVaultSection() {
+        // Regression: returning from a pushed detail destination must
+        // restore the Vault tab's category list, not reset to the landing.
+        var lastTab by mutableStateOf(app.finman.ui.home.HomeRoutes.HOME)
+        render {
+            androidx.compose.animation.SharedTransitionLayout {
+                val shared = this
+                val nav = rememberNavController()
+                NavHost(navController = nav, startDestination = "home") {
+                    composable("home") {
+                        app.finman.ui.home.HomeScreen(
+                            sharedTransitionScope = shared, animatedVisibilityScope = this,
+                            initialTab = lastTab,
+                            onTabChanged = { lastTab = it },
+                            onOpenCard = { nav.navigate("cardDetail/$it") },
+                            onAddCard = {}, onOpenPassword = {}, onAddPassword = {},
+                            onOpenId = {}, onAddId = {}, onOpenNote = {}, onAddNote = {},
+                            onScanCard = {}, onLock = {},
+                        )
+                    }
+                    composable(
+                        "cardDetail/{id}",
+                        arguments = listOf(androidx.navigation.navArgument("id") {
+                            type = androidx.navigation.NavType.LongType
+                        }),
+                    ) { entry ->
+                        CardDetailScreenFresh(
+                            entry.arguments!!.getLong("id"),
+                            onBack = { nav.popBackStack() },
+                            onEdit = {},
+                            currentTab = FreshTab.VAULT,
+                            onSelectTab = {},
+                        )
+                    }
+                }
+            }
+        }
+        ui.onAllNodesWithText("Vault", useUnmergedTree = true).onLast().performClick()
+        ui.onNodeWithText("Cards").performClick()
+        ui.onNodeWithText("Test card").assertExists()
+        ui.onNodeWithText("Test card").performClick()
+        ui.onNodeWithText("CARD HOLDER").assertExists()
+        capture("detail_before_back")
+        ui.onNodeWithContentDescription("Back").performClick()
+        ui.onNodeWithText("Test card").assertExists()
+        ui.onNodeWithText("Search everything\u2026").assertDoesNotExist()
+        capture("back_to_card_list")
+    }
+    @Test fun cardArtFollowsAccent() {
+        // Regression: the card banner takes the selected accent's
+        // saturated tone in both light and dark themes, never the old
+        // fixed per-label palette colour. setContent runs once; accent and
+        // mode are driven by state. Pixel evidence comes from the recorded
+        // captures (captureToImage cannot force a redraw under Robolectric
+        // here), so the composable colour is asserted in composition.
+        var dark by mutableStateOf(false)
+        var accent by mutableStateOf(ThemeAccent.BLUE)
+        var seen: Color? = null
+        ui.setContent {
+            FinManTheme(darkTheme = dark, accent = accent) {
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    if (mounted) {
+                        seen = cardArtColor()
+                        CardDetailScreenFresh(first, {}, {}, FreshTab.VAULT, {})
+                    }
+                }
+            }
+        }
+        fun assertTone(a: ThemeAccent, d: Boolean) {
+            ui.runOnIdle { dark = d; accent = a }
+            ui.waitForIdle()
+            ui.runOnIdle { assertEquals("accent=$a dark=$d", themeAccentColor(a, false), seen) }
+        }
+        assertTone(ThemeAccent.BLUE, false)
+        assertTone(ThemeAccent.GREEN, false)
+        assertTone(ThemeAccent.PLUM, false)
+        assertTone(ThemeAccent.TEAL, true)
+        assertTone(ThemeAccent.VIOLET, true)
+        assertTone(ThemeAccent.BLUE, false); capture("card_accent_blue")
+        assertTone(ThemeAccent.PLUM, false); capture("card_accent_plum")
+        assertTone(ThemeAccent.TEAL, true); capture("card_accent_teal_dark")
     }
     @Test fun counters() {
         JankTracker.reset();repeat(100) { JankTracker.onFrame(it%20==0) }

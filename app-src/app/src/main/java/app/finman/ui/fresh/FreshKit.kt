@@ -63,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -1017,23 +1018,21 @@ fun LetterHeader(letter: String, modifier: Modifier = Modifier) {
 
 /* ---------- Card art ---------- */
 
-private val BrandPalette = listOf(
-    Color(0xFF0E5C40), // emerald
-    Color(0xFF2E3A67), // navy
-    Color(0xFF2D5F9E), // blue
-    Color(0xFF6B4E8E), // plum
-    Color(0xFF22645F), // teal
-    Color(0xFF7C3B4B), // maroon
-)
+/** Card-art background: the selected accent's saturated tone in every
+ *  mode. Dark mode's `primary` is the pastel on-container tone, which
+ *  white card text cannot sit on, so dark/deep-black use
+ *  `inversePrimary` (the accent's light-mode tone) instead. Reading the
+ *  colour scheme keeps the art in sync when the accent changes. */
+@Composable
+fun cardArtColor(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() > 0.5f) {
+        MaterialTheme.colorScheme.primary
+    } else {
+        MaterialTheme.colorScheme.inversePrimary
+    }
 
-/** Deterministic card-art colour from the card label, so a card keeps
- *  its colour across sessions and screens. */
-fun brandColorFor(key: String): Color {
-    val h = key.lowercase().fold(0) { acc, c -> (acc * 31 + c.code) }
-    return BrandPalette[Math.floorMod(h, BrandPalette.size)]
-}
-
-/** Small card-art thumbnail used in list rows. */
+/** Small card-art thumbnail used in list rows. [label] is kept for the
+ *  shared call sites; the art colour follows the selected accent. */
 @Composable
 fun CardArtThumb(
     label: String,
@@ -1045,7 +1044,7 @@ fun CardArtThumb(
         modifier = modifier
             .size(size)
             .clip(RoundedCornerShape(12.dp))
-            .background(brandColorFor(label)),
+            .background(cardArtColor()),
     ) {
         Box(
             modifier = Modifier
@@ -1090,7 +1089,7 @@ fun CardArtLarge(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(brandColorFor(label))
+            .background(cardArtColor())
             .padding(FinSpacing.lg),
     ) {
         Row(verticalAlignment = Alignment.Top) {

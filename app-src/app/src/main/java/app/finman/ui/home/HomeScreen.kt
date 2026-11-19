@@ -118,9 +118,19 @@ fun HomeScreen(
     var vaultSearching by rememberSaveable { mutableStateOf(false) }
     var pendingDocPick by rememberSaveable { mutableStateOf(false) }
 
-    // Restore the tab the user was on before a lock/unlock cycle.
+    // Restore the tab the user was on before a lock/unlock cycle. This
+    // must run only for a genuinely fresh shell: the saveable flag below
+    // survives this screen being covered by a pushed detail destination
+    // (its state is kept in the outer back-stack entry and restored on
+    // pop), so without the guard the restore would re-run on every return
+    // from a detail screen, replacing the Vault tab's entry and resetting
+    // it to the landing instead of the list the user came from. After a
+    // real lock/unlock the NavHost is disposed and the flag is lost, so
+    // the restore still runs there.
+    var initialRestoreDone by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        if (initialTab != HomeRoutes.HOME) {
+        if (!initialRestoreDone && initialTab != HomeRoutes.HOME) {
+            initialRestoreDone = true
             tabNav.navigate(when (tabForRoute(initialTab)) {
                 FreshTab.HOME -> HomeRoutes.HOME
                 FreshTab.VAULT -> HomeRoutes.VAULT
@@ -130,6 +140,8 @@ fun HomeScreen(
                 launchSingleTop = true
                 restoreState = false
             }
+        } else {
+            initialRestoreDone = true
         }
     }
     LaunchedEffect(currentRoute) { onTabChanged(when (tabForRoute(currentRoute)) {
