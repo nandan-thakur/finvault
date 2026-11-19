@@ -16,9 +16,11 @@
 -dontwarn org.bouncycastle.**
 -keep class org.bouncycastle.jcajce.provider.** { *; }
 
-# --- slf4j: optional logger binder referenced by google-http-client/EMV;
-# no binding is shipped and none is needed on Android.
--dontwarn org.slf4j.**
+# --- slf4j: R8-reported missing class, the optional logger binder only
+# (referenced from org.slf4j.LoggerFactory.bind in google-http-client/EMV).
+# No binding is shipped and none is needed on Android; scoped to exactly
+# the verified missing class rather than the whole namespace.
+-dontwarn org.slf4j.impl.StaticLoggerBinder
 
 # --- SQLCipher ---
 -keep class net.sqlcipher.** { *; }
