@@ -58,14 +58,14 @@ jobs:
       - name: Verify screenshots were recorded
         run: |
           echo '--- test result XMLs:'
-          find app-src/app/build/test-results/testReleaseUnitTest -name '*.xml' -print | sort
-          tests=$(find app-src/app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' | wc -l)
+          find app/build/test-results/testReleaseUnitTest -name '*.xml' -print | sort
+          tests=$(find app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' | wc -l)
           echo "test classes reported: $tests"
-          echo '--- every PNG written under app-src in the last hour:'
-          find app-src -name '*.png' -mmin -60 -print || true
+          echo '--- every PNG written under the build tree in the last hour:'
+          find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
-          ls -la app-src/app/*.png 2>/dev/null || echo none
-          dir=app-src/app/build/outputs/roborazzi
+          ls -la app/*.png 2>/dev/null || echo none
+          dir=app/build/outputs/roborazzi
           count=$(find "$dir" -name '*.png' 2>/dev/null | wc -l)
           echo "recorded PNGs: $count"
           if [ "$tests" -lt 3 ]; then
