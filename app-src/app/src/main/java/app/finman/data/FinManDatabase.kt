@@ -288,5 +288,15 @@ abstract class FinManDatabase : RoomDatabase() {
                 instance = null
             }
         }
+
+        /**
+         * JVM test hook: swaps in an in-memory database (no SQLCipher /
+         * Keystore, which Robolectric cannot run) so screenshot and UI
+         * tests render the real composables against synthetic rows.
+         */
+        @androidx.annotation.VisibleForTesting
+        internal fun overrideForTesting(db: FinManDatabase?) {
+            synchronized(this) { instance = db }
+        }
     }
 }
