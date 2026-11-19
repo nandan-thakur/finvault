@@ -1,6 +1,6 @@
 package app.finman
 
-import androidx.sqlite.db.SQLiteOpenHelper
+import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import app.finman.data.FinManDatabase
 import org.junit.After
@@ -38,9 +38,9 @@ class MigrationV11FixtureTest {
     @Test
     fun v11Cards_surviveMigration_withEmptyNewColumns() {
         val helper = FrameworkSQLiteOpenHelperFactory().create(
-            SQLiteOpenHelper.Configuration.builder(context)
+            SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(dbName)
-                .callback(object : SQLiteOpenHelper.Callback(11) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(11) {
                     override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
                         // v11-shape cards table (pre-owner/bank/cardType/network).
                         db.execSQL(
