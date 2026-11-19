@@ -60,8 +60,8 @@ jobs:
       - name: Record screenshots
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
-      # Strict gate: the exact 16 expected PNGs, the exact 3 test
-      # classes, exactly 16 executed test cases. Discovery prints first
+      # Strict gate: the exact 20 expected PNGs, the exact 3 test
+      # classes, exactly 20 executed test cases. Discovery prints first
       # so any wrong-location write is visible in the log. NOTE: run
       # steps execute with cwd=app-src (job default) - module-relative
       # paths here; upload steps below use repo-root-relative paths.
@@ -73,7 +73,7 @@ jobs:
           find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
           ls -la app/*.png 2>/dev/null || echo none
-          expected='settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty home_overview_light home_overview_dark vault_categories_light vault_categories_dark vault_list_rows_light vault_list_rows_dark form_card_narrow_light form_card_narrow_dark detail_card_narrow_light detail_card_narrow_dark documents_narrow_light documents_narrow_dark documents_empty_light'
+          expected='home_full_light home_full_dark vault_landing_light vault_landing_dark vault_cards_light vault_cards_dark detail_card_light detail_card_dark form_card_light form_card_dark form_card_small_light form_card_fontscale_light documents_light documents_dark documents_empty_light settings_full_light settings_full_dark settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty'
           missing=0
           for name in $expected; do
             f="app/build/outputs/roborazzi/$name.png"
@@ -86,7 +86,7 @@ jobs:
           done
           cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
           echo "test cases executed: $cases"
-          if [ "$cases" != "16" ]; then echo "::error::expected exactly 16 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$cases" != "20" ]; then echo "::error::expected exactly 20 test cases, got $cases"; missing=$((missing+1)); fi
           if [ "$missing" -gt 0 ]; then
             echo "::error::screenshot verification failed ($missing problems)"
             exit 1

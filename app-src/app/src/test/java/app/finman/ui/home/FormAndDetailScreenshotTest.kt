@@ -33,6 +33,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -125,7 +126,25 @@ class FormAndDetailScreenshotTest {
     @Test
     fun formCard_dark() = formCard(dark = true)
 
-    private fun formCard(dark: Boolean) {
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h700dp")
+    fun formCard_smallViewport_light() = formCardShot("form_card_small_light", dark = false)
+
+    @Test
+    fun formCard_largeFont_light() {
+        // 1.3x font scale: verifies the sticky Save/Cancel footer never
+        // covers fields (the form area scrolls above it).
+        RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            formCardShot("form_card_fontscale_light", dark = false)
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    private fun formCard(dark: Boolean) = formCardShot("form_card_${if (dark) "dark" else "light"}", dark)
+
+    private fun formCardShot(name: String, dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
                 // EditFormScaffold is a bare Column; MainActivity paints the
@@ -162,7 +181,7 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.captureVerified("form_card_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified(name)
     }
 
     // ---- Documents tab (production DocumentsTabContent in the Vault shell) -
