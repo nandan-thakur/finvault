@@ -72,6 +72,37 @@ class SettingsScreenshotTest {
         composeTestRule.captureVerified("settings_diagnostics_empty")
     }
 
+    // ---- Full Settings screen (production SettingsContent) ---------------
+
+    @Test
+    fun settingsFull_light() = settingsFull(dark = false)
+
+    @Test
+    fun settingsFull_dark() = settingsFull(dark = true)
+
+    private fun settingsFull(dark: Boolean) {
+        // Deterministic session state for the Smoothness section.
+        JankTracker.totalFrames = 12_400L
+        JankTracker.jankyFrames = 37L
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = dark) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                // Same arguments as the production SETTINGS tab destination.
+                SettingsContent(
+                    cardsCount = 3,
+                    loginsCount = 2,
+                    idsCount = 1,
+                    docsCount = 1,
+                    showBack = false,
+                    onBack = {},
+                    onLock = {},
+                )
+            }
+            }
+        }
+        composeTestRule.captureVerified("settings_full_${if (dark) "dark" else "light"}")
+    }
+
     private fun snapshot(dark: Boolean) {
         JankTracker.totalFrames = 12_400L
         JankTracker.jankyFrames = 37L

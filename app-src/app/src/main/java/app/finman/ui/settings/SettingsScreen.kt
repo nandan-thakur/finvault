@@ -144,6 +144,39 @@ private fun openBiometricEnrol(context: android.content.Context) {
 @Composable
 fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: () -> Unit = {}) {
     val context = LocalContext.current
+    val db = remember { FinManDatabase.get(context) }
+    val summaryCards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
+    val summaryPasswords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
+    val summaryIds by db.vaultDao().observeIds().collectAsState(initial = emptyList())
+    val summaryDocs by db.documentDao().observeAll().collectAsState(initial = emptyList())
+    SettingsContent(
+        cardsCount = summaryCards.size,
+        loginsCount = summaryPasswords.size,
+        idsCount = summaryIds.size,
+        docsCount = summaryDocs.size,
+        showBack = showBack,
+        onBack = onBack,
+        onLock = onLock,
+    )
+}
+
+/**
+ * Stateless production layout of Settings: everything below the Room
+ * collection (the four vault-summary counts are parameters), so JVM
+ * screenshot tests render this exact code path with synthetic counts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SettingsContent(
+    cardsCount: Int,
+    loginsCount: Int,
+    idsCount: Int,
+    docsCount: Int,
+    showBack: Boolean = true,
+    onBack: () -> Unit = {},
+    onLock: () -> Unit = {},
+) {
+    val context = LocalContext.current
     val activity = context as? Activity
     // "Allow screenshots" is a debug-only affordance: it is hidden entirely
     // in release builds (no BuildConfig — buildFeatures.buildConfig is off —
@@ -170,11 +203,6 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
     // colour is live. Deep Black counts as dark for swatch colours.
     val effectiveDark = themeSettings.mode.isEffectivelyDark(isSystemInDarkTheme())
     // Vault summary for the header: live counts + last backup.
-    val db = remember { FinManDatabase.get(context) }
-    val summaryCards by db.vaultDao().observeCards().collectAsState(initial = emptyList())
-    val summaryPasswords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
-    val summaryIds by db.vaultDao().observeIds().collectAsState(initial = emptyList())
-    val summaryDocs by db.documentDao().observeAll().collectAsState(initial = emptyList())
     var lastBackup by remember { mutableStateOf(BackupStatus.getLastBackupAt(context)) }
 
     LaunchedEffect(isDebuggable) {
@@ -271,10 +299,10 @@ fun SettingsScreen(showBack: Boolean = true, onBack: () -> Unit = {}, onLock: ()
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        VaultCount("${summaryCards.size}", "Cards")
-                        VaultCount("${summaryPasswords.size}", "Logins")
-                        VaultCount("${summaryIds.size}", "IDs")
-                        VaultCount("${summaryDocs.size}", "Docs")
+                        VaultCount("${cardsCount}", "Cards")
+                        VaultCount("${loginsCount}", "Logins")
+                        VaultCount("${idsCount}", "IDs")
+                        VaultCount("${docsCount}", "Docs")
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
