@@ -2,17 +2,21 @@ package app.finman.ui.home
 
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
@@ -20,11 +24,9 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.finman.data.CardEntry
 import app.finman.data.DocumentEntry
+import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
-import app.finman.ui.components.GroupedCard
-import app.finman.ui.components.GroupedDivider
-import app.finman.ui.components.SectionHeader
-import app.finman.ui.docs.DocumentRow
+import app.finman.data.SecureNoteEntry
 import app.finman.ui.theme.FinManTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -38,16 +40,21 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * JVM screenshot tests for the redesigned Home and Vault surfaces: the
- * Home categories card + recently-added rows, the Vault categories
- * landing rows, and the calmed card/login/doc list rows. All content is
- * fictional; no database, no device, no vault data. Record with:
+ * Full-viewport JVM screenshots of the production Home and Vault surfaces.
+ * Every shot assembles the REAL production composables — HomeScreen's
+ * scaffold pieces (HomeTopBar / HomeBottomBar / HomeFab) plus the stateless
+ * production content (HomeTabContent, VaultLandingContent, CategoryHeader,
+ * ThinSearchBar, VaultListHeader, CardList) — with synthetic data instead of
+ * the encrypted database. Nothing here is a re-layout: the arrangement
+ * mirrors VaultTab's branches one for one. All content is fictional.
+ * Record with:
  *   ./gradlew :app:recordRoborazziDebug
  * PNGs land in app/build/outputs/roborazzi/.
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w360dp-h800dp")
 class HomeAndVaultScreenshotTest {
 
     init {
@@ -62,154 +69,211 @@ class HomeAndVaultScreenshotTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    // ---- Home -----------------------------------------------------------
+    // ---- Synthetic vault data (fictional people, numbers, documents) -----
+
+    private val base = 1_795_075_200_000L // 2026-11-19T09:00:00+05:30
+
+    private val cards = listOf(
+        CardEntry(
+            id = 1, label = "HDFC Regalia", holderName = "Priya Sharma",
+            number = "4111111111111111", expiryMonth = 8, expiryYear = 2029,
+            cvv = "123", createdAt = base - 86_400_000,
+        ),
+        CardEntry(
+            id = 2, label = "SBI SimplyCLICK add-on", holderName = "Rohan Sharma",
+            number = "5555555555554444", expiryMonth = 1, expiryYear = 2027,
+            cvv = "456", createdAt = base - 2 * 86_400_000,
+        ),
+        CardEntry(
+            id = 3, label = "ICICI Amazon Pay", holderName = "Priya Sharma Venkataraman",
+            number = "378282246310005", expiryMonth = 11, expiryYear = 2026,
+            cvv = "7890", createdAt = base - 3 * 86_400_000,
+        ),
+    )
+
+    private val logins = listOf(
+        PasswordEntry(
+            id = 2, title = "Example Mail", username = "priya.sharma@example.in",
+            password = "example-pass-123", createdAt = base - 4 * 86_400_000,
+        ),
+        PasswordEntry(
+            id = 5, title = "Banking Portal", username = "priya.s",
+            password = "example-pass-123", createdAt = base - 5 * 86_400_000,
+        ),
+    )
+
+    private val ids = listOf(
+        IdEntry(
+            id = 1, idType = "Aadhaar", label = "Priya — Aadhaar",
+            idNumber = "000000000000", createdAt = base - 6 * 86_400_000,
+        ),
+    )
+
+    private val notes = listOf(
+        SecureNoteEntry(
+            id = 1, title = "Insurance renewal checklist",
+            body = "Renew before March.\nCompare two quotes.",
+            createdAt = base - 7 * 86_400_000,
+        ),
+    )
+
+    private val docs = listOf(
+        DocumentEntry(
+            id = 3, name = "Lease agreement", category = "Housing",
+            mimeType = "application/pdf", sizeBytes = 2_516_582,
+            storedName = "fictional-lease.enc", ownerType = null, ownerId = null,
+            createdAt = base - 8 * 86_400_000,
+        ),
+    )
+
+    private val categories = listOf(
+        VaultCategory("Credit Cards", Icons.Filled.CreditCard, 3),
+        VaultCategory("Logins", Icons.Filled.Key, 2),
+        VaultCategory("IDs", Icons.Filled.Badge, 1),
+        VaultCategory("Docs", Icons.Filled.Description, 1),
+        VaultCategory("Notes", Icons.Filled.NoteAlt, 1),
+    )
+
+    /** The production HomeScreen scaffold, assembled from its extracted parts. */
+    @Composable
+    private fun HomeScaffold(
+        route: String,
+        vaultAtLanding: Boolean,
+        vaultSection: Int,
+        content: @Composable (PaddingValues) -> Unit,
+    ) {
+        Scaffold(
+            topBar = { HomeTopBar(onLock = {}) },
+            bottomBar = { HomeBottomBar(currentRoute = route, onSelect = {}) },
+            floatingActionButton = {
+                HomeFab(
+                    currentRoute = route,
+                    vaultAtLanding = vaultAtLanding,
+                    vaultSection = vaultSection,
+                    onShowAddChooser = {},
+                    onAddCard = {}, onAddPassword = {}, onAddId = {}, onAddNote = {},
+                )
+            },
+        ) { padding -> content(padding) }
+    }
+
+    // ---- Home tab (full screen) ------------------------------------------
 
     @Test
-    fun homeOverview_light() = homeOverview(dark = false)
+    fun homeFull_light() = homeFull(dark = false)
 
     @Test
-    fun homeOverview_dark() = homeOverview(dark = true)
+    fun homeFull_dark() = homeFull(dark = true)
 
-    private fun homeOverview(dark: Boolean) {
+    private fun homeFull(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                // Paint the theme background like the app's root Surface;
-                // without it the test root is transparent (white PNG) and
-                // dark-theme text outside cards renders light-on-white.
-                Surface(color = MaterialTheme.colorScheme.background) {
-                Column {
-                    SectionHeader(title = "Recently added")
-                    Spacer(Modifier.height(8.dp))
-                    HomeVaultRow(
-                        item = RecentItem(1, "CARD", "HDFC Regalia", "Credit card •••• 1111", 1L, "4111111111111111", "Card number", null),
-                        onOpen = {},
-                    )
-                    HomeVaultRow(
-                        item = RecentItem(2, "PASSWORD", "Example Mail", "priya.sharma@example.in", 2L, "example-pass-123", "Password", null),
-                        onOpen = {},
-                    )
-                    HomeVaultRow(
-                        item = RecentItem(3, "DOC", "Lease agreement", "PDF • 2.4 MB", 3L, null, null, null),
-                        onOpen = {},
-                    )
-                    Spacer(Modifier.height(24.dp))
-                    SectionHeader(title = "Categories")
-                    Spacer(Modifier.height(8.dp))
-                    GroupedCard {
-                        CategoryRow(Icons.Filled.CreditCard, "Credit Cards", 4, "card") {}
-                        GroupedDivider(indent = 52.dp)
-                        CategoryRow(Icons.Filled.Key, "Logins", 12, "login") {}
-                        GroupedDivider(indent = 52.dp)
-                        CategoryRow(Icons.Filled.Badge, "IDs", 3, "ID") {}
-                        GroupedDivider(indent = 52.dp)
-                        CategoryRow(Icons.Filled.Description, "Docs", 7, "doc") {}
-                        GroupedDivider(indent = 52.dp)
-                        CategoryRow(Icons.Filled.NoteAlt, "Notes", 5, "note") {}
+                HomeScaffold(route = HomeRoutes.HOME, vaultAtLanding = true, vaultSection = 0) { padding ->
+                    Box(modifier = Modifier.padding(padding)) {
+                        HomeTabContent(
+                            cardsOrNull = cards,
+                            passwordsOrNull = logins,
+                            idsOrNull = ids,
+                            notesOrNull = notes,
+                            docsOrNull = docs,
+                            onOpenAddChooser = {},
+                            onOpenSettings = {},
+                            onOpenVaultSection = {},
+                            onOpenCard = {}, onOpenPassword = {}, onOpenId = {},
+                            onOpenNote = {}, onOpenDoc = {},
+                        )
                     }
                 }
             }
         }
-            }
-        composeTestRule.captureVerified("home_overview_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified("home_full_${if (dark) "dark" else "light"}")
     }
 
-    // ---- Vault categories landing ---------------------------------------
+    // ---- Vault tab: Categories landing (full screen, with FAB) ------------
 
     @Test
-    fun vaultCategories_light() = vaultCategories(dark = false)
+    fun vaultLanding_light() = vaultLanding(dark = false)
 
     @Test
-    fun vaultCategories_dark() = vaultCategories(dark = true)
+    fun vaultLanding_dark() = vaultLanding(dark = true)
 
-    private fun vaultCategories(dark: Boolean) {
-        val cats = listOf(
-            VaultCategory("Credit Cards", Icons.Filled.CreditCard, 4),
-            VaultCategory("Logins", Icons.Filled.Key, 12),
-            VaultCategory("IDs", Icons.Filled.Badge, 3),
-            VaultCategory("Docs", Icons.Filled.Description, 7),
-            VaultCategory("Notes", Icons.Filled.NoteAlt, 5),
-        )
+    private fun vaultLanding(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                // Paint the theme background like the app's root Surface;
-                // without it the test root is transparent (white PNG) and
-                // dark-theme text outside cards renders light-on-white.
-                Surface(color = MaterialTheme.colorScheme.background) {
-                Column {
-                    Spacer(Modifier.height(16.dp))
-                    SectionHeader(title = "Categories")
-                    Spacer(Modifier.height(8.dp))
-                    GroupedCard {
-                        cats.forEachIndexed { index, cat ->
-                            if (index > 0) GroupedDivider(indent = 56.dp)
-                            VaultCategoryRowContent(category = cat)
+                HomeScaffold(route = HomeRoutes.VAULT, vaultAtLanding = true, vaultSection = 0) { padding ->
+                    // Mirrors VaultTab's landing branch: the outer Column with
+                    // horizontal padding, the search bar (hidden only for
+                    // Docs), then the landing content.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        ThinSearchBar(query = "", onQueryChange = {}, onSearchSubmit = {})
+                        VaultLandingContent(categories = categories, onOpenCategory = {})
+                    }
+                }
+            }
+        }
+        composeTestRule.captureVerified("vault_landing_${if (dark) "dark" else "light"}")
+    }
+
+    // ---- Vault tab: Cards list open (full screen, with FAB + filter) -----
+
+    @Test
+    fun vaultCards_light() = vaultCards(dark = false)
+
+    @Test
+    fun vaultCards_dark() = vaultCards(dark = true)
+
+    private fun vaultCards(dark: Boolean) {
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = dark) {
+                HomeScaffold(route = HomeRoutes.VAULT, vaultAtLanding = false, vaultSection = 0) { padding ->
+                    // Mirrors VaultTab's open-section branch: header morph row,
+                    // search bar, list header (count + filter + sort), list.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CategoryHeader(
+                            title = "Credit Cards",
+                            onBack = {},
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
+                            section = 0,
+                        )
+                        ThinSearchBar(query = "", onQueryChange = {}, onSearchSubmit = {})
+                        VaultListHeader(
+                            count = cards.size,
+                            searching = false,
+                            query = "",
+                            showFilterButton = true,
+                            activeFilterCount = 0,
+                            onShowFilterSheet = {},
+                            sort = CardSort.AZ,
+                            onSortChange = {},
+                        )
+                        Box(modifier = Modifier.weight(1f)) {
+                            CardList(
+                                cards = cards,
+                                listState = rememberLazyListState(),
+                                sort = CardSort.AZ,
+                                favourites = setOf(VaultUiPrefs.favouriteKey("CARD", 1)),
+                                onToggleFavourite = {},
+                                onOpenCard = {},
+                                searching = false,
+                                query = "",
+                            )
                         }
                     }
                 }
             }
         }
-            }
-        composeTestRule.captureVerified("vault_categories_${if (dark) "dark" else "light"}")
-    }
-
-    // ---- Calmed list rows ------------------------------------------------
-
-    @Test
-    fun vaultListRows_light() = vaultListRows(dark = false)
-
-    @Test
-    fun vaultListRows_dark() = vaultListRows(dark = true)
-
-    private fun vaultListRows(dark: Boolean) {
-        composeTestRule.setContent {
-            FinManTheme(darkTheme = dark) {
-                // Paint the theme background like the app's root Surface;
-                // without it the test root is transparent (white PNG) and
-                // dark-theme text outside cards renders light-on-white.
-                Surface(color = MaterialTheme.colorScheme.background) {
-                Column {
-                    CardRow(
-                        card = CardEntry(
-                            id = 1, label = "HDFC Regalia",
-                            holderName = "Priya Sharma",
-                            number = "4111111111111111",
-                            expiryMonth = 8, expiryYear = 2029,
-                            cvv = "123",
-                        ),
-                        isFavourite = true,
-                        onToggleFavourite = {},
-                        onOpen = {},
-                    )
-                    LoginRow(
-                        pw = PasswordEntry(
-                            id = 2, title = "Example Mail",
-                            username = "priya.sharma@example.in",
-                            password = "example-pass-123",
-                        ),
-                        isFavourite = false,
-                        onToggleFavourite = {},
-                        onOpen = {},
-                    )
-                    DocumentRow(
-                        doc = DocumentEntry(
-                            id = 3, name = "Lease agreement",
-                            category = "Housing", mimeType = "application/pdf",
-                            sizeBytes = 2_516_582, storedName = "fictional-lease.enc",
-                            ownerType = null, ownerId = null, createdAt = 3L,
-                        ),
-                        onOpen = {},
-                        isFavourite = false,
-                        onToggleFavourite = {},
-                        onShare = {},
-                        onSaveToFile = {},
-                        onRename = {},
-                        onDelete = {},
-                    )
-                }
-            }
-        }
-            }
-        composeTestRule.captureVerified("vault_list_rows_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified("vault_cards_${if (dark) "dark" else "light"}")
     }
 
     /**

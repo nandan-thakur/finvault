@@ -137,94 +137,117 @@ fun CardDetailScreen(
         if (c == null) {
             Text("Loading…", modifier = Modifier.padding(16.dp))
         } else {
-            // Card visual: network + masked number, with big copy buttons
-            // (checkout is the common use — one tap, no hunting).
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = detectNetwork(c.number).displayName,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            text = "Exp %02d/%02d".format(c.expiryMonth, c.expiryYear % 100),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
+            CardDetailContent(
+                card = c,
+                onCopied = ::copiedFeedback,
+                attachments = { AttachmentSection(ownerType = "CARD", ownerId = c.id) },
+            )
+        }
+    }
+}
+
+/**
+ * Stateless production layout of the card detail body: the card visual,
+ * the single SecretField/CopyableField copy pattern, expiry warning and
+ * timestamps. [attachments] is a slot because AttachmentSection reads the
+ * database; the screen passes the real section, JVM screenshot tests pass
+ * null (the document row pattern is covered by the documents shots).
+ */
+@Composable
+internal fun CardDetailContent(
+    card: CardEntry,
+    onCopied: (String) -> Unit,
+    attachments: (@Composable () -> Unit)? = null,
+) {
+        // Card visual: network + masked number, with big copy buttons
+        // (checkout is the common use — one tap, no hunting).
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = formatPan(c.number),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Medium,
+                        text = detectNetwork(card.number).displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
                     )
+                    Spacer(Modifier.weight(1f))
                     Text(
-                        text = c.holderName,
+                        text = "Exp %02d/%02d".format(card.expiryMonth, card.expiryYear % 100),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
-            FieldSpacer()
-            // One copy pattern only (approved redesign): the per-field copy
-            // icons on the rows below. The duplicate Copy number/expiry/CVV
-            // button row is gone; SecretField keeps its reveal-before-copy
-            // guard exactly as before.
-            CopyableField("Card holder", c.holderName, onCopied = ::copiedFeedback)
-            FieldSpacer()
-            SecretField(
-                "Card number", formatPan(c.number), maskPan(c.number),
-                onCopied = ::copiedFeedback,
-            )
-            FieldSpacer()
-            CopyableField(
-                "Expiry",
-                "%02d/%02d".format(c.expiryMonth, c.expiryYear % 100),
-                onCopied = ::copiedFeedback,
-            )
-            FieldSpacer()
-            SecretField("CVV", c.cvv, "•••", onCopied = ::copiedFeedback)
-            if (c.pin.isNotEmpty()) {
-                FieldSpacer()
-                SecretField("PIN", c.pin, "••••", onCopied = ::copiedFeedback)
-            }
-            if (c.notes.isNotEmpty()) {
-                FieldSpacer()
-                CopyableField("Notes", c.notes, onCopied = ::copiedFeedback)
-            }
-            FieldSpacer()
-            AttachmentSection(ownerType = "CARD", ownerId = cardId)
-            FieldSpacer()
-            // Expiry warning, computed locally from the stored expiry.
-            val nowTotal = LocalDate.now().let { it.year * 12 + it.monthValue }
-            val expiryTotal = c.expiryYear * 12 + c.expiryMonth
-            if (expiryTotal < nowTotal) {
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    "This card has expired.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    text = formatPan(card.number),
+                    style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.error,
                 )
-                FieldSpacer()
-            } else if (expiryTotal - nowTotal <= 3) {
                 Text(
-                    "Expires soon — check for a replacement card.",
+                    text = card.holderName,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                FieldSpacer()
             }
-            DetailTimestamps(createdAt = c.createdAt, updatedAt = c.updatedAt)
         }
-    }
+        FieldSpacer()
+        // One copy pattern only (approved redesign): the per-field copy
+        // icons on the rows below. The duplicate Copy number/expiry/CVV
+        // button row is gone; SecretField keeps its reveal-before-copy
+        // guard exactly as before.
+        CopyableField("Card holder", card.holderName, onCopied = onCopied)
+        FieldSpacer()
+        SecretField(
+            "Card number", formatPan(card.number), maskPan(card.number),
+            onCopied = onCopied,
+        )
+        FieldSpacer()
+        CopyableField(
+            "Expiry",
+            "%02d/%02d".format(card.expiryMonth, card.expiryYear % 100),
+            onCopied = onCopied,
+        )
+        FieldSpacer()
+        SecretField("CVV", card.cvv, "•••", onCopied = onCopied)
+        if (card.pin.isNotEmpty()) {
+            FieldSpacer()
+            SecretField("PIN", card.pin, "••••", onCopied = onCopied)
+        }
+        if (card.notes.isNotEmpty()) {
+            FieldSpacer()
+            CopyableField("Notes", card.notes, onCopied = onCopied)
+        }
+        if (attachments != null) {
+            FieldSpacer()
+            attachments()
+        }
+        FieldSpacer()
+        // Expiry warning, computed locally from the stored expiry.
+        val nowTotal = LocalDate.now().let { it.year * 12 + it.monthValue }
+        val expiryTotal = card.expiryYear * 12 + card.expiryMonth
+        if (expiryTotal < nowTotal) {
+            Text(
+                "This card has expired.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            FieldSpacer()
+        } else if (expiryTotal - nowTotal <= 3) {
+            Text(
+                "Expires soon — check for a replacement card.",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.error,
+            )
+            FieldSpacer()
+        }
+        DetailTimestamps(createdAt = card.createdAt, updatedAt = card.updatedAt)
 }
+
 
 private data class CardFormSnapshot(
     val label: String,
@@ -316,15 +339,10 @@ fun CardEditScreen(
         return
     }
 
-    val network = detectNetwork(number)
-    val digits = number.filter(Char::isDigit)
-    val numberStateText = when {
-        digits.isEmpty() -> null
-        digits.length < 13 -> "Enter the full number (${digits.length}/13+ digits)"
-        !luhnValid(digits) -> "This number fails the Luhn check — check the digits"
-        else -> "${network.displayName} · valid number"
-    }
-    val cvvLength = if (network == CardNetwork.AMEX) 4 else 3
+    val numberState = cardNumberState(number)
+    val network = numberState.network
+    val digits = numberState.digits
+    val cvvLength = numberState.cvvLength
 
     EditFormScaffold(
         title = if (cardId == null) "Add card" else "Edit card",
@@ -370,64 +388,121 @@ fun CardEditScreen(
         },
         saveLabel = "Save card",
     ) {
-        if (cardId == null) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                OutlinedButton(
-                    onClick = onScanClick,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Scan card (OCR)") }
-                Spacer(modifier = Modifier.width(8.dp))
-                OutlinedButton(
-                    onClick = onNfcClick,
-                    modifier = Modifier.weight(1f),
-                ) { Text("Tap card (NFC)") }
-            }
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Tip: tap the card on the phone (NFC) and the number and expiry fill in automatically — nothing is sent anywhere.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FieldSpacer()
+        CardFormContent(
+            isNew = cardId == null,
+            onScanClick = onScanClick,
+            onNfcClick = onNfcClick,
+            label = label, onLabelChange = { label = it },
+            holderName = holderName, onHolderNameChange = { holderName = it },
+            number = number, onNumberChange = { number = it.filter(Char::isDigit).take(19) },
+            expiry = expiry, onExpiryChange = { expiry = formatExpiryInput(it) },
+            cvv = cvv, onCvvChange = { cvv = it.filter(Char::isDigit).take(4) },
+            pin = pin, onPinChange = { pin = it.filter(Char::isDigit).take(12) },
+            notes = notes, onNotesChange = { notes = it },
+            error = error,
+        )
+    }
+}
+
+/** Display-only derivation for the card-number field, shared by the edit
+ * screen's save validation and [CardFormContent]. */
+internal class CardNumberState(
+    val digits: String,
+    val network: CardNetwork,
+    val stateText: String?,
+    val cvvLength: Int,
+)
+
+internal fun cardNumberState(number: String): CardNumberState {
+    val network = detectNetwork(number)
+    val digits = number.filter(Char::isDigit)
+    val stateText = when {
+        digits.isEmpty() -> null
+        digits.length < 13 -> "Enter the full number (${digits.length}/13+ digits)"
+        !luhnValid(digits) -> "This number fails the Luhn check — check the digits"
+        else -> "${network.displayName} · valid number"
+    }
+    return CardNumberState(digits, network, stateText, if (network == CardNetwork.AMEX) 4 else 3)
+}
+
+/**
+ * Stateless production layout of the Add/Edit card form fields: Scan/Tap
+ * pills (new cards only), all seven fields and the error line. Save
+ * validation stays in [CardEditScreen]; JVM screenshot tests render this
+ * exact code path with synthetic values.
+ */
+@Composable
+internal fun androidx.compose.foundation.layout.ColumnScope.CardFormContent(
+    isNew: Boolean,
+    onScanClick: () -> Unit,
+    onNfcClick: () -> Unit,
+    label: String, onLabelChange: (String) -> Unit,
+    holderName: String, onHolderNameChange: (String) -> Unit,
+    number: String, onNumberChange: (String) -> Unit,
+    expiry: String, onExpiryChange: (String) -> Unit,
+    cvv: String, onCvvChange: (String) -> Unit,
+    pin: String, onPinChange: (String) -> Unit,
+    notes: String, onNotesChange: (String) -> Unit,
+    error: String?,
+) {
+    val numberState = cardNumberState(number)
+    if (isNew) {
+        Row(modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(
+                onClick = onScanClick,
+                modifier = Modifier.weight(1f),
+            ) { Text("Scan card (OCR)") }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onNfcClick,
+                modifier = Modifier.weight(1f),
+            ) { Text("Tap card (NFC)") }
         }
-        VaultTextField(
-            "Label (optional — auto-filled from the card)",
-            label, { label = it },
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Tip: tap the card on the phone (NFC) and the number and expiry fill in automatically — nothing is sent anywhere.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         FieldSpacer()
-        VaultTextField("Card holder name", holderName, { holderName = it })
+    }
+    VaultTextField(
+        "Label (optional — auto-filled from the card)",
+        label, onLabelChange,
+    )
+    FieldSpacer()
+    VaultTextField("Card holder name", holderName, onHolderNameChange)
+    FieldSpacer()
+    VaultTextField(
+        "Card number", formatCardNumber(number),
+        onNumberChange,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = numberState.digits.isNotEmpty() && numberState.digits.length >= 13 && !luhnValid(numberState.digits),
+        supportingText = numberState.stateText?.let { { Text(it) } },
+    )
+    FieldSpacer()
+    VaultTextField(
+        "Expiry (MM/YY)", expiry,
+        onExpiryChange,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+    )
+    FieldSpacer()
+    VaultSecretField(
+        "CVV (optional${if (numberState.network == CardNetwork.AMEX) " — 4 digits for Amex" else ""})",
+        cvv, onCvvChange,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+    )
+    FieldSpacer()
+    VaultSecretField(
+        "PIN (optional)", pin,
+        onPinChange,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+    )
+    FieldSpacer()
+    VaultTextField("Notes (optional)", notes, onNotesChange, singleLine = false)
+    FieldSpacer()
+    error?.let {
+        Text(it, color = MaterialTheme.colorScheme.error)
         FieldSpacer()
-        VaultTextField(
-            "Card number", formatCardNumber(number),
-            { number = it.filter(Char::isDigit).take(19) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            isError = digits.isNotEmpty() && digits.length >= 13 && !luhnValid(digits),
-            supportingText = numberStateText?.let { { Text(it) } },
-        )
-        FieldSpacer()
-        VaultTextField(
-            "Expiry (MM/YY)", expiry,
-            { expiry = formatExpiryInput(it) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        )
-        FieldSpacer()
-        VaultSecretField(
-            "CVV (optional${if (network == CardNetwork.AMEX) " — 4 digits for Amex" else ""})",
-            cvv, { cvv = it.filter(Char::isDigit).take(4) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        )
-        FieldSpacer()
-        VaultSecretField(
-            "PIN (optional)", pin,
-            { pin = it.filter(Char::isDigit).take(12) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-        )
-        FieldSpacer()
-        VaultTextField("Notes (optional)", notes, { notes = it }, singleLine = false)
-        FieldSpacer()
-        error?.let {
-            Text(it, color = MaterialTheme.colorScheme.error)
-            FieldSpacer()
-        }
     }
 }

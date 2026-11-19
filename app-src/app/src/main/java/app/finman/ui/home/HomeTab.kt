@@ -23,12 +23,10 @@ import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NoteAlt
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.WarningAmber
@@ -75,7 +73,6 @@ import app.finman.ui.components.SectionHeader
 import app.finman.ui.components.passwordHealth
 import app.finman.ui.components.StatStripSkeleton
 import app.finman.ui.theme.FinSpacing
-import app.finman.util.Clipboard
 import app.finman.util.maskPan
 import java.time.Instant
 import java.time.ZoneId
@@ -87,8 +84,6 @@ internal data class RecentItem(
     val title: String,
     val subtitle: String,
     val createdAt: Long,
-    val copyText: String?,
-    val copyLabel: String?,
     val doc: DocumentEntry?,
 )
 
@@ -102,31 +97,27 @@ private fun allItems(
     val all = mutableListOf<RecentItem>()
     cards.forEach {
         all += RecentItem(
-            it.id, "CARD", it.label, "Card · ${maskPan(it.number)}", it.createdAt,
-            it.number.filter(Char::isDigit), "Card number", null,
+            it.id, "CARD", it.label, "Card · ${maskPan(it.number)}", it.createdAt, null,
         )
     }
     passwords.forEach {
         all += RecentItem(
-            it.id, "PASSWORD", it.title, "Login · ${it.username}", it.createdAt,
-            it.password, "Password", null,
+            it.id, "PASSWORD", it.title, "Login · ${it.username}", it.createdAt, null,
         )
     }
     ids.forEach {
         all += RecentItem(
-            it.id, "ID", it.label, it.idType, it.createdAt,
-            it.idNumber, "ID number", null,
+            it.id, "ID", it.label, it.idType, it.createdAt, null,
         )
     }
     notes.forEach {
         val firstLine = it.body.lineSequence().firstOrNull { line -> line.isNotBlank() }?.trim() ?: ""
         all += RecentItem(
-            it.id, "NOTE", it.title, firstLine.ifBlank { "Note" }, it.createdAt,
-            it.body, "Note", null,
+            it.id, "NOTE", it.title, firstLine.ifBlank { "Note" }, it.createdAt, null,
         )
     }
     docs.forEach {
-        all += RecentItem(it.id, "DOC", it.name, it.category, it.createdAt, null, null, it)
+        all += RecentItem(it.id, "DOC", it.name, it.category, it.createdAt, it)
     }
     return all
 }
@@ -228,6 +219,46 @@ fun HomeTab(
     val idsOrNull by db.vaultDao().observeIds().collectAsState(initial = null)
     val notesOrNull by db.vaultDao().observeNotes().collectAsState(initial = null)
     val docsOrNull by db.documentDao().observeAll().collectAsState(initial = null)
+    HomeTabContent(
+        cardsOrNull = cardsOrNull,
+        passwordsOrNull = passwordsOrNull,
+        idsOrNull = idsOrNull,
+        notesOrNull = notesOrNull,
+        docsOrNull = docsOrNull,
+        onOpenAddChooser = onOpenAddChooser,
+        onOpenSettings = onOpenSettings,
+        onOpenVaultSection = onOpenVaultSection,
+        onOpenCard = onOpenCard,
+        onOpenPassword = onOpenPassword,
+        onOpenId = onOpenId,
+        onOpenNote = onOpenNote,
+        onOpenDoc = onOpenDoc,
+    )
+}
+
+/**
+ * Stateless production layout of the Home tab: everything below the Room
+ * collection, hoisted so JVM screenshot tests render this exact code path
+ * with synthetic data (no database). Null list = not loaded yet (skeleton);
+ * an empty list is a genuinely empty vault.
+ */
+@Composable
+internal fun HomeTabContent(
+    cardsOrNull: List<CardEntry>?,
+    passwordsOrNull: List<PasswordEntry>?,
+    idsOrNull: List<IdEntry>?,
+    notesOrNull: List<SecureNoteEntry>?,
+    docsOrNull: List<DocumentEntry>?,
+    onOpenAddChooser: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenVaultSection: (Int) -> Unit,
+    onOpenCard: (Long) -> Unit,
+    onOpenPassword: (Long) -> Unit,
+    onOpenId: (Long) -> Unit,
+    onOpenNote: (Long) -> Unit,
+    onOpenDoc: (DocumentEntry) -> Unit,
+) {
+    val context = LocalContext.current
     val homeLoading = cardsOrNull == null || passwordsOrNull == null ||
         idsOrNull == null || notesOrNull == null || docsOrNull == null
     val cards = cardsOrNull.orEmpty()
@@ -713,7 +744,6 @@ private fun BackupStatusLine(onOpenSettings: () -> Unit) {
 
 @Composable
 internal fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
-    val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -740,23 +770,6 @@ internal fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        if (item.copyText != null) {
-            IconButton(
-                onClick = {
-                    Clipboard.copy(context, item.copyLabel ?: "Value", item.copyText)
-                },
-            ) {
-                Icon(
-                    Icons.Filled.ContentCopy,
-                    contentDescription = "Copy ${item.copyLabel ?: "value"}",
-                )
-            }
-        } else {
-            // Docs have nothing to copy — the row opens the document instead.
-            IconButton(onClick = onOpen) {
-                Icon(Icons.Filled.OpenInNew, contentDescription = "Open document")
-            }
         }
     }
 }

@@ -75,7 +75,7 @@ object HomeRoutes {
     const val SETTINGS = "tab_settings"
 }
 
-private enum class BottomTab(val route: String, val title: String, val icon: ImageVector) {
+internal enum class BottomTab(val route: String, val title: String, val icon: ImageVector) {
     HOME(HomeRoutes.HOME, "Home", Icons.Filled.Home),
     VAULT(HomeRoutes.VAULT, "Vault", Icons.Filled.Shield),
     SETTINGS(HomeRoutes.SETTINGS, "Settings", Icons.Filled.Settings),
@@ -184,60 +184,21 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "FinVault",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
-                )
-                IconButton(onClick = onLock) {
-                    Icon(Icons.Filled.Lock, contentDescription = "Lock vault")
-                }
-            }
-        },
+        topBar = { HomeTopBar(onLock = onLock) },
         bottomBar = {
-            NavigationBar(tonalElevation = 0.dp) {
-                BottomTab.entries.forEach { t ->
-                    NavigationBarItem(
-                        selected = currentRoute == t.route,
-                        onClick = { selectTab(t) },
-                        icon = { Icon(t.icon, contentDescription = t.title) },
-                        label = { Text(t.title) },
-                    )
-                }
-            }
+            HomeBottomBar(currentRoute = currentRoute, onSelect = ::selectTab)
         },
         floatingActionButton = {
-            if (currentRoute == HomeRoutes.VAULT) {
-                FloatingActionButton(
-                    onClick = {
-                        if (vaultAtLanding) {
-                            // Categories landing: ask what to create instead
-                            // of always opening add-credit-card.
-                            showAddChooser = true
-                        } else {
-                            when (vaultSection) {
-                                0 -> onAddCard()
-                                1 -> onAddPassword()
-                                2 -> onAddId()
-                                3 -> PickTriggerRegistry.pick()
-                                4 -> onAddNote()
-                                else -> PickTriggerRegistry.pick()
-                            }
-                        }
-                    },
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = "Add")
-                }
-            }
+            HomeFab(
+                currentRoute = currentRoute,
+                vaultAtLanding = vaultAtLanding,
+                vaultSection = vaultSection,
+                onShowAddChooser = { showAddChooser = true },
+                onAddCard = onAddCard,
+                onAddPassword = onAddPassword,
+                onAddId = onAddId,
+                onAddNote = onAddNote,
+            )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
@@ -331,6 +292,81 @@ fun HomeScreen(
  * Inside a category list the FAB still adds that category's type
  * directly — this sheet only appears on the Categories landing.
  */
+/** Production top bar: title + lock. Extracted so JVM screenshot tests
+ * assemble the same scaffold as [HomeScreen]. */
+@Composable
+internal fun HomeTopBar(onLock: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "FinVault",
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.weight(1f),
+        )
+        IconButton(onClick = onLock) {
+            Icon(Icons.Filled.Lock, contentDescription = "Lock vault")
+        }
+    }
+}
+
+/** Production bottom navigation. Extracted for the screenshot tests. */
+@Composable
+internal fun HomeBottomBar(currentRoute: String, onSelect: (BottomTab) -> Unit) {
+    NavigationBar(tonalElevation = 0.dp) {
+        BottomTab.entries.forEach { t ->
+            NavigationBarItem(
+                selected = currentRoute == t.route,
+                onClick = { onSelect(t) },
+                icon = { Icon(t.icon, contentDescription = t.title) },
+                label = { Text(t.title) },
+            )
+        }
+    }
+}
+
+/** Production FAB: only on the Vault route; on the Categories landing it
+ * opens the add-chooser, inside a category it adds that type directly.
+ * Extracted for the screenshot tests. */
+@Composable
+internal fun HomeFab(
+    currentRoute: String,
+    vaultAtLanding: Boolean,
+    vaultSection: Int,
+    onShowAddChooser: () -> Unit,
+    onAddCard: () -> Unit,
+    onAddPassword: () -> Unit,
+    onAddId: () -> Unit,
+    onAddNote: () -> Unit,
+) {
+    if (currentRoute != HomeRoutes.VAULT) return
+    FloatingActionButton(
+        onClick = {
+            if (vaultAtLanding) {
+                // Categories landing: ask what to create instead
+                // of always opening add-credit-card.
+                onShowAddChooser()
+            } else {
+                when (vaultSection) {
+                    0 -> onAddCard()
+                    1 -> onAddPassword()
+                    2 -> onAddId()
+                    3 -> PickTriggerRegistry.pick()
+                    4 -> onAddNote()
+                    else -> PickTriggerRegistry.pick()
+                }
+            }
+        },
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = "Add")
+    }
+}
+
 @Composable
 private fun AddChooserSheet(
     onScanCard: () -> Unit,
