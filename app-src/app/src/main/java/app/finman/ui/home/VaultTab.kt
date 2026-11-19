@@ -985,7 +985,7 @@ internal fun ThinSearchBar(
                         Box {
                             if (query.isEmpty()) {
                                 Text(
-                                    "Search cards, logins, IDs, or docs…",
+                                    "Search the vault…",
                                     style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
