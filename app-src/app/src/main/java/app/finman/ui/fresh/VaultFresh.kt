@@ -3,6 +3,7 @@
 package app.finman.ui.fresh
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -238,6 +239,13 @@ fun VaultTabFresh(
         onSectionChange(openSection)
         onSearchingChange(searching)
     }
+
+    // System Back (button or gesture) mirrors the in-app arrows: an open
+    // search closes first, then a category list returns to the vault
+    // landing. Without these, the shell's tab NavHost pops the Vault tab
+    // straight back to Home from any category list.
+    BackHandler(enabled = searching) { searching = false }
+    BackHandler(enabled = !searching && openSection >= 0) { openSection = -1 }
 
     val counts = listOf(cards.size, passwords.size, ids.size, docs.size, notes.size)
     val totalItems = counts.sum()
