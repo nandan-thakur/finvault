@@ -25,6 +25,8 @@ import app.finman.ui.components.SectionHeader
 import app.finman.ui.docs.DocumentRow
 import app.finman.ui.theme.FinManTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -101,9 +103,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/home_overview_${if (dark) "dark" else "light"}.png",
-        )
+        composeTestRule.captureVerified("home_overview_${if (dark) "dark" else "light"}")
     }
 
     // ---- Vault categories landing ---------------------------------------
@@ -137,9 +137,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/vault_categories_${if (dark) "dark" else "light"}.png",
-        )
+        composeTestRule.captureVerified("vault_categories_${if (dark) "dark" else "light"}")
     }
 
     // ---- Calmed list rows ------------------------------------------------
@@ -194,8 +192,21 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/vault_list_rows_${if (dark) "dark" else "light"}.png",
+        composeTestRule.captureVerified("vault_list_rows_${if (dark) "dark" else "light"}")
+    }
+
+    /**
+     * Records and then PROVES the PNG exists: if Roborazzi is not in
+     * record mode, captureRoboImage is a documented no-op, which used to
+     * pass silently and leave CI with an empty artifact. The existence
+     * check turns a no-op into a named test failure.
+     */
+    private fun androidx.compose.ui.test.junit4.ComposeTestRule.captureVerified(name: String) {
+        val path = "build/outputs/roborazzi/$name.png"
+        onRoot().captureRoboImage(path)
+        assertTrue(
+            "screenshot was not recorded: ${File(path).absolutePath} (cwd=${System.getProperty("user.dir")})",
+            File(path).isFile,
         )
     }
 }

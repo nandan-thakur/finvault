@@ -52,16 +52,40 @@ jobs:
 
       # Empty output must FAIL the job: on 19 Nov the upload step succeeded
       # with "no files found" and produced a green run with zero PNGs.
+      # Also print full discovery BEFORE failing so a wrong-location write
+      # is visible in the log, and a test-count check so zero discovered
+      # tests cannot pass silently.
       - name: Verify screenshots were recorded
         run: |
+          echo '--- test result XMLs:'
+          find app-src/app/build/test-results/testReleaseUnitTest -name '*.xml' -print | sort
+          tests=$(find app-src/app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' | wc -l)
+          echo "test classes reported: $tests"
+          echo '--- every PNG written under app-src in the last hour:'
+          find app-src -name '*.png' -mmin -60 -print || true
+          echo '--- module-root strays:'
+          ls -la app-src/app/*.png 2>/dev/null || echo none
           dir=app-src/app/build/outputs/roborazzi
-          find "$dir" -name '*.png' -print
-          count=$(find "$dir" -name '*.png' | wc -l)
+          count=$(find "$dir" -name '*.png' 2>/dev/null | wc -l)
           echo "recorded PNGs: $count"
+          if [ "$tests" -lt 3 ]; then
+            echo "::error::expected at least 3 unit test classes reported, found $tests"
+            exit 1
+          fi
           if [ "$count" -lt 16 ]; then
             echo "::error::expected at least 16 screenshot PNGs, found $count"
             exit 1
           fi
+
+      # Evidence on every outcome: which tests actually ran, pass/fail,
+      # durations. Diagnosis never depends on a missing artifact again.
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-unit-test-reports
+          path: app-src/app/build/test-results/testReleaseUnitTest/
+          if-no-files-found: ignore
 
       - name: Upload screenshot artifacts
         uses: actions/upload-artifact@v4

@@ -29,6 +29,8 @@ import app.finman.ui.components.VaultTextField
 import app.finman.ui.docs.DocumentRow
 import app.finman.ui.theme.FinManTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import java.io.File
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,9 +101,7 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/form_card_narrow_${if (dark) "dark" else "light"}.png",
-        )
+        composeTestRule.captureVerified("form_card_narrow_${if (dark) "dark" else "light"}")
     }
 
     // ---- Record detail field pattern (one copy pattern, reveal guard) ---
@@ -136,9 +136,7 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/detail_card_narrow_${if (dark) "dark" else "light"}.png",
-        )
+        composeTestRule.captureVerified("detail_card_narrow_${if (dark) "dark" else "light"}")
     }
 
     // ---- Documents: populated rows + empty state -------------------------
@@ -181,9 +179,7 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage(
-            "build/outputs/roborazzi/documents_narrow_${if (dark) "dark" else "light"}.png",
-        )
+        composeTestRule.captureVerified("documents_narrow_${if (dark) "dark" else "light"}")
     }
 
     @Test
@@ -201,6 +197,21 @@ class FormAndDetailScreenshotTest {
                 }
             }
         }
-        composeTestRule.onRoot().captureRoboImage("build/outputs/roborazzi/documents_empty_light.png")
+        composeTestRule.captureVerified("documents_empty_light")
+    }
+
+    /**
+     * Records and then PROVES the PNG exists: if Roborazzi is not in
+     * record mode, captureRoboImage is a documented no-op, which used to
+     * pass silently and leave CI with an empty artifact. The existence
+     * check turns a no-op into a named test failure.
+     */
+    private fun androidx.compose.ui.test.junit4.ComposeTestRule.captureVerified(name: String) {
+        val path = "build/outputs/roborazzi/$name.png"
+        onRoot().captureRoboImage(path)
+        assertTrue(
+            "screenshot was not recorded: ${File(path).absolutePath} (cwd=${System.getProperty("user.dir")})",
+            File(path).isFile,
+        )
     }
 }
