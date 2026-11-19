@@ -255,7 +255,7 @@ abstract class FinManDatabase : RoomDatabase() {
          * existing card rows keep every value and read as "unknown" until
          * edited, where the UI pre-fills the derived values.
          */
-        private val MIGRATION_11_12 = object : Migration(11, 12) {
+        internal val MIGRATION_11_12 = object : Migration(11, 12) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE `cards` ADD COLUMN `owner` TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE `cards` ADD COLUMN `bank` TEXT NOT NULL DEFAULT ''")

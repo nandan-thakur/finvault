@@ -115,7 +115,7 @@ private fun DetailActions(
     }
 }
 
-/** Runs [block] after a device-credential check (fingerprint or PIN). */
+/** Runs [block] after Android device-credential auth: enrolled fingerprint, falling back to the phone's screen lock. Never the FinVault PIN. */
 private fun withRevealAuth(
     context: android.content.Context,
     title: String,
@@ -129,7 +129,7 @@ private fun withRevealAuth(
     BiometricHelper.authenticate(
         activity = activity,
         title = title,
-        subtitle = "Verify it's you to see this secret",
+        subtitle = "Fingerprint or your phone's screen lock (never your FinVault PIN)",
         onSuccess = block,
         onError = { },
     )
