@@ -1092,6 +1092,7 @@ fun CardArtLarge(
     holder: String,
     expires: String,
     modifier: Modifier = Modifier,
+    bank: String? = null,
 ) {
     Column(
         modifier = modifier
@@ -1100,18 +1101,29 @@ fun CardArtLarge(
             .background(brandColorFor(label))
             .padding(FinSpacing.lg),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                networkLabel.uppercase(),
-                style = TextStyle(
-                    fontFamily = FinMonoFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
-                    letterSpacing = 2.sp,
-                ),
-                color = Color.White,
-                modifier = Modifier.weight(1f),
-            )
+        Row(verticalAlignment = Alignment.Top) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    networkLabel.uppercase(),
+                    style = TextStyle(
+                        fontFamily = FinMonoFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        letterSpacing = 2.sp,
+                    ),
+                    color = Color.White,
+                )
+                if (!bank.isNullOrBlank()) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        bank,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color.White.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
             Text(
                 typeLabel.uppercase(),
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),

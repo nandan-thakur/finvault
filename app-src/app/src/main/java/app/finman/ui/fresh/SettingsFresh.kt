@@ -288,6 +288,7 @@ fun SettingsLandingFresh(
     val passwords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
     val ids by db.vaultDao().observeIds().collectAsState(initial = emptyList())
     val docs by db.documentDao().observeAll().collectAsState(initial = emptyList())
+    val notes by db.vaultDao().observeNotes().collectAsState(initial = emptyList())
 
     var fingerprintEnrolled by remember { mutableStateOf(isFingerprintEnrolled(context)) }
     var pinSet by remember { mutableStateOf(PinManager.isPinSet(context)) }
@@ -301,7 +302,7 @@ fun SettingsLandingFresh(
         lastBackup = BackupStatus.getLastBackupAt(context)
     }
 
-    val totalItems = cards.size + passwords.size + ids.size + docs.size
+    val totalItems = cards.size + passwords.size + ids.size + notes.size + docs.size
     val modeLabel = when (themeSettings.mode) {
         ThemeMode.SYSTEM -> "System"
         ThemeMode.LIGHT -> "Light"

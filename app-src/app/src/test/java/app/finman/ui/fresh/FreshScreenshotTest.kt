@@ -23,6 +23,15 @@ import app.finman.ui.LockScreen
 import app.finman.ui.theme.FinManTheme
 import app.finman.ui.theme.finFontOverrideMono
 import app.finman.ui.theme.finFontOverrideSans
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -82,6 +91,7 @@ class FreshScreenshotTest {
             .allowMainThreadQueries()
             .build()
         FinManDatabase.overrideForTesting(db)
+        ProfilePrefs.setName(context, "Arjun Mehta")
         val dao = db.vaultDao()
         cardId = dao.insertCard(
             CardEntry(
@@ -162,12 +172,18 @@ class FreshScreenshotTest {
                 createdAt = 1_795_075_200_000L,
             ),
         )
+        // Pin the first card so Home shows the Pinned section. Toggle is
+        // idempotent-guarded because SharedPreferences persist across tests.
+        if (VaultUiPrefs.favouriteKey("CARD", cardId) !in VaultUiPrefs.favouriteIds(context)) {
+            VaultUiPrefs.toggleFavourite(context, "CARD", cardId)
+        }
         Unit
     }
 
     @After
     fun tearDown() {
         FinManDatabase.overrideForTesting(null)
+        ProfilePrefs.setName(context, "")
     }
 
     private fun shot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
@@ -354,6 +370,184 @@ class FreshScreenshotTest {
      * tests SKIP (assume), in record mode a silent captureRoboImage no-op
      * becomes a named failure.
      */
+    private fun assumeRecording() = assumeTrue(
+        "Roborazzi record mode is OFF; screenshot test skipped",
+        System.getProperty("roborazzi.test.record") == "true",
+    )
+
+    /**
+     * Fully assembled tab shell: the real TabTopBar (brand, edit, lock,
+     * profile) and FreshBottomBar around real tab content, mirroring what
+     * HomeScreen lays out for tab roots.
+     */
+    private fun shell(tab: FreshTab, editHome: Boolean = false, content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = false) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        TabTopBar(
+                            profileInitial = ProfilePrefs.initial(context),
+                            onLock = {},
+                            onProfile = {},
+                            lockIcon = Icons.Outlined.Lock,
+                            onEditHome = if (editHome) ({}) else null,
+                            editIcon = if (editHome) Icons.Outlined.Edit else null,
+                        )
+                        Box(Modifier.weight(1f)) { content() }
+                        FreshBottomBar(current = tab, onSelect = {})
+                    }
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun vaultTab() {
+        VaultTabFresh(
+            requestedSection = -1,
+            onRequestedSectionConsumed = {},
+            resetToken = 0,
+            searchToken = 0,
+            onSectionChange = {},
+            onSearchingChange = {},
+            onOpenItem = { _, _ -> },
+            onAdd = {},
+            onShowMessage = {},
+            autoPickDoc = false,
+            onDocPickConsumed = {},
+        )
+    }
+
+    @Test
+    fun shell_home() {
+        assumeRecording()
+        shell(FreshTab.HOME, editHome = true) {
+            HomeTabFresh(
+                onOpenSearch = {},
+                onAdd = {},
+                onOpenItem = { _, _ -> },
+                onOpenVaultSection = {},
+                onOpenSecurity = {},
+                onOpenBackup = {},
+            )
+        }
+        captureVerified("fresh_shell_home")
+    }
+
+    @Test
+    fun shell_vault() {
+        assumeRecording()
+        shell(FreshTab.VAULT) { vaultTab() }
+        captureVerified("fresh_shell_vault")
+    }
+
+    @Test
+    fun shell_settings() {
+        assumeRecording()
+        shell(FreshTab.SETTINGS) {
+            SettingsLandingFresh(onOpenSection = {}, onLock = {})
+        }
+        captureVerified("fresh_shell_settings")
+    }
+
+    @Test
+    fun search_results() {
+        assumeRecording()
+        shell(FreshTab.VAULT) { vaultTab() }
+        composeTestRule.onNodeWithText("Search everything…").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNode(hasSetTextAction()).performTextInput("hdfc")
+        composeTestRule.mainClock.advanceTimeBy(800)
+        composeTestRule.waitForIdle()
+        captureVerified("fresh_search_results")
+    }
+
+    @Test
+    fun card_filters() {
+        assumeRecording()
+        shell(FreshTab.VAULT) {
+            VaultTabFresh(
+                requestedSection = 0,
+                onRequestedSectionConsumed = {},
+                resetToken = 0,
+                searchToken = 0,
+                onSectionChange = {},
+                onSearchingChange = {},
+                onOpenItem = { _, _ -> },
+                onAdd = {},
+                onShowMessage = {},
+                autoPickDoc = false,
+                onDocPickConsumed = {},
+            )
+        }
+        composeTestRule.onNodeWithContentDescription("Filter").performClick()
+        composeTestRule.waitForIdle()
+        captureVerified("fresh_card_filters")
+    }
+
+    @Test
+    fun documents() {
+        assumeRecording()
+        shell(FreshTab.VAULT) {
+            VaultTabFresh(
+                requestedSection = 3,
+                onRequestedSectionConsumed = {},
+                resetToken = 0,
+                searchToken = 0,
+                onSectionChange = {},
+                onSearchingChange = {},
+                onOpenItem = { _, _ -> },
+                onAdd = {},
+                onShowMessage = {},
+                autoPickDoc = false,
+                onDocPickConsumed = {},
+            )
+        }
+        captureVerified("fresh_documents")
+    }
+
+    @Test
+    fun form_card_errors() {
+        assumeRecording()
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = false) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    CardEditScreenFresh(
+                        cardId = null,
+                        onDone = {},
+                        onBack = {},
+                        onScanClick = {},
+                        onNfcClick = {},
+                        scanResult = null,
+                        onScanConsumed = {},
+                    )
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Save card").performClick()
+        composeTestRule.waitForIdle()
+        captureVerified("fresh_form_card_errors")
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(sdk = [34], qualifiers = "w360dp-h800dp", fontScale = 1.3f)
+    fun card_detail_fontscale() = shot("fresh_card_detail_fontscale") {
+        CardDetailScreenFresh(
+            cardId = cardId,
+            onBack = {},
+            onEdit = {},
+            currentTab = FreshTab.VAULT,
+            onSelectTab = {},
+        )
+    }
+
     private fun captureVerified(name: String) {
         val path = "build/outputs/roborazzi/$name.png"
         composeTestRule.onRoot().captureRoboImage(path)

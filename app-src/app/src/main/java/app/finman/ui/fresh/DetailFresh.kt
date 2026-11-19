@@ -183,6 +183,8 @@ private fun SecretRow(
                     fontFamily = app.finman.ui.theme.FinMonoFamily,
                 ),
                 color = ink(),
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             )
         },
         trailing = {
@@ -312,6 +314,7 @@ fun CardDetailScreenFresh(
             maskedNumber = maskPan(card.number),
             holder = card.holderName,
             expires = "%02d/%02d".format(card.expiryMonth, card.expiryYear % 100),
+            bank = cardBank(card).takeIf { it.isNotBlank() },
         )
         Spacer(Modifier.height(16.dp))
         InfoPill(
