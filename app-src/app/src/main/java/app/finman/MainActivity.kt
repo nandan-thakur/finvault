@@ -10,6 +10,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -141,6 +142,20 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Diagnostic (debug builds only): record an uncaught crash to a file so
+        // the next launch can show the trace for copy-out. Release builds keep
+        // the system default handler only.
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                try {
+                    java.io.File(filesDir, "last-crash.txt").writeText(
+                        android.util.Log.getStackTraceString(error),
+                    )
+                } catch (_: Throwable) {}
+                previousHandler?.uncaughtException(thread, error)
+            }
+        }
         handleAutofillIntent(intent)
         // Edge-to-edge: the app draws behind the system bars (transparent
         // bars, no white strip) and the Scaffold's insets handle the rest.
@@ -202,6 +217,32 @@ class MainActivity : FragmentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background,
                 ) {
+                    var crashLog by mutableStateOf(
+                        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                            java.io.File(filesDir, "last-crash.txt")
+                                .takeIf { it.exists() }
+                                ?.readText()
+                        } else {
+                            null
+                        },
+                    )
+                    crashLog?.let { trace ->
+                        AlertDialog(
+                            onDismissRequest = {},
+                            title = { Text("FinVault crashed last time") },
+                            text = {
+                                SelectionContainer {
+                                    Text(trace.take(4000), style = MaterialTheme.typography.bodySmall)
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    java.io.File(filesDir, "last-crash.txt").delete()
+                                    crashLog = null
+                                }) { Text("Delete and continue") }
+                            },
+                        )
+                    }
                     val locked by lockedState
                     val lockError by lockErrorState
 
