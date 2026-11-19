@@ -167,13 +167,10 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-test-manifest")
 
     // JVM screenshot tests (Roborazzi/Robolectric): render real composables
-    // to PNGs on the JVM, no emulator, no biometric path. Unit tests target
-    // the release variant (testBuildType), and Robolectric resolves the
-    // host ComponentActivity from the APP variant's merged manifest, so
-    // ui-test-manifest must sit on the release variant classpath (same
-    // entry debug builds already get via debugImplementation). It only
-    // registers a non-exported androidx.activity.ComponentActivity.
-    releaseImplementation("androidx.compose.ui:ui-test-manifest")
+    // to PNGs on the JVM, no emulator, no biometric path. The compose host
+    // activity is registered in the SHADOW PackageManager inside the test
+    // class (see SettingsScreenshotTest), so nothing test-only enters any
+    // shipped manifest - ui-test-manifest stays debug-only.
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("io.github.takahirom.roborazzi:roborazzi:1.43.1")
