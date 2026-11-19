@@ -172,40 +172,10 @@ fun CardDetailScreen(
                 }
             }
             FieldSpacer()
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        if (Clipboard.copyText(context, "Card number", c.number)) {
-                            copiedFeedback("Card number")
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Copy number") }
-                OutlinedButton(
-                    onClick = {
-                        val expiry = "%02d/%02d".format(c.expiryMonth, c.expiryYear % 100)
-                        if (Clipboard.copyText(context, "Expiry", expiry)) {
-                            copiedFeedback("Expiry")
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Copy expiry") }
-                OutlinedButton(
-                    onClick = {
-                        if (c.cvv.isNotEmpty() &&
-                            Clipboard.copyText(context, "CVV", c.cvv)
-                        ) {
-                            copiedFeedback("CVV")
-                        }
-                    },
-                    enabled = c.cvv.isNotEmpty(),
-                    modifier = Modifier.weight(1f),
-                ) { Text("Copy CVV") }
-            }
-            FieldSpacer()
+            // One copy pattern only (approved redesign): the per-field copy
+            // icons on the rows below. The duplicate Copy number/expiry/CVV
+            // button row is gone; SecretField keeps its reveal-before-copy
+            // guard exactly as before.
             CopyableField("Card holder", c.holderName, onCopied = ::copiedFeedback)
             FieldSpacer()
             SecretField(
