@@ -61,7 +61,7 @@ class MigrationV11FixtureTest {
                             """INSERT INTO `cards`
                                 (label, holderName, number, expiryMonth, expiryYear, cvv, pin, notes, createdAt, updatedAt)
                                 VALUES
-                                ('HDFC Regalia', 'NANDAN THAKUR', '4111111111111111', 7, 2029, '123', '', 'flight card', 1000, 1001),
+                                ('HDFC Regalia', 'ARJUN MEHTA', '4111111111111111', 7, 2029, '123', '', 'flight card', 1000, 1001),
                                 ('Pocket card', 'ME', '378282246310005', 1, 2030, '456', '', '', 1002, 1003)""",
                         )
                     }
@@ -96,7 +96,7 @@ class MigrationV11FixtureTest {
                 assertEquals(2, c.count)
                 c.moveToFirst()
                 assertEquals("HDFC Regalia", c.getString(0))
-                assertEquals("NANDAN THAKUR", c.getString(1))
+                assertEquals("ARJUN MEHTA", c.getString(1))
                 assertEquals("4111111111111111", c.getString(2))
                 assertEquals(7, c.getInt(3))
                 assertEquals(2029, c.getInt(4))

@@ -39,16 +39,16 @@ class CardDerivationTest {
 
     @Test
     fun legacyRow_fallsBackToHeuristics() {
-        val c = card(label = "HDFC Regalia", holder = "NANDAN THAKUR")
+        val c = card(label = "HDFC Regalia", holder = "ARJUN MEHTA")
         assertEquals("HDFC", cardBank(c))
-        assertEquals("NANDAN THAKUR", cardOwner(c))
+        assertEquals("ARJUN MEHTA", cardOwner(c))
         assertEquals("Visa", networkLabel(c))
         assertEquals("Credit", cardType(c))
     }
 
     @Test
     fun legacyRow_debitLabel_detectsDebit() {
-        val c = card(label = "SBI Debit Card", holder = "NANDAN THAKUR")
+        val c = card(label = "SBI Debit Card", holder = "ARJUN MEHTA")
         assertEquals("Debit", cardType(c))
         assertEquals("SBI", cardBank(c))
     }
@@ -65,7 +65,7 @@ class CardDerivationTest {
     fun editedRow_storedValuesWin() {
         val c = card(
             label = "HDFC Regalia",
-            holder = "NANDAN THAKUR",
+            holder = "ARJUN MEHTA",
             owner = "Spouse",
             bank = "Custom Bank",
             cardType = "Debit",

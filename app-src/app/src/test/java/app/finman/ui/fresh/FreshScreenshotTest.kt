@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.room.Room
@@ -20,6 +21,8 @@ import app.finman.data.SecureNoteEntry
 import app.finman.security.PinManager
 import app.finman.ui.LockScreen
 import app.finman.ui.theme.FinManTheme
+import app.finman.ui.theme.finFontOverrideMono
+import app.finman.ui.theme.finFontOverrideSans
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import kotlinx.coroutines.runBlocking
@@ -54,6 +57,10 @@ import org.robolectric.annotation.GraphicsMode
 class FreshScreenshotTest {
 
     init {
+        // Robolectric cannot load the bundled variable fonts; test-only
+        // fallback families (see finFontOverride* in the theme).
+        finFontOverrideSans = FontFamily.Default
+        finFontOverrideMono = FontFamily.Monospace
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         shadowOf(context.packageManager).addActivityIfNotPresent(
             ComponentName(context.packageName, ComponentActivity::class.java.name),
@@ -79,7 +86,7 @@ class FreshScreenshotTest {
         cardId = dao.insertCard(
             CardEntry(
                 label = "HDFC Regalia",
-                holderName = "NANDAN THAKUR",
+                holderName = "ARJUN MEHTA",
                 number = "4111111111111111",
                 expiryMonth = 7,
                 expiryYear = 2029,
@@ -92,7 +99,7 @@ class FreshScreenshotTest {
         dao.insertCard(
             CardEntry(
                 label = "SBI Debit Card",
-                holderName = "NANDAN THAKUR",
+                holderName = "ARJUN MEHTA",
                 number = "6011111111111117",
                 expiryMonth = 1,
                 expiryYear = 2030,
@@ -102,7 +109,7 @@ class FreshScreenshotTest {
         dao.insertCard(
             CardEntry(
                 label = "Amazon Pay ICICI",
-                holderName = "NANDAN THAKUR",
+                holderName = "ARJUN MEHTA",
                 number = "5555555555554444",
                 expiryMonth = 3,
                 expiryYear = 2028,

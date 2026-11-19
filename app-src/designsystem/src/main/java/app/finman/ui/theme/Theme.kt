@@ -10,7 +10,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import android.os.Build
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -167,19 +166,20 @@ private val DeepBlackColors = darkColorScheme(
 )
 
 /**
- * Robolectric's typeface loading cannot apply variable-font wght axes
- * and fails with "Could not load font". Screenshot tests therefore fall
- * back to the platform default / monospace families; layout, colours and
- * metrics are still exercised, glyph shapes are approximations.
+ * Test hook: Robolectric cannot load the bundled variable fonts
+ * ("Font resource ID could not be retrieved"), so screenshot tests
+ * install fallback families through these overrides. Null on device.
+ * Values are read at composition time through the getters below.
  */
-private val underRobolectric = Build.FINGERPRINT.contains("robolectric", ignoreCase = true)
+var finFontOverrideSans: FontFamily? = null
+var finFontOverrideMono: FontFamily? = null
 
 /**
  * Instrument Sans, bundled as a single variable TTF (OFL, res/font).
  * Weights are applied through the wght variation axis, which needs
  * API 26+ (the app's minSdk); below that the default instance renders.
  */
-private val InstrumentSans = if (underRobolectric) FontFamily.Default else FontFamily(
+private val InstrumentSansReal = FontFamily(
     Font(R.font.instrument_sans, FontWeight.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400))),
     Font(R.font.instrument_sans, FontWeight.Medium,
@@ -190,15 +190,22 @@ private val InstrumentSans = if (underRobolectric) FontFamily.Default else FontF
         variationSettings = FontVariation.Settings(FontVariation.weight(700))),
 )
 
-/** IBM Plex Mono for secrets: card numbers, CVV, PINs, passwords. */
-val FinMonoFamily = if (underRobolectric) FontFamily.Monospace else FontFamily(
+private val InstrumentSans: FontFamily
+    get() = finFontOverrideSans ?: InstrumentSansReal
+
+private val FinMonoFamilyReal = FontFamily(
     Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
     Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
 )
 
+/** IBM Plex Mono for secrets: card numbers, CVV, PINs, passwords. */
+val FinMonoFamily: FontFamily
+    get() = finFontOverrideMono ?: FinMonoFamilyReal
+
 /** Type scale in Instrument Sans. Display/headline styles are the big
  *  screen titles of the fresh design; body styles stay close to M3. */
-private val FinTypography = Typography(
+private val FinTypography: Typography
+    get() = Typography(
     displayLarge = TextStyle(
         fontFamily = InstrumentSans,
         fontWeight = FontWeight.Bold, fontSize = 40.sp,
