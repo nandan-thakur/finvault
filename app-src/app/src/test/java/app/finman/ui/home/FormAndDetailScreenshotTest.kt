@@ -15,7 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.finman.data.CardEntry
@@ -140,6 +142,54 @@ class FormAndDetailScreenshotTest {
         } finally {
             RuntimeEnvironment.setFontScale(1.0f)
         }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h700dp")
+    fun formCard_smallViewport_scrolledToEnd_light() {
+        // Scroll-to-end evidence at 320dp: after a failed Save with a short
+        // number, scroll to the production validation error line (the LAST
+        // node in the scrollable column, below the Notes field). The shot
+        // must show the error line and the sticky Save/Cancel footer
+        // together: the whole form scrolls and the footer never covers it.
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = false) {
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    EditFormScaffold(
+                        title = "Add card",
+                        dirty = true,
+                        onBackRequest = {},
+                        onSave = {},
+                        saveLabel = "Save card",
+                    ) {
+                        CardFormContent(
+                            isNew = true,
+                            onScanClick = {},
+                            onNfcClick = {},
+                            label = "",
+                            onLabelChange = {},
+                            holderName = "",
+                            onHolderNameChange = {},
+                            number = "41111",
+                            onNumberChange = {},
+                            expiry = "",
+                            onExpiryChange = {},
+                            cvv = "",
+                            onCvvChange = {},
+                            pin = "",
+                            onPinChange = {},
+                            notes = "",
+                            onNotesChange = {},
+                            // The exact string CardEditScreen's save
+                            // validation produces for a short number.
+                            error = "Enter the full card number (13\u201319 digits)",
+                        )
+                    }
+                }
+            }
+        }
+        composeTestRule.onNodeWithText("Enter the full card number (13\u201319 digits)").performScrollTo()
+        composeTestRule.captureVerified("form_card_small_scrolled_light")
     }
 
     private fun formCard(dark: Boolean) = formCardShot("form_card_${if (dark) "dark" else "light"}", dark)
