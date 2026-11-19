@@ -1,10 +1,15 @@
-name: Build APKs
+name: FinVault validation
+
+# run-name says what actually ran: a manual dispatch names its suite
+# (screenshots = JVM tests only, no APK; full = APKs + emulator), a main
+# push builds the debug APK. The old name implied every run built an APK.
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Manual: {0} suite', inputs.suite) || 'Main push: debug APK' }}
 
 on:
   # Cost control (user constraint, 19 Nov): branch pushes no longer burn
   # Actions minutes - every push to redesign/** used to spawn a full
   # build + emulator matrix. CI on redesign branches is now manual only:
-  # Actions tab > Build APKs > Run workflow > pick the branch.
+  # Actions tab > FinVault validation > Run workflow > pick the branch.
   push:
     branches: [main]
   workflow_dispatch:
