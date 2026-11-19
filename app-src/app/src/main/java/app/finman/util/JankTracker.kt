@@ -11,10 +11,11 @@ import androidx.compose.runtime.setValue
  * numbers are visible without logcat.
  */
 object JankTracker {
+    // Internal setters so unit/screenshot tests can seed fictional state.
     var totalFrames by mutableLongStateOf(0L)
-        private set
+        internal set
     var jankyFrames by mutableLongStateOf(0L)
-        private set
+        internal set
 
     fun onFrame(isJank: Boolean) {
         totalFrames++
