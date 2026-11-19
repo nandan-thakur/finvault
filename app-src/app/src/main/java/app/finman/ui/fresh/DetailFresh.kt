@@ -316,7 +316,7 @@ fun CardDetailScreenFresh(
         Spacer(Modifier.height(16.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "Card number and CVV stay hidden until you reveal them with your fingerprint or PIN.",
+            text = "Card number and CVV stay hidden until you reveal them with your fingerprint or your phone's screen lock.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Details")
@@ -420,7 +420,7 @@ fun PasswordDetailScreenFresh(
         Spacer(Modifier.height(20.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "Password is masked. Reveal or copy after fingerprint or PIN.",
+            text = "Password is masked. Reveal or copy after fingerprint or your phone's screen lock.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Credentials")
@@ -553,7 +553,7 @@ fun IdDetailScreenFresh(
         Spacer(Modifier.height(20.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "The ID number stays hidden until you reveal it with your fingerprint or PIN.",
+            text = "The ID number stays hidden until you reveal it with your fingerprint or your phone's screen lock.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Details")
