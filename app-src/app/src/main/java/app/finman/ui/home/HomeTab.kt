@@ -81,7 +81,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-private data class RecentItem(
+internal data class RecentItem(
     val id: Long,
     val kind: String, // CARD, PASSWORD, ID, DOC
     val title: String,
@@ -441,7 +441,7 @@ fun HomeTab(
 /** One row of the Categories grouped card: accent-tinted icon, title,
  * live count, chevron. Opens the Vault tab in that category. */
 @Composable
-private fun CategoryRow(
+internal fun CategoryRow(
     icon: ImageVector,
     title: String,
     count: Int,
@@ -712,7 +712,7 @@ private fun BackupStatusLine(onOpenSettings: () -> Unit) {
 }
 
 @Composable
-private fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
+internal fun HomeVaultRow(item: RecentItem, onOpen: () -> Unit) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
