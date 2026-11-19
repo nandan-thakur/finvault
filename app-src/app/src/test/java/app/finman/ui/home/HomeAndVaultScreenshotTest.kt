@@ -37,6 +37,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -260,7 +261,19 @@ class HomeAndVaultScreenshotTest {
     @Test
     fun vaultCards_dark() = vaultCards(dark = true)
 
-    private fun vaultCards(dark: Boolean) {
+    @Test
+    fun vaultCards_fontscale_light() {
+        // Real large-font evidence: holder truncates, last4 and expiry
+        // keep their fixed slots at 1.3x system font scale.
+        RuntimeEnvironment.setFontScale(1.3f)
+        try {
+            vaultCards(dark = false, name = "vault_cards_fontscale_light")
+        } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
+        }
+    }
+
+    private fun vaultCards(dark: Boolean, name: String = "vault_cards_${if (dark) "dark" else "light"}") {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
                 HomeScaffold(route = HomeRoutes.VAULT, vaultAtLanding = false, vaultSection = 0) { padding ->
@@ -304,7 +317,7 @@ class HomeAndVaultScreenshotTest {
                 }
             }
         }
-        composeTestRule.captureVerified("vault_cards_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified(name)
     }
 
     // ---- Regression: pinned logins must appear in Home's Pinned list ----

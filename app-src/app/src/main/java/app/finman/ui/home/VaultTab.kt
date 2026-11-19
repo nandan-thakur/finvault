@@ -1573,11 +1573,11 @@ internal fun CardRow(
                 )
             }
             Spacer(Modifier.height(2.dp))
-            // One calm metadata line: holder + masked last4 ellipsize first;
-            // expiry keeps a fixed slot (it is the actionable fact).
+            // One calm metadata line. Fixed slots: masked last4 (the
+            // disambiguator) and expiry; the holder name truncates first.
             Row {
                 Text(
-                    "${card.holderName} · •••• ${card.number.takeLast(4)}",
+                    card.holderName,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFeatureSettings = "tnum",
                     ),
@@ -1587,7 +1587,7 @@ internal fun CardRow(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 Text(
-                    " · ${expiryText(card)}",
+                    " · •••• ${card.number.takeLast(4)} · ${expiryText(card)}",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFeatureSettings = "tnum",
                     ),
