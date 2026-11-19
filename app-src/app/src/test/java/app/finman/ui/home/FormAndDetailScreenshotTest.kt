@@ -273,6 +273,7 @@ class FormAndDetailScreenshotTest {
                     ) {
                         CategoryHeader(
                             title = "Docs",
+                            count = 0,
                             onBack = {},
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
@@ -304,6 +305,7 @@ class FormAndDetailScreenshotTest {
                     ) {
                         CategoryHeader(
                             title = "Docs",
+                            count = 0,
                             onBack = {},
                             sharedTransitionScope = null,
                             animatedVisibilityScope = null,
