@@ -84,6 +84,10 @@ fun HomeScreen(
     animatedVisibilityScope: AnimatedVisibilityScope,
     initialTab: String = HomeRoutes.HOME,
     initialVaultSection: Int = 0,
+    requestedTab: String? = null,
+    onRequestedTabConsumed: () -> Unit = {},
+    requestedVaultSection: Int? = null,
+    onRequestedVaultSectionConsumed: () -> Unit = {},
     onTabChanged: (String) -> Unit = {},
     onVaultSectionChanged: (Int) -> Unit = {},
     onOpenCard: (Long) -> Unit,
@@ -127,6 +131,32 @@ fun HomeScreen(
     }
     LaunchedEffect(currentRoute) { onTabChanged(currentRoute) }
     LaunchedEffect(vaultSection) { onVaultSectionChanged(vaultSection) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab != null) {
+            val tab = when (requestedTab) {
+                HomeRoutes.VAULT -> FreshTab.VAULT
+                HomeRoutes.SETTINGS -> FreshTab.SETTINGS
+                else -> FreshTab.HOME
+            }
+            tabNav.navigate(when (tab) {
+                FreshTab.HOME -> HomeRoutes.HOME
+                FreshTab.VAULT -> HomeRoutes.VAULT
+                FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+            }) {
+                popUpTo(HomeRoutes.HOME) { saveState = true }
+                launchSingleTop = true
+                restoreState = true
+            }
+            onRequestedTabConsumed()
+        }
+    }
+    LaunchedEffect(requestedVaultSection) {
+        requestedVaultSection?.let { section ->
+            vaultSection = section
+            requestedSection = section
+            onRequestedVaultSectionConsumed()
+        }
+    }
 
     fun selectTab(tab: FreshTab) {
         val route = when (tab) {

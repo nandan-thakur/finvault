@@ -98,6 +98,9 @@ class MainActivity : FragmentActivity() {
     // unlock the user lands back on the last tab, not a stale detail screen.
     private val lastTabRouteState = mutableStateOf(HomeRoutes.HOME)
     private val lastVaultSectionState = mutableIntStateOf(0)
+    // One-shot requests from detail screens ("take me to a tab/section").
+    private val pendingTabState = mutableStateOf<String?>(null)
+    private val pendingVaultSectionState = mutableStateOf<Int?>(null)
     // Autofill hand-offs from FinManAutofillService (see its EXTRA_* docs):
     // - auth request: run the biometric unlock, then finish() so the system
     //   returns to the form and re-issues the fill request.
@@ -249,6 +252,10 @@ class MainActivity : FragmentActivity() {
                                     initialVaultSection = lastVaultSectionState.value,
                                     onTabChanged = { lastTabRouteState.value = it },
                                     onVaultSectionChanged = { lastVaultSectionState.value = it },
+                                    requestedTab = pendingTabState.value,
+                                    onRequestedTabConsumed = { pendingTabState.value = null },
+                                    requestedVaultSection = pendingVaultSectionState.value,
+                                    onRequestedVaultSectionConsumed = { pendingVaultSectionState.value = null },
                                     onOpenCard = { nav.navigate("cardDetail/$it") },
                                     onAddCard = { nav.navigate("cardEdit") },
                                     onOpenPassword = { nav.navigate("passwordDetail/$it") },
@@ -257,6 +264,7 @@ class MainActivity : FragmentActivity() {
                                     onAddId = { nav.navigate("idEdit") },
                                     onOpenNote = { nav.navigate("noteDetail/$it") },
                                     onAddNote = { nav.navigate("noteEdit") },
+                                    onOpenDoc = { nav.navigate("docDetail/$it") },
                                     onScanCard = {
                                         scanToNewCard = true
                                         nav.navigate("cardScan")
@@ -269,12 +277,19 @@ class MainActivity : FragmentActivity() {
                                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id")
-                                CardDetailScreen(
+                                app.finman.ui.fresh.CardDetailScreenFresh(
                                     cardId = id,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("cardEdit?id=$id") },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
                                 )
                             }
                             composable(
@@ -328,12 +343,24 @@ class MainActivity : FragmentActivity() {
                                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id")
-                                PasswordDetailScreen(
+                                app.finman.ui.fresh.PasswordDetailScreenFresh(
                                     passwordId = id,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("passwordEdit?id=$id") },
+                                    onOpenLogins = {
+                                        pendingVaultSectionState.value = 1
+                                        pendingTabState.value = HomeRoutes.VAULT
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
                                 )
                             }
                             composable(
@@ -357,12 +384,38 @@ class MainActivity : FragmentActivity() {
                                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id")
-                                NoteDetailScreen(
+                                app.finman.ui.fresh.NoteDetailScreenFresh(
                                     noteId = id,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("noteEdit?id=$id") },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
+                                )
+                            }
+                            composable(
+                                "docDetail/{id}",
+                                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                            ) { backStack ->
+                                val id = backStack.arguments!!.getLong("id")
+                                app.finman.ui.fresh.DocumentDetailScreenFresh(
+                                    docId = id,
+                                    onBack = { nav.popBackStack() },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
                                 )
                             }
                             composable(
@@ -386,12 +439,19 @@ class MainActivity : FragmentActivity() {
                                 arguments = listOf(navArgument("id") { type = NavType.LongType }),
                             ) { backStack ->
                                 val id = backStack.arguments!!.getLong("id")
-                                IdDetailScreen(
+                                app.finman.ui.fresh.IdDetailScreenFresh(
                                     idEntryId = id,
-                                    sharedTransitionScope = this@SharedTransitionLayout,
-                                    animatedVisibilityScope = this,
                                     onBack = { nav.popBackStack() },
                                     onEdit = { nav.navigate("idEdit?id=$id") },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
                                 )
                             }
                             composable("idScan") {
