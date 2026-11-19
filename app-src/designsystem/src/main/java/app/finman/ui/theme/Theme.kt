@@ -166,10 +166,10 @@ private val DeepBlackColors = darkColorScheme(
 )
 
 /**
- * Test hook: Robolectric cannot load the bundled variable fonts
- * ("Font resource ID could not be retrieved"), so screenshot tests
- * install fallback families through these overrides. Null on device.
- * Values are read at composition time through the getters below.
+ * Test hook: optional fallback families for environments that cannot load
+ * the bundled TTFs. Null on device and in the current test suite, which
+ * renders with the real bundled fonts. Values are read at composition time
+ * through the getters below.
  */
 var finFontOverrideSans: FontFamily? = null
 var finFontOverrideMono: FontFamily? = null

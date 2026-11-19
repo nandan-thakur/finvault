@@ -21,8 +21,6 @@ import app.finman.data.SecureNoteEntry
 import app.finman.security.PinManager
 import app.finman.ui.LockScreen
 import app.finman.ui.theme.FinManTheme
-import app.finman.ui.theme.finFontOverrideMono
-import app.finman.ui.theme.finFontOverrideSans
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
