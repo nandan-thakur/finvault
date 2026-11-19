@@ -1139,8 +1139,9 @@ fun CardArtLarge(
                 .background(Color.White.copy(alpha = 0.35f)),
         )
         Spacer(Modifier.height(FinSpacing.lg))
-        AutoShrinkText(
-            maskedNumber,
+        MaskedSecretText(
+            full = maskedNumber,
+            compact = "••• " + maskedNumber.takeLast(4),
             style = TextStyle(
                 fontFamily = FinMonoFamily,
                 fontWeight = FontWeight.Medium,
@@ -1192,9 +1193,39 @@ fun CardArtLarge(
 }
 
 /**
+ * Masked secret that keeps its natural font size: renders [full]
+ * ("•••• •••• •••• 1111") when it fits one line, otherwise swaps to the
+ * compact [compact] form ("••• 1111"), always keeping the last 4 readable.
+ * Never shrinks text, so larger system font scales stay accessible.
+ */
+@Composable
+fun MaskedSecretText(
+    full: String,
+    compact: String,
+    style: TextStyle,
+    color: Color,
+    modifier: Modifier = Modifier,
+) {
+    var candidate by remember(full, compact) { mutableStateOf(full) }
+    Text(
+        candidate,
+        modifier = modifier,
+        style = style,
+        color = color,
+        maxLines = 1,
+        softWrap = false,
+        onTextLayout = { result ->
+            if (result.didOverflowWidth && candidate != compact) {
+                candidate = compact
+            }
+        },
+    )
+}
+
+/**
  * Single-line text that steps its font size down (1sp at a time, to
- * [minSize]) until it fits its width. Keeps long mono secrets on one
- * readable line at larger system font scales without touching tap targets.
+ * [minSize]) until it fits its width. Used only for tiny decorative
+ * labels (card-art thumbs); secrets use MaskedSecretText instead.
  */
 @Composable
 fun AutoShrinkText(

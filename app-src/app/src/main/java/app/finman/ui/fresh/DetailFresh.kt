@@ -177,13 +177,25 @@ private fun SecretRow(
         title = {
             Text(label, style = MaterialTheme.typography.bodyMedium, color = ink2())
             Spacer(Modifier.height(2.dp))
-            AutoShrinkText(
-                if (revealed) secret else masked,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontFamily = app.finman.ui.theme.FinMonoFamily,
-                ),
-                color = ink(),
-            )
+            if (revealed) {
+                // The actual secret: allowed to wrap so it stays readable.
+                Text(
+                    secret,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = app.finman.ui.theme.FinMonoFamily,
+                    ),
+                    color = ink(),
+                )
+            } else {
+                MaskedSecretText(
+                    full = masked,
+                    compact = "••• " + masked.filter(Char::isDigit).takeLast(4),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = app.finman.ui.theme.FinMonoFamily,
+                    ),
+                    color = ink(),
+                )
+            }
         },
         trailing = {
             IconButton(onClick = {
