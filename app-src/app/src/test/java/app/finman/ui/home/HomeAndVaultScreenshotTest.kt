@@ -102,7 +102,7 @@ class HomeAndVaultScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "home_overview_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/home_overview_${if (dark) "dark" else "light"}.png",
         )
     }
 
@@ -138,7 +138,7 @@ class HomeAndVaultScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "vault_categories_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/vault_categories_${if (dark) "dark" else "light"}.png",
         )
     }
 
@@ -195,7 +195,7 @@ class HomeAndVaultScreenshotTest {
             }
         }
         composeTestRule.onRoot().captureRoboImage(
-            "vault_list_rows_${if (dark) "dark" else "light"}.png",
+            "build/outputs/roborazzi/vault_list_rows_${if (dark) "dark" else "light"}.png",
         )
     }
 }
