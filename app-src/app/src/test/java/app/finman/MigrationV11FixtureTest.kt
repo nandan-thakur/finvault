@@ -1,6 +1,7 @@
 package app.finman
 
-import androidx.sqlite.db.framework.FrameworkSQLiteDatabase
+import androidx.sqlite.db.SQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import app.finman.data.FinManDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -36,49 +37,61 @@ class MigrationV11FixtureTest {
 
     @Test
     fun v11Cards_surviveMigration_withEmptyNewColumns() {
-        // Build a v11-shape cards table (pre-owner/bank/cardType/network).
-        context.openOrCreateDatabase(dbName, 0, null).use { db ->
-            db.execSQL(
-                """CREATE TABLE `cards` (
-                    `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
-                    `label` TEXT NOT NULL,
-                    `holderName` TEXT NOT NULL,
-                    `number` TEXT NOT NULL,
-                    `expiryMonth` INTEGER NOT NULL,
-                    `expiryYear` INTEGER NOT NULL,
-                    `cvv` TEXT NOT NULL,
-                    `pin` TEXT NOT NULL,
-                    `notes` TEXT NOT NULL,
-                    `createdAt` INTEGER NOT NULL,
-                    `updatedAt` INTEGER NOT NULL)""".trimIndent(),
-            )
-            db.execSQL(
-                """INSERT INTO `cards`
-                    (label, holderName, number, expiryMonth, expiryYear, cvv, pin, notes, createdAt, updatedAt)
-                    VALUES
-                    ('HDFC Regalia', 'NANDAN THAKUR', '4111111111111111', 7, 2029, '123', '', 'flight card', 1000, 1001),
-                    ('Pocket card', 'ME', '378282246310005', 1, 2030, '456', '', '', 1002, 1003)""",
-            )
-            db.setVersion(11)
-        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SQLiteOpenHelper.Configuration.builder(context)
+                .name(dbName)
+                .callback(object : SQLiteOpenHelper.Callback(11) {
+                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                        // v11-shape cards table (pre-owner/bank/cardType/network).
+                        db.execSQL(
+                            """CREATE TABLE `cards` (
+                                `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                                `label` TEXT NOT NULL,
+                                `holderName` TEXT NOT NULL,
+                                `number` TEXT NOT NULL,
+                                `expiryMonth` INTEGER NOT NULL,
+                                `expiryYear` INTEGER NOT NULL,
+                                `cvv` TEXT NOT NULL,
+                                `pin` TEXT NOT NULL,
+                                `notes` TEXT NOT NULL,
+                                `createdAt` INTEGER NOT NULL,
+                                `updatedAt` INTEGER NOT NULL)""".trimIndent(),
+                        )
+                        db.execSQL(
+                            """INSERT INTO `cards`
+                                (label, holderName, number, expiryMonth, expiryYear, cvv, pin, notes, createdAt, updatedAt)
+                                VALUES
+                                ('HDFC Regalia', 'NANDAN THAKUR', '4111111111111111', 7, 2029, '123', '', 'flight card', 1000, 1001),
+                                ('Pocket card', 'ME', '378282246310005', 1, 2030, '456', '', '', 1002, 1003)""",
+                        )
+                    }
 
-        // Run the real migration object against the fixture.
-        val raw = context.openOrCreateDatabase(dbName, 0, null)
+                    override fun onUpgrade(
+                        db: androidx.sqlite.db.SupportSQLiteDatabase,
+                        oldVersion: Int,
+                        newVersion: Int,
+                    ) = Unit
+                })
+                .build(),
+        )
+
+        val db = helper.writableDatabase
         try {
-            assertEquals(11, raw.version)
-            FinManDatabase.MIGRATION_11_12.migrate(FrameworkSQLiteDatabase(raw))
+            assertEquals(11, db.version)
+
+            // Run the real migration object against the v11 fixture.
+            FinManDatabase.MIGRATION_11_12.migrate(db)
 
             // New columns exist.
             val cols = mutableSetOf<String>()
-            raw.rawQuery("PRAGMA table_info(`cards`)", null).use { c ->
+            db.query("PRAGMA table_info(`cards`)").use { c ->
                 while (c.moveToNext()) cols += c.getString(c.getColumnIndexOrThrow("name"))
             }
             assertTrue("owner" in cols && "bank" in cols && "cardType" in cols && "network" in cols)
 
             // Every pre-existing value survives; new columns read empty.
-            raw.rawQuery(
+            db.query(
                 "SELECT label, holderName, number, expiryMonth, expiryYear, cvv, pin, notes, owner, bank, cardType, network FROM `cards` ORDER BY id",
-                null,
             ).use { c ->
                 assertEquals(2, c.count)
                 c.moveToFirst()
@@ -99,7 +112,7 @@ class MigrationV11FixtureTest {
                 assertEquals("", c.getString(8))
             }
         } finally {
-            raw.close()
+            db.close()
         }
     }
 }
