@@ -288,7 +288,7 @@ internal fun SettingsContent(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Local vault", fontWeight = FontWeight.Bold)
                             Text(
-                                "On this phone only — no account, no cloud.",
+                                "On this phone only.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -353,7 +353,7 @@ internal fun SettingsContent(
                 SettingsRow(
                     icon = Icons.Filled.Timer,
                     title = "Auto-lock",
-                    subtitle = "Locks when you leave the app.",
+                    subtitle = "After you leave the app.",
                     trailing = {
                         Text(
                             LockPolicy.labelFor(lockTimeout),
@@ -388,7 +388,7 @@ internal fun SettingsContent(
                     icon = Icons.Filled.Key,
                     title = "Autofill service",
                     subtitle = if (autofillOn) "Active — fills logins and cards."
-                    else "Not the autofill service yet.",
+                    else "Not enabled.",
                     subtitleColor = if (autofillOn) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                     trailing = {
@@ -420,7 +420,7 @@ internal fun SettingsContent(
                 SettingsRow(
                     icon = Icons.Filled.Save,
                     title = "Ask to save logins",
-                    subtitle = "Offer to save or update logins after signing in.",
+                    subtitle = "After signing in.",
                     trailing = {
                         Switch(
                             checked = savePromptEnabled,
@@ -435,7 +435,7 @@ internal fun SettingsContent(
                 SettingsRow(
                     icon = Icons.Filled.Timer,
                     title = "Autofill session",
-                    subtitle = "How long filling stays on after unlocking.",
+                    subtitle = "After each unlock.",
                     trailing = {
                         Text(
                             AutofillSession.labelFor(autofillWindow),

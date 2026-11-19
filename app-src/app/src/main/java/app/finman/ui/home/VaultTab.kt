@@ -53,6 +53,7 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -396,6 +397,9 @@ fun VaultTab(
     onShowMessage: (String) -> Unit = {},
     autoPickDoc: Boolean = false,
     onDocPickConsumed: () -> Unit = {},
+    // Shown in the section header because the brand top bar is hidden
+    // while a category is open (top-bar consolidation, 19 Nov).
+    onLock: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).vaultDao() }
@@ -609,6 +613,7 @@ fun VaultTab(
                     onShowFilterSheet = { showFilterSheet = true },
                     sort = activeSort,
                     onSortChange = { sort = it.ordinal },
+                    onLock = onLock,
                 )
             }
         }
@@ -1030,6 +1035,7 @@ internal fun CategoryHeader(
     onShowFilterSheet: () -> Unit = {},
     sort: CardSort = CardSort.AZ,
     onSortChange: (CardSort) -> Unit = {},
+    onLock: (() -> Unit)? = null,
 ) {
     // Shared-content state for the header ↔ category-card morph
     // (DESIGN_LANGUAGE.md §2): created here in composable context
@@ -1091,6 +1097,16 @@ internal fun CategoryHeader(
             }
         }
         SortMenu(sort = sort, onSortChange = onSortChange)
+        if (onLock != null) {
+            IconButton(onClick = onLock, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    Icons.Filled.Lock,
+                    contentDescription = "Lock vault",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
     }
 }
 
@@ -1125,58 +1141,6 @@ internal fun VaultLandingContent(
     }
 }
 
-/**
- * Header row above any open category list: live item/result count, the
- * Cards-only filter button, and the sort menu. Extracted so JVM screenshot
- * tests render the exact production header.
- */
-@Composable
-internal fun VaultListHeader(
-    count: Int,
-    searching: Boolean,
-    query: String,
-    showFilterButton: Boolean,
-    activeFilterCount: Int,
-    onShowFilterSheet: () -> Unit,
-    sort: CardSort,
-    onSortChange: (CardSort) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = if (searching) {
-                "$count result${if (count == 1) "" else "s"} for “${query.trim()}”"
-            } else {
-                "$count item${if (count == 1) "" else "s"}"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        if (showFilterButton) {
-            // Cards only: sub-filters live in a bottom sheet.
-            OutlinedButton(
-                onClick = onShowFilterSheet,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.height(36.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Tune,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
-            }
-            Spacer(Modifier.width(8.dp))
-        }
-        SortMenu(sort = sort, onSortChange = onSortChange)
-    }
-}
 
 /** One selectable category row inside the landing's GroupedCard: icon,
  *  title, live count, chevron. Keeps the shared-bounds morph into the
@@ -1555,27 +1519,6 @@ private fun NetworkBadge(network: CardNetwork) {
 }
 
 @Composable
-private fun HolderPill(card: CardEntry) {
-    val text = if (card.label.contains("add-on", ignoreCase = true)) {
-        "Add-on"
-    } else {
-        card.holderName.trim().split(" ").firstOrNull()?.takeIf { it.isNotBlank() } ?: return
-    }
-    Surface(
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        shape = RoundedCornerShape(6.dp),
-        tonalElevation = 0.dp,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-        )
-    }
-}
-
-@Composable
 private fun FavouriteStar(
     isFavourite: Boolean,
     onToggle: () -> Unit,
@@ -1623,7 +1566,9 @@ internal fun CardRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                HolderPill(card)
+                // Holder name deliberately dropped from list rows (19 Nov
+                // feedback: it stole width and truncated the card name);
+                // it lives on the detail screen.
                 FavouriteStar(
                     isFavourite = isFavourite,
                     onToggle = onToggleFavourite,
