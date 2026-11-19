@@ -493,7 +493,11 @@ fun VaultTab(
         VaultCategory("Notes", Icons.Filled.NoteAlt, notes.size),
     )
 
-    val visibleCards = cards
+    // Filter + sort chains are remembered on their inputs (approved plan,
+    // perf): without keys they re-ran on every recomposition, including
+    // each frame of the shared-element transition and press animations.
+    val visibleCards = remember(cards, query, ownerFilter, typeFilter, bankFilter, networkFilter, activeSort) {
+        cards
         .filter { card ->
             matchesCard(card, query) &&
                 (ownerFilter == 0 || deriveOwner(card) == if (ownerFilter == 1) "Nandan" else "Anshika") &&
@@ -508,7 +512,9 @@ fun VaultTab(
                 CardSort.EXPIRING -> list.sortedBy { expirySortKey(it) }
             }
         }
-    val visiblePasswords = passwords
+    }
+    val visiblePasswords = remember(passwords, query, activeSort) {
+        passwords
         .filter { matchesPassword(it, query) }
         .let { list ->
             when (activeSort) {
@@ -517,7 +523,9 @@ fun VaultTab(
                 else -> list.sortedByDescending { it.createdAt }
             }
         }
-    val visibleIds = ids
+    }
+    val visibleIds = remember(ids, query, activeSort) {
+        ids
         .filter { matchesId(it, query) }
         .let { list ->
             when (activeSort) {
@@ -525,8 +533,10 @@ fun VaultTab(
                 else -> list.sortedByDescending { it.createdAt }
             }
         }
-    val visibleDocs = docs.filter { matchesDoc(it, query) }
-    val visibleNotes = notes
+    }
+    val visibleDocs = remember(docs, query) { docs.filter { matchesDoc(it, query) } }
+    val visibleNotes = remember(notes, query, activeSort) {
+        notes
         .filter { matchesNote(it, query) }
         .let { list ->
             when (activeSort) {
@@ -534,6 +544,7 @@ fun VaultTab(
                 else -> list.sortedByDescending { it.createdAt }
             }
         }
+    }
     val totalVisible = visibleCards.size + visiblePasswords.size + visibleIds.size + visibleDocs.size + visibleNotes.size
 
     val banksPresent = remember(cards) {
