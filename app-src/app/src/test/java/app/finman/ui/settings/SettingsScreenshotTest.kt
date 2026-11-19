@@ -7,6 +7,11 @@ import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import app.finman.ui.home.HomeBottomBar
+import app.finman.ui.home.HomeRoutes
+import app.finman.ui.home.HomeTopBar
 import app.finman.ui.theme.FinManTheme
 import app.finman.util.JankTracker
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -81,13 +86,26 @@ class SettingsScreenshotTest {
     @Test
     fun settingsFull_dark() = settingsFull(dark = true)
 
+    /** Production shell for Settings shots: the same top bar, bottom nav
+     *  and scaffold insets the SETTINGS tab renders inside in HomeScreen. */
+    @Composable
+    private fun SettingsShell(content: @Composable (androidx.compose.foundation.layout.PaddingValues) -> Unit) {
+        Scaffold(
+            topBar = { HomeTopBar(onLock = {}) },
+            bottomBar = { HomeBottomBar(currentRoute = HomeRoutes.SETTINGS, onSelect = {}) },
+        ) { padding -> content(padding) }
+    }
+
     private fun settingsFull(dark: Boolean) {
         // Deterministic session state for the Smoothness section.
         JankTracker.totalFrames = 12_400L
         JankTracker.jankyFrames = 37L
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                SettingsShell { padding ->
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.padding(padding),
+                ) {
                 // Same arguments as the production SETTINGS tab destination.
                 SettingsContent(
                     cardsCount = 27,
@@ -98,6 +116,7 @@ class SettingsScreenshotTest {
                     onBack = {},
                     onLock = {},
                 )
+            }
             }
             }
         }
@@ -115,7 +134,10 @@ class SettingsScreenshotTest {
     private fun settingsSecurity(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-                Surface(color = MaterialTheme.colorScheme.background) {
+                SettingsShell { padding ->
+                androidx.compose.foundation.layout.Box(
+                    modifier = androidx.compose.ui.Modifier.padding(padding),
+                ) {
                 SettingsContent(
                     cardsCount = 27,
                     loginsCount = 2,
@@ -126,6 +148,7 @@ class SettingsScreenshotTest {
                     onLock = {},
                     initialSection = "security",
                 )
+            }
             }
             }
         }

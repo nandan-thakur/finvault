@@ -327,6 +327,10 @@ internal fun SettingsContent(
             }
             Spacer(Modifier.height(16.dp))
             GroupedCard {
+                // Balanced content padding: icons and chevrons inset equally
+                // from the card edges (sections get this from their own
+                // padded Column; the landing destinations need it here).
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                 SettingsDestination(
                     icon = Icons.Filled.Fingerprint,
                     title = "Security",
@@ -372,6 +376,7 @@ internal fun SettingsContent(
                     subtitle = "FinVault 0.3.2",
                     onClick = { openSection = "about" },
                 )
+                }
             }
             } else {
                 // Drill-in header: back to the Settings landing.
