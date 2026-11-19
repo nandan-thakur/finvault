@@ -125,12 +125,8 @@ fun DocumentsTab(
     val context = LocalContext.current
     val dao = remember { FinManDatabase.get(context).documentDao() }
     val docs by dao.observeAll().collectAsState(initial = emptyList())
-    var query by rememberSaveable { mutableStateOf("") }
-    var category by rememberSaveable { mutableStateOf("All") }
     var pendingDelete by remember { mutableStateOf<DocumentEntry?>(null) }
     var pendingRename by remember { mutableStateOf<DocumentEntry?>(null) }
-    var favVersion by remember { mutableIntStateOf(0) }
-    val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
     val scope = rememberCoroutineScope()
     // Save-to-file picker: one launcher for every doc (mime varies per doc, so
     // the contract is "*/*" and the doc's original name is the suggested file
@@ -172,81 +168,19 @@ fun DocumentsTab(
         }
     }
 
-    val categories = remember(docs) {
-        listOf("All") + DOCUMENT_CATEGORIES.filter { c -> docs.any { it.category == c } }
-    }
-    val visible = docs.filter { (category == "All" || it.category == category) && matchesDoc(it, query) }
-    val (favDocs, restDocs) = visible.partition { VaultUiPrefs.favouriteKey("DOC", it.id) in favourites }
-    val ordered = favDocs + restDocs
+    DocumentsTabContent(
+        docs = docs,
+        onOpen = { openDocument(context, it)?.let(onShowMessage) },
+        onShare = { shareDocument(context, it)?.let(onShowMessage) },
+        onSaveToFile = {
+            pendingSaveDoc = it
+            savePicker.launch(it.name)
+        },
+        onRename = { pendingRename = it },
+        onDelete = { pendingDelete = it },
+        modifier = modifier,
+    )
 
-    Column(modifier = modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            placeholder = { Text("Search documents…") },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(Icons.Filled.Clear, contentDescription = "Clear search")
-                    }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions = KeyboardActions(onSearch = {}),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 12.dp),
-        )
-        LazyRow(
-            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-        ) {
-            items(categories) { c ->
-                val count = if (c == "All") docs.size else docs.count { it.category == c }
-                FilterChip(
-                    selected = category == c,
-                    onClick = { category = c },
-                    label = { Text("$c · $count") },
-                )
-            }
-        }
-        if (docs.isEmpty()) {
-            EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)
-        } else if (ordered.isEmpty()) {
-            EmptyListHint("No documents match.\nTry a different search or category.", Icons.Filled.Search)
-        } else {
-            LazyColumn(
-                contentPadding = PaddingValues(bottom = VaultFabClearance),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                if (favDocs.isNotEmpty()) {
-                    stickyHeader { VaultSectionHeader("Pinned") }
-                }
-                items(ordered, key = { it.id }) { doc ->
-                    DocumentRow(
-                        doc = doc,
-                        onOpen = { openDocument(context, doc)?.let(onShowMessage) },
-                        onShare = { shareDocument(context, doc)?.let(onShowMessage) },
-                        onSaveToFile = {
-                            pendingSaveDoc = doc
-                            savePicker.launch(doc.name)
-                        },
-                        onRename = { pendingRename = doc },
-                        onDelete = { pendingDelete = doc },
-                        isFavourite = VaultUiPrefs.favouriteKey("DOC", doc.id) in favourites,
-                        onToggleFavourite = {
-                            VaultUiPrefs.toggleFavourite(context, "DOC", doc.id)
-                            favVersion++
-                        },
-                    )
-                }
-            }
-        }
-    }
 
     pendingDelete?.let { doc ->
         ConfirmDeleteDialog(
@@ -275,6 +209,103 @@ fun DocumentsTab(
                 }
             },
         )
+    }
+}
+
+
+/**
+ * Stateless production layout of the Documents tab: search field, category
+ * chips, pinned section and rows. Destructive/file actions are callbacks so
+ * the tab keeps the database and pickers; JVM screenshot tests render this
+ * exact code path with synthetic documents.
+ */
+@Composable
+internal fun DocumentsTabContent(
+    docs: List<DocumentEntry>,
+    onOpen: (DocumentEntry) -> Unit,
+    onShare: (DocumentEntry) -> Unit,
+    onSaveToFile: (DocumentEntry) -> Unit,
+    onRename: (DocumentEntry) -> Unit,
+    onDelete: (DocumentEntry) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var category by rememberSaveable { mutableStateOf("All") }
+    var favVersion by remember { mutableIntStateOf(0) }
+    val favourites = remember(favVersion) { VaultUiPrefs.favouriteIds(context) }
+    val categories = remember(docs) {
+        listOf("All") + DOCUMENT_CATEGORIES.filter { c -> docs.any { it.category == c } }
+    }
+    val visible = docs.filter { (category == "All" || it.category == category) && matchesDoc(it, query) }
+    val (favDocs, restDocs) = visible.partition { VaultUiPrefs.favouriteKey("DOC", it.id) in favourites }
+    val ordered = favDocs + restDocs
+
+    Column(modifier = modifier.fillMaxSize()) {
+
+    OutlinedTextField(
+        value = query,
+        onValueChange = { query = it },
+        placeholder = { Text("Search documents…") },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { query = "" }) {
+                    Icon(Icons.Filled.Clear, contentDescription = "Clear search")
+                }
+            }
+        },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = {}),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 12.dp),
+    )
+    LazyRow(
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp),
+    ) {
+        items(categories) { c ->
+            val count = if (c == "All") docs.size else docs.count { it.category == c }
+            FilterChip(
+                selected = category == c,
+                onClick = { category = c },
+                label = { Text("$c · $count") },
+            )
+        }
+    }
+    if (docs.isEmpty()) {
+        EmptyListHint("No documents yet.\nTap + to add ID proofs, scans, statements.", Icons.Filled.Description)
+    } else if (ordered.isEmpty()) {
+        EmptyListHint("No documents match.\nTry a different search or category.", Icons.Filled.Search)
+    } else {
+        LazyColumn(
+            contentPadding = PaddingValues(bottom = VaultFabClearance),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (favDocs.isNotEmpty()) {
+                stickyHeader { VaultSectionHeader("Pinned") }
+            }
+            items(ordered, key = { it.id }) { doc ->
+                DocumentRow(
+                    doc = doc,
+                    onOpen = { onOpen(doc) },
+                    onShare = { onShare(doc) },
+                    onSaveToFile = { onSaveToFile(doc) },
+                    onRename = { onRename(doc) },
+                    onDelete = { onDelete(doc) },
+                    isFavourite = VaultUiPrefs.favouriteKey("DOC", doc.id) in favourites,
+                    onToggleFavourite = {
+                        VaultUiPrefs.toggleFavourite(context, "DOC", doc.id)
+                        favVersion++
+                    },
+                )
+            }
+        }
+    }
     }
 }
 

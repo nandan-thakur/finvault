@@ -2,32 +2,29 @@ package app.finman.ui.home
 
 import android.content.ComponentName
 import androidx.activity.ComponentActivity
-import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.finman.data.CardEntry
 import app.finman.data.DocumentEntry
-import app.finman.ui.components.CopyableField
+import app.finman.ui.cards.CardDetailContent
+import app.finman.ui.cards.CardFormContent
 import app.finman.ui.components.EditFormScaffold
-import app.finman.ui.components.EmptyListHint
-import app.finman.ui.components.FieldSpacer
-import app.finman.ui.components.SectionHeader
-import app.finman.ui.components.SecretField
-import app.finman.ui.components.VaultSecretField
-import app.finman.ui.components.VaultTextField
-import app.finman.ui.docs.DocumentRow
+import app.finman.ui.components.VaultDetailScaffold
+import app.finman.ui.docs.DocumentsTabContent
 import app.finman.ui.theme.FinManTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -41,15 +38,18 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * JVM screenshot tests for the redesigned form scaffold, record-detail
- * field pattern and documents list, all with fictional content on a
- * narrow (360dp) viewport to catch wrapping/truncation regressions.
- * Long values are deliberate. Record with:
+ * Full-viewport JVM screenshots of the production card detail screen, the
+ * production Add-card form and the production Documents tab. Each shot
+ * renders the real production composables (VaultDetailScaffold +
+ * CardDetailContent, EditFormScaffold + CardFormContent, DocumentsTabContent)
+ * with synthetic data; the only fabricated parts are empty click callbacks.
+ * All content is fictional. Record with:
  *   ./gradlew :app:recordRoborazziDebug
  */
+@OptIn(ExperimentalSharedTransitionApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "w360dp-h800dp")
 class FormAndDetailScreenshotTest {
 
     init {
@@ -62,51 +62,32 @@ class FormAndDetailScreenshotTest {
     @get:Rule
     val composeTestRule = createComposeRule()
 
-    // ---- Add/edit form (shared scaffold + rounded fields) ---------------
+    private val base = 1_795_075_200_000L // 2026-11-19T09:00:00+05:30
 
-    @Test
-    fun formCard_light() = formCard(dark = false)
+    private val card = CardEntry(
+        id = 1, label = "HDFC Regalia", holderName = "Priya Sharma Venkataraman",
+        number = "4111111111111111", expiryMonth = 8, expiryYear = 2029,
+        cvv = "123", pin = "4321",
+        notes = "Family card shared with Amma; lounge access 12/year, international markup 2% + GST on foreign spends",
+        createdAt = base - 90 * 86_400_000, updatedAt = base - 2 * 86_400_000,
+    )
 
-    @Test
-    fun formCard_dark() = formCard(dark = true)
+    private val docs = listOf(
+        DocumentEntry(
+            id = 1, name = "Lease agreement renewed final signed copy",
+            category = "Housing", mimeType = "application/pdf",
+            sizeBytes = 2_516_582, storedName = "fictional-lease.enc",
+            ownerType = null, ownerId = null, createdAt = base - 86_400_000,
+        ),
+        DocumentEntry(
+            id = 2, name = "Vaccination record Aarav",
+            category = "Medical", mimeType = "image/jpeg",
+            sizeBytes = 812_043, storedName = "fictional-vax.enc",
+            ownerType = null, ownerId = null, createdAt = base - 2 * 86_400_000,
+        ),
+    )
 
-    private fun formCard(dark: Boolean) {
-        composeTestRule.setContent {
-            FinManTheme(darkTheme = dark) {
-Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
-                    EditFormScaffold(
-                        title = "Add card",
-                        dirty = false,
-                        onBackRequest = {},
-                        onSave = {},
-                        saveLabel = "Save",
-                    ) {
-                        VaultTextField(
-                            label = "Card nickname",
-                            value = "HDFC Regalia Family Long Nickname",
-                            onValueChange = {},
-                        )
-                        FieldSpacer()
-                        VaultTextField(
-                            label = "Name on card",
-                            value = "Priya Sharma Venkataraman",
-                            onValueChange = {},
-                        )
-                        FieldSpacer()
-                        VaultSecretField(
-                            label = "Card number",
-                            value = "4111111111111111",
-                            onValueChange = {},
-                        )
-                    }
-                }
-            }
-            }
-        }
-        composeTestRule.captureVerified("form_card_narrow_${if (dark) "dark" else "light"}")
-    }
-
-    // ---- Record detail field pattern (one copy pattern, reveal guard) ---
+    // ---- Card detail (production VaultDetailScaffold + CardDetailContent) -
 
     @Test
     fun detailCard_light() = detailCard(dark = false)
@@ -117,89 +98,156 @@ Surface(color = MaterialTheme.colorScheme.background) {                Box(Modif
     private fun detailCard(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
-                    Column {
-                        Text(
-                            "HDFC Regalia",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        SecretField("Card number", "4111111111111111", "•••• •••• •••• 1111")
-                        Spacer(Modifier.height(8.dp))
-                        SecretField("CVV", "123", "•••")
-                        Spacer(Modifier.height(8.dp))
-                        SecretField("PIN", "4321", "••••")
-                        Spacer(Modifier.height(8.dp))
-                        CopyableField("Name on card", "Priya Sharma Venkataraman")
-                        Spacer(Modifier.height(8.dp))
-                        CopyableField("Notes", "Family card shared with Amma; lounge access 12/year, international markup 2% + GST on foreign spends")
-                    }
+                VaultDetailScaffold(
+                    title = card.label,
+                    onBack = {},
+                    onEdit = {},
+                    onDeleteConfirmed = {},
+                    deleteTitle = "Delete card?",
+                    deleteMessage = "This deletes the card from your vault.",
+                    snackbarHostState = remember { SnackbarHostState() },
+                    onShare = {},
+                ) {
+                    // attachments = null: AttachmentSection reads the database;
+                    // the document row pattern is covered by the docs shots.
+                    CardDetailContent(card = card, onCopied = {}, attachments = null)
                 }
             }
-            }
         }
-        composeTestRule.captureVerified("detail_card_narrow_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified("detail_card_${if (dark) "dark" else "light"}")
     }
 
-    // ---- Documents: populated rows + empty state -------------------------
+    // ---- Add card (production EditFormScaffold + full CardFormContent) ---
 
     @Test
-    fun documentsPopulated_light() = documentsPopulated(dark = false)
+    fun formCard_light() = formCard(dark = false)
 
     @Test
-    fun documentsPopulated_dark() = documentsPopulated(dark = true)
+    fun formCard_dark() = formCard(dark = true)
 
-    private fun documentsPopulated(dark: Boolean) {
+    private fun formCard(dark: Boolean) {
         composeTestRule.setContent {
             FinManTheme(darkTheme = dark) {
-Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
-                    Column {
-                        SectionHeader(title = "Docs")
-                        Spacer(Modifier.height(8.dp))
-                        DocumentRow(
-                            doc = DocumentEntry(
-                                id = 1, name = "Lease agreement renewed final signed copy",
-                                category = "Housing", mimeType = "application/pdf",
-                                sizeBytes = 2_516_582, storedName = "fictional-lease.enc",
-                                ownerType = null, ownerId = null, createdAt = 1L,
-                            ),
-                            onOpen = {},
-                            isFavourite = true,
-                            onToggleFavourite = {},
-                            onShare = {}, onSaveToFile = {}, onRename = {}, onDelete = {},
-                        )
-                        DocumentRow(
-                            doc = DocumentEntry(
-                                id = 2, name = "Vaccination record Aarav",
-                                category = "Medical", mimeType = "image/jpeg",
-                                sizeBytes = 812_043, storedName = "fictional-vax.enc",
-                                ownerType = null, ownerId = null, createdAt = 2L,
-                            ),
-                            onOpen = {},
+                // EditFormScaffold is a bare Column; MainActivity paints the
+                // theme background at the root, so the test does the same.
+                Surface(color = MaterialTheme.colorScheme.background) {
+                    EditFormScaffold(
+                        title = "Add card",
+                        dirty = false,
+                        onBackRequest = {},
+                        onSave = {},
+                        saveLabel = "Save card",
+                    ) {
+                        CardFormContent(
+                            isNew = true,
+                            onScanClick = {},
+                            onNfcClick = {},
+                            label = "HDFC Regalia Family Long Nickname",
+                            onLabelChange = {},
+                            holderName = "Priya Sharma Venkataraman",
+                            onHolderNameChange = {},
+                            number = "4111111111111111",
+                            onNumberChange = {},
+                            expiry = "08/29",
+                            onExpiryChange = {},
+                            cvv = "123",
+                            onCvvChange = {},
+                            pin = "",
+                            onPinChange = {},
+                            notes = "",
+                            onNotesChange = {},
+                            error = null,
                         )
                     }
                 }
             }
+        }
+        composeTestRule.captureVerified("form_card_${if (dark) "dark" else "light"}")
+    }
+
+    // ---- Documents tab (production DocumentsTabContent in the Vault shell) -
+
+    @Test
+    fun documents_light() = documents(dark = false)
+
+    @Test
+    fun documents_dark() = documents(dark = true)
+
+    @Composable
+    private fun DocsScaffold(content: @Composable (PaddingValues) -> Unit) {
+        Scaffold(
+            topBar = { HomeTopBar(onLock = {}) },
+            bottomBar = { HomeBottomBar(currentRoute = HomeRoutes.VAULT, onSelect = {}) },
+            floatingActionButton = {
+                HomeFab(
+                    currentRoute = HomeRoutes.VAULT,
+                    vaultAtLanding = false,
+                    vaultSection = 3,
+                    onShowAddChooser = {},
+                    onAddCard = {}, onAddPassword = {}, onAddId = {}, onAddNote = {},
+                )
+            },
+        ) { padding -> content(padding) }
+    }
+
+    private fun documents(dark: Boolean) {
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = dark) {
+                DocsScaffold { padding ->
+                    // Mirrors VaultTab's Docs branch: the Vault search bar is
+                    // hidden for section 3; DocumentsTab brings its own.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CategoryHeader(
+                            title = "Docs",
+                            onBack = {},
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
+                            section = 3,
+                        )
+                        DocumentsTabContent(
+                            docs = docs,
+                            onOpen = {}, onShare = {}, onSaveToFile = {},
+                            onRename = {}, onDelete = {},
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
             }
         }
-        composeTestRule.captureVerified("documents_narrow_${if (dark) "dark" else "light"}")
+        composeTestRule.captureVerified("documents_${if (dark) "dark" else "light"}")
     }
 
     @Test
     fun documentsEmpty_light() {
         composeTestRule.setContent {
             FinManTheme(darkTheme = false) {
-Surface(color = MaterialTheme.colorScheme.background) {                Box(Modifier.width(360.dp)) {
-                    Column {
-                        SectionHeader(title = "Docs")
-                        EmptyListHint(
-                            "No documents yet. Scan or add one from Home.",
-                            Icons.Filled.Description,
+                DocsScaffold { padding ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(padding)
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        CategoryHeader(
+                            title = "Docs",
+                            onBack = {},
+                            sharedTransitionScope = null,
+                            animatedVisibilityScope = null,
+                            section = 3,
+                        )
+                        DocumentsTabContent(
+                            docs = emptyList(),
+                            onOpen = {}, onShare = {}, onSaveToFile = {},
+                            onRename = {}, onDelete = {},
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
-            }
             }
         }
         composeTestRule.captureVerified("documents_empty_light")

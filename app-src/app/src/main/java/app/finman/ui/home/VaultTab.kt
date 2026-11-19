@@ -120,7 +120,7 @@ import app.finman.util.maskPan
  */
 val VaultFabClearance = 88.dp
 
-private enum class CardSort(val label: String) {
+internal enum class CardSort(val label: String) {
     AZ("A–Z"),
     RECENT("Recently added"),
     EXPIRING("Expiring soon"),
@@ -664,29 +664,15 @@ fun VaultTab(
                     }
                     targetSection == null && !searching -> {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Categories landing (approved redesign): ONE
-                            // grouped container with real hierarchy and live
-                            // counts instead of five uniform boxes. No mixed
-                            // all-items list. Each row keeps its shared-bounds
-                            // morph into the category list header.
-                            Spacer(Modifier.height(16.dp))
-                            SectionHeader(title = "Categories")
-                            Spacer(Modifier.height(8.dp))
-                            GroupedCard {
-                                categories.forEachIndexed { index, category ->
-                                    if (index > 0) GroupedDivider(indent = 56.dp)
-                                    VaultCategoryRow(
-                                        category = category,
-                                        onClick = { openCategory(index) },
-                                        sharedTransitionScope = sharedTransitionScope,
-                                        // This scope is the AnimatedContent's own:
-                                        // the row shares bounds with the list
-                                        // header that enters when this exits.
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                        section = index,
-                                    )
-                                }
-                            }
+                            // This scope is the AnimatedContent's own: each
+                            // row shares bounds with the list header that
+                            // enters when the landing exits.
+                            VaultLandingContent(
+                                categories = categories,
+                                onOpenCategory = ::openCategory,
+                                sharedTransitionScope = sharedTransitionScope,
+                                animatedVisibilityScope = this@AnimatedContent,
+                            )
                         }
                     }
                     targetSection == null -> {
@@ -750,41 +736,16 @@ fun VaultTab(
                                 4 -> visibleNotes.size
                                 else -> visibleIds.size
                             }
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(top = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = if (searching) {
-                                        "$sectionCount result${if (sectionCount == 1) "" else "s"} for “${query.trim()}”"
-                                    } else {
-                                        "$sectionCount item${if (sectionCount == 1) "" else "s"}"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (targetSection == 0) {
-                                    // Cards only: sub-filters live in a bottom sheet.
-                                    OutlinedButton(
-                                        onClick = { showFilterSheet = true },
-                                        contentPadding = PaddingValues(horizontal = 12.dp),
-                                        modifier = Modifier.height(36.dp),
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Tune,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
-                                    }
-                                    Spacer(Modifier.width(8.dp))
-                                }
-                                SortMenu(sort = activeSort, onSortChange = { sort = it.ordinal })
-                            }
+                            VaultListHeader(
+                                count = sectionCount,
+                                searching = searching,
+                                query = query,
+                                showFilterButton = targetSection == 0,
+                                activeFilterCount = activeFilterCount,
+                                onShowFilterSheet = { showFilterSheet = true },
+                                sort = activeSort,
+                                onSortChange = { sort = it.ordinal },
+                            )
                             when (targetSection) {
                                 0 -> {
                                     // CardList fills the remaining space under
@@ -963,7 +924,7 @@ fun VaultTab(
  * old OutlinedTextField rendered much taller on this screen.
  */
 @Composable
-private fun ThinSearchBar(
+internal fun ThinSearchBar(
     query: String,
     onQueryChange: (String) -> Unit,
     onSearchSubmit: () -> Unit,
@@ -1035,26 +996,30 @@ private fun ThinSearchBar(
 
 /** Back arrow + category title at the top of a category view. */
 @Composable
-private fun CategoryHeader(
+internal fun CategoryHeader(
     title: String,
     onBack: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    // Null in JVM screenshot tests (no SharedTransitionLayout running);
+    // the morph modifiers are simply skipped there.
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     section: Int,
 ) {
     // Shared-content state for the header ↔ category-card morph
     // (DESIGN_LANGUAGE.md §2): created here in composable context
     // with the same key the category card uses.
-    val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
+    val cardState = sharedTransitionScope?.rememberSharedContentState("vault-card-$section")
     Row(
         modifier = Modifier
             .fillMaxWidth()
             // Shares bounds with the landing category card of the same
             // section ("vault-card-{section}", DESIGN_LANGUAGE.md §2).
             .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, cardState,
-                ),
+                if (sharedTransitionScope != null && animatedVisibilityScope != null && cardState != null) {
+                    with(sharedTransitionScope) { vaultSharedBounds(animatedVisibilityScope, cardState) }
+                } else {
+                    Modifier
+                },
             )
             .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1071,30 +1036,117 @@ private fun CategoryHeader(
     }
 }
 
+/**
+ * Categories landing (approved redesign): ONE grouped container with real
+ * hierarchy and live counts instead of five uniform boxes. No mixed
+ * all-items list. Each row keeps its shared-bounds morph into the category
+ * list header. Stateless: JVM screenshot tests render this exact code path
+ * with synthetic categories and no transition scopes.
+ */
+@Composable
+internal fun VaultLandingContent(
+    categories: List<VaultCategory>,
+    onOpenCategory: (Int) -> Unit,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
+) {
+    Spacer(Modifier.height(16.dp))
+    SectionHeader(title = "Categories")
+    Spacer(Modifier.height(8.dp))
+    GroupedCard {
+        categories.forEachIndexed { index, category ->
+            if (index > 0) GroupedDivider(indent = 56.dp)
+            VaultCategoryRow(
+                category = category,
+                onClick = { onOpenCategory(index) },
+                sharedTransitionScope = sharedTransitionScope,
+                animatedVisibilityScope = animatedVisibilityScope,
+                section = index,
+            )
+        }
+    }
+}
+
+/**
+ * Header row above any open category list: live item/result count, the
+ * Cards-only filter button, and the sort menu. Extracted so JVM screenshot
+ * tests render the exact production header.
+ */
+@Composable
+internal fun VaultListHeader(
+    count: Int,
+    searching: Boolean,
+    query: String,
+    showFilterButton: Boolean,
+    activeFilterCount: Int,
+    onShowFilterSheet: () -> Unit,
+    sort: CardSort,
+    onSortChange: (CardSort) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = if (searching) {
+                "$count result${if (count == 1) "" else "s"} for “${query.trim()}”"
+            } else {
+                "$count item${if (count == 1) "" else "s"}"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        if (showFilterButton) {
+            // Cards only: sub-filters live in a bottom sheet.
+            OutlinedButton(
+                onClick = onShowFilterSheet,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(36.dp),
+            ) {
+                Icon(
+                    Icons.Filled.Tune,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(if (activeFilterCount > 0) "Filters · $activeFilterCount" else "Filter")
+            }
+            Spacer(Modifier.width(8.dp))
+        }
+        SortMenu(sort = sort, onSortChange = onSortChange)
+    }
+}
+
 /** One selectable category row inside the landing's GroupedCard: icon,
  *  title, live count, chevron. Keeps the shared-bounds morph into the
  *  category list header ("vault-card-{section}", DESIGN_LANGUAGE.md §2). */
 @Composable
-private fun VaultCategoryRow(
+internal fun VaultCategoryRow(
     category: VaultCategory,
     onClick: () -> Unit,
-    sharedTransitionScope: SharedTransitionScope,
-    animatedVisibilityScope: AnimatedVisibilityScope,
+    // Null in JVM screenshot tests (no SharedTransitionLayout running).
+    sharedTransitionScope: SharedTransitionScope?,
+    animatedVisibilityScope: AnimatedVisibilityScope?,
     section: Int,
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
     // Shared-content state for the row <-> list-header morph
     // (DESIGN_LANGUAGE.md section 2): same key the list header uses.
-    val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
+    val cardState = sharedTransitionScope?.rememberSharedContentState("vault-card-$section")
     Box(
         modifier = Modifier
             .fillMaxWidth()
             // Shares bounds with the list header of the same section.
             .then(
-                sharedTransitionScope.vaultSharedBounds(
-                    animatedVisibilityScope, cardState,
-                ),
+                if (sharedTransitionScope != null && animatedVisibilityScope != null && cardState != null) {
+                    with(sharedTransitionScope) { vaultSharedBounds(animatedVisibilityScope, cardState) }
+                } else {
+                    Modifier
+                },
             )
             .pressScale(pressScale)
             .clickable(
@@ -1332,7 +1384,7 @@ private fun SearchResultsList(
 }
 
 @Composable
-private fun SortMenu(sort: CardSort, onSortChange: (CardSort) -> Unit) {
+internal fun SortMenu(sort: CardSort, onSortChange: (CardSort) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
         TextButton(onClick = { open = true }) {
@@ -1382,7 +1434,7 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.groupedItems(
 }
 
 @Composable
-private fun CardList(
+internal fun CardList(
     cards: List<CardEntry>,
     listState: LazyListState,
     sort: CardSort,

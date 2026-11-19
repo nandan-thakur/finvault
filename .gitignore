@@ -13,3 +13,4 @@ app-src/local.properties
 *.jks
 *.keystore
 google-services.json
+app-src/.kotlin/
