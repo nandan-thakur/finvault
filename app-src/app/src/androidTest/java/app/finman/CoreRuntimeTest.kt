@@ -30,7 +30,7 @@ class CoreRuntimeTest {
     private val context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test
+    @Test(timeout = 180_000)
     fun backupCrypto_roundTrip_and_wrongPassphraseRejected() {
         val plain = "synthetic vault blob ₹ test".toByteArray()
         val blob = BackupCrypto.encrypt(plain, "synthetic-passphrase-1")
@@ -43,7 +43,7 @@ class CoreRuntimeTest {
         }
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun database_insertAndReadBack_syntheticRow() = runBlocking {
         val db = FinManDatabase.get(context)
         val stamp = System.currentTimeMillis()
@@ -62,7 +62,7 @@ class CoreRuntimeTest {
         // Emulator is throwaway; the synthetic row leaves with it.
     }
 
-    @Test
+    @Test(timeout = 180_000)
     fun fileVault_encryptDecryptRoundTrip() {
         val data = ByteArray(200_000) { (it % 251).toByte() }
         val (storedName, length) = FileVault.encryptToVault(context, data.inputStream())

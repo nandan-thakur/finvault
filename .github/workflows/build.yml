@@ -75,6 +75,9 @@ jobs:
     # Pinned: ubuntu-latest (26.04) has no KVM for the emulator, which
     # forces -accel off and the AVD never finishes booting (adb exit 224).
     runs-on: ubuntu-24.04
+    # Hard cap: the 19 Nov run hung silently for 26 min inside
+    # connectedReleaseAndroidTest. Fail fast instead of burning minutes.
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -105,4 +108,20 @@ jobs:
           profile: pixel_6
           emulator-boot-timeout: 600
           working-directory: app-src
-          script: gradle :app:connectedAndroidTest --no-daemon
+          # Capture device logs around the test run so a hang is
+          # diagnosable afterwards (see the logcat artifact upload below).
+          script: |
+            adb logcat -c
+            (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
+            gradle :app:connectedAndroidTest --no-daemon
+            code=$?
+            pkill -f "adb logcat" || true
+            exit $code
+
+      - name: Upload emulator logcat
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: finvault-emulator-logcat
+          path: logcat.txt
+          if-no-files-found: ignore
