@@ -335,7 +335,7 @@ fun VaultSectionHeader(text: String) {
 }
 
 /** Category metadata for the landing list and category views: 0 Cards, 1 Logins, 2 IDs, 3 Docs. */
-private data class VaultCategory(
+internal data class VaultCategory(
     val title: String,
     val icon: androidx.compose.ui.graphics.vector.ImageVector,
     val count: Int,
@@ -1073,10 +1073,10 @@ private fun VaultCategoryRow(
 ) {
     val pressSource = remember { MutableInteractionSource() }
     val pressScale = rememberPressScale(pressSource)
-    // Shared-content state for the row ↔ list-header morph
-    // (DESIGN_LANGUAGE.md §2): same key the list header uses.
+    // Shared-content state for the row <-> list-header morph
+    // (DESIGN_LANGUAGE.md section 2): same key the list header uses.
     val cardState = sharedTransitionScope.rememberSharedContentState("vault-card-$section")
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             // Shares bounds with the list header of the same section.
@@ -1089,33 +1089,48 @@ private fun VaultCategoryRow(
             .clickable(
                 interactionSource = pressSource,
                 // Compose 1.7: no default for `indication` when an
-                // interactionSource is passed — keep the default ripple.
+                // interactionSource is passed - keep the default ripple.
                 indication = LocalIndication.current,
                 onClick = onClick
-            )
+            ),
+    ) {
+        VaultCategoryRowContent(category)
+    }
+}
+
+/**
+ * Pure layout of a categories-landing row, without the transition wrapper:
+ * used by [VaultCategoryRow] and by JVM screenshot tests, where no
+ * SharedTransitionLayout transition is running.
+ */
+@Composable
+internal fun VaultCategoryRowContent(category: VaultCategory) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-            Icon(
-                category.icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(24.dp),
+        Icon(
+            category.icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(category.title, fontWeight = FontWeight.Bold)
+            Text(
+                "${category.count} ${if (category.count == 1) "item" else "items"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(category.title, fontWeight = FontWeight.Bold)
-                Text(
-                    "${category.count} ${if (category.count == 1) "item" else "items"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                Icons.Filled.ChevronRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        }
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -1453,7 +1468,7 @@ private fun FavouriteStar(
 
 /** Compact card row: network badge, name + holder/add-on pill, masked number + expiry, 1-tap copies. */
 @Composable
-private fun CardRow(
+internal fun CardRow(
     card: CardEntry,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
@@ -1509,7 +1524,7 @@ private fun CardRow(
 
 /** Compact login row: monogram, title + username, copy username / password. */
 @Composable
-private fun LoginRow(
+internal fun LoginRow(
     pw: PasswordEntry,
     isFavourite: Boolean,
     onToggleFavourite: () -> Unit,
