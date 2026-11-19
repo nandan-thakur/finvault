@@ -4,6 +4,7 @@ package app.finman
 
 import android.content.Intent
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -47,6 +48,7 @@ import app.finman.security.BiometricHelper
 import app.finman.util.LockPolicy
 import app.finman.util.ScreenshotPolicy
 import kotlinx.coroutines.launch
+import androidx.metrics.performance.JankStats
 import app.finman.security.FileVault
 import app.finman.ui.LockScreen
 import app.finman.ui.cards.CardDetailScreen
@@ -150,6 +152,19 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         // Screenshots blocked by default; user can allow via Settings (e.g. for feedback).
         ScreenshotPolicy.applyTo(this)
+
+        // Phase 0 jitter measurement: log every janky frame to logcat under
+        // FinVaultJank (duration in ms + UI states). Logcat only; nothing
+        // leaves the device. Cheap no-op listener while frames are smooth.
+        JankStats.createAndTrack(window) { frameData ->
+            app.finman.util.JankTracker.onFrame(frameData.isJank)
+            if (frameData.isJank) {
+                Log.w(
+                    "FinVaultJank",
+                    "jank ${frameData.frameDurationUiNanos / 1_000_000}ms states=${frameData.states}",
+                )
+            }
+        }
 
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) {
