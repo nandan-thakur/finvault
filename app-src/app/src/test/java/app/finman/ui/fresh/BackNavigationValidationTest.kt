@@ -13,6 +13,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.finman.data.*
 import app.finman.ui.theme.FinManTheme
+import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
 import org.junit.*
 import org.junit.runner.RunWith
@@ -84,6 +85,11 @@ class BackNavigationValidationTest {
         ui.waitForIdle()
     }
 
+    private fun capture(name: String) {
+        if (System.getProperty("roborazzi.test.record") != "true") return
+        ui.onAllNodes(isRoot()).onFirst().captureRoboImage("build/outputs/roborazzi/backnav_$name.png")
+    }
+
     private fun clickVault() = ui.onAllNodesWithText("Vault", useUnmergedTree = true).onLast().performClick()
 
     private fun systemBack() {
@@ -111,8 +117,10 @@ class BackNavigationValidationTest {
             clickVault()
             ui.onNodeWithText(title).performClick()
             ui.onNodeWithText(searchHint).assertExists()
+            if (title == "Cards") capture("cards_before_back")
             systemBack()
             assertVaultLanding()
+            if (title == "Cards") capture("landing_after_system_back")
         }
     }
 
