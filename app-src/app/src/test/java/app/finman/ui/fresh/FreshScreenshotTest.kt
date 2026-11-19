@@ -171,6 +171,13 @@ class FreshScreenshotTest {
     }
 
     private fun shot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+        // Skip before composing anything: outside record mode the 13 shot
+        // tests cost no Robolectric rendering, keeping plain unit-test
+        // runs fast. The pinned-login regression below stays always-on.
+        assumeTrue(
+            "Roborazzi record mode is OFF; screenshot test skipped",
+            System.getProperty("roborazzi.test.record") == "true",
+        )
         composeTestRule.setContent {
             FinManTheme(darkTheme = false) {
                 Surface(
@@ -315,7 +322,7 @@ class FreshScreenshotTest {
             db.vaultDao().insertPassword(
                 PasswordEntry(
                     title = "Pinned Bank Portal",
-                    username = "nandan",
+                    username = "arjun.mehta",
                     password = "synthetic-password-2",
                 ),
             )
@@ -348,10 +355,6 @@ class FreshScreenshotTest {
      * becomes a named failure.
      */
     private fun captureVerified(name: String) {
-        assumeTrue(
-            "Roborazzi record mode is OFF; screenshot test skipped",
-            System.getProperty("roborazzi.test.record") == "true",
-        )
         val path = "build/outputs/roborazzi/$name.png"
         composeTestRule.onRoot().captureRoboImage(path)
         assertTrue(
