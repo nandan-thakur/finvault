@@ -62,11 +62,13 @@ jobs:
       - name: Record screenshots
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
-      # Strict gate: the exact 21 expected PNGs, the exact 3 test
-      # classes, exactly 21 executed test cases. Discovery prints first
-      # so any wrong-location write is visible in the log. NOTE: run
-      # steps execute with cwd=app-src (job default) - module-relative
-      # paths here; upload steps below use repo-root-relative paths.
+      # Strict gate: the exact 21 fresh_* PNGs recorded by FreshScreenshotTest,
+      # that test class's result XML, and exactly 61 executed test cases
+      # across the whole release unit suite (measured locally 21 Nov: 39
+      # functional + 22 screenshot, 0 skipped in record mode). Discovery
+      # prints first so any wrong-location write is visible in the log.
+      # NOTE: run steps execute with cwd=app-src (job default) -
+      # module-relative paths here; upload steps use repo-root-relative paths.
       - name: Verify exact screenshots and test counts
         run: |
           echo '--- test result XMLs:'
@@ -75,20 +77,20 @@ jobs:
           find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
           ls -la app/*.png 2>/dev/null || echo none
-          expected='home_full_light home_full_dark vault_landing_light vault_landing_dark vault_cards_light vault_cards_dark detail_card_light detail_card_dark form_card_light form_card_dark form_card_small_light form_card_fontscale_light documents_light documents_dark form_card_small_scrolled_light documents_empty_light settings_full_light settings_full_dark settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty'
+          expected='fresh_add_card fresh_card_detail fresh_card_detail_fontscale fresh_card_filters fresh_customize_home fresh_documents fresh_form_card_errors fresh_home fresh_lock_biometric fresh_lock_pin fresh_profile fresh_search_results fresh_settings_appearance fresh_settings_landing fresh_settings_security fresh_settings_vault_data fresh_shell_home fresh_shell_settings fresh_shell_vault fresh_vault_cards fresh_vault_landing'
           missing=0
           for name in $expected; do
             f="app/build/outputs/roborazzi/$name.png"
             if [ ! -s "$f" ]; then echo "MISSING: $f"; missing=$((missing+1)); fi
           done
-          for cls in app.finman.ui.settings.SettingsScreenshotTest app.finman.ui.home.HomeAndVaultScreenshotTest app.finman.ui.home.FormAndDetailScreenshotTest; do
+          for cls in app.finman.ui.fresh.FreshScreenshotTest; do
             if [ ! -f "app/build/test-results/testReleaseUnitTest/TEST-$cls.xml" ]; then
               echo "MISSING TEST CLASS: $cls"; missing=$((missing+1))
             fi
           done
           cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
           echo "test cases executed: $cases"
-          if [ "$cases" != "21" ]; then echo "::error::expected exactly 21 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$cases" != "61" ]; then echo "::error::expected exactly 61 test cases, got $cases"; missing=$((missing+1)); fi
           if [ "$missing" -gt 0 ]; then
             echo "::error::screenshot verification failed ($missing problems)"
             exit 1
