@@ -142,6 +142,10 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Drop staging left by an interrupted backup export/restore (process
+        // death, power loss) so transient plaintext never lingers in private
+        // storage across launches.
+        app.finman.backup.BackupFiles.cleanupStaleStaging(this)
         // Diagnostic (debug builds only): record an uncaught crash to a file so
         // the next launch can show the trace for copy-out. Release builds keep
         // the system default handler only.

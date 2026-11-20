@@ -777,7 +777,7 @@ fun VaultDataScreenFresh(onBack: () -> Unit) {
     var lastBackup by remember { mutableStateOf(BackupStatus.getLastBackupAt(context)) }
     var showExportSheet by remember { mutableStateOf(false) }
     var importWarnUri by remember { mutableStateOf<Uri?>(null) }
-    var showImportSheet by remember { mutableStateOf(false) }
+    var importUri by remember { mutableStateOf<Uri?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var working by remember { mutableStateOf(false) }
     var nudgeDismissed by remember { mutableStateOf(false) }
@@ -920,32 +920,53 @@ fun VaultDataScreenFresh(onBack: () -> Unit) {
                 )
             },
             confirmButton = {
-                TextButton(onClick = { importWarnUri = null; showImportSheet = true }) { Text("Continue") }
+                // Hand the uri to importUri BEFORE clearing importWarnUri: the
+                // sheet lives outside this let block now, so nulling the warn
+                // state here must not destroy it (regression: Continue used to
+                // collapse both together and the restore flow silently died).
+                TextButton(onClick = { importUri = uri; importWarnUri = null }) { Text("Continue") }
             },
             dismissButton = {
                 TextButton(onClick = { importWarnUri = null }) { Text("Cancel") }
             },
         )
-        // keep uri for the sheet
-        if (showImportSheet) {
-            ImportPassphraseSheet(
-                uri = uri,
-                onDone = { result ->
-                    showImportSheet = false
-                    status = result
-                    lastBackup = BackupStatus.getLastBackupAt(context)
-                },
-                onDismiss = { showImportSheet = false },
-            )
-        }
     }
+
+    // Kept outside importWarnUri?.let: the passphrase sheet must survive the
+    // warning dialog closing, otherwise Continue can never reach Restore.
+    importUri?.let { uri ->
+        ImportPassphraseSheet(
+            uri = uri,
+            onDone = { result, restart ->
+                importUri = null
+                status = result
+                lastBackup = BackupStatus.getLastBackupAt(context)
+                if (restart) {
+                    // The Room instance still points at the replaced DB file;
+                    // a cold restart reopens the restored vault cleanly.
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        relaunchApp(context)
+                    }, 1200)
+                }
+            },
+            onDismiss = { importUri = null },
+        )
+    }
+}
+
+/** Cold restart after a restore so every screen re-reads the swapped vault. */
+private fun relaunchApp(context: android.content.Context) {
+    val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
+    intent?.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    if (intent != null) context.startActivity(intent)
+    Runtime.getRuntime().exit(0)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ImportPassphraseSheet(
     uri: Uri,
-    onDone: (String) -> Unit,
+    onDone: (String, Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -979,13 +1000,15 @@ private fun ImportPassphraseSheet(
                 onClick = {
                     working = true
                     scope.launch(Dispatchers.IO) {
+                        var restart = false
                         val result = try {
-                            val blob = BackupFiles.readBackupFile(context, uri)
-                            BackupFiles.importFrom(context, blob, pass)
+                            val outcome = BackupFiles.importFromUri(context, uri, pass)
+                            restart = outcome.restartRequired
+                            outcome.message
                         } catch (e: Exception) {
                             e.message ?: "Restore failed."
                         }
-                        withContext(Dispatchers.Main) { onDone(result) }
+                        withContext(Dispatchers.Main) { onDone(result, restart) }
                     }
                 },
             )

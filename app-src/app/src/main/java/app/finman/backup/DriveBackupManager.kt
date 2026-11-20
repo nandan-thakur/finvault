@@ -11,7 +11,6 @@ import com.google.api.client.json.gson.GsonFactory
 import com.google.api.services.drive.Drive
 import com.google.api.services.drive.DriveScopes
 import com.google.api.services.drive.model.File
-import app.finman.data.FinManDatabase
 import java.io.ByteArrayOutputStream
 
 /**
@@ -59,16 +58,14 @@ object DriveBackupManager {
         return null
     }
 
-    /** Encrypts the DB file and uploads it. Returns a human-readable result. */
+    /** Encrypts the full portable container and uploads it. Returns a human-readable result. */
     fun backup(context: Context, account: GoogleSignInAccount, passphrase: String): String {
         require(passphrase.length >= 8) { "Backup passphrase must be at least 8 characters." }
         val drive = drive(context, account)
-        // Close the DB so the file copy is consistent.
-        FinManDatabase.close()
-        val dbFile = context.getDatabasePath("finman.db")
-        require(dbFile.exists()) { "No vault database found." }
-        val plain = dbFile.readBytes()
-        val blob = BackupCrypto.encrypt(plain, passphrase)
+        // Same FMB2 container as file backups: portable across devices and
+        // includes documents. Kept in memory because the Drive API here is
+        // byte-array based; very large vaults should use file backup instead.
+        val blob = BackupFiles.exportBytes(context, passphrase)
         val metadata = File().apply {
             name = BACKUP_NAME
             parents = listOf("appDataFolder")
@@ -90,14 +87,15 @@ object DriveBackupManager {
         val existing = findBackup(drive) ?: throw IllegalStateException("No FinVault backup found in Drive.")
         val out = ByteArrayOutputStream()
         drive.files().get(existing.id).executeMediaAndDownloadTo(out)
-        val plain = try {
-            BackupCrypto.decrypt(out.toByteArray(), passphrase)
+        val outcome = try {
+            BackupFiles.importFrom(context, out.toByteArray(), passphrase)
+        } catch (e: IllegalStateException) {
+            throw e
         } catch (e: Exception) {
             throw IllegalStateException("Wrong passphrase or corrupt backup.")
         }
-        BackupFiles.restoreDbFromPlainBytes(context, plain)
         BackupStatus.recordBackup(context, "Drive")
-        return "Vault restored from Drive backup."
+        return outcome.message + " Close and reopen FinVault to see the restored vault."
     }
 
     fun backupInfo(context: Context, account: GoogleSignInAccount): String? {

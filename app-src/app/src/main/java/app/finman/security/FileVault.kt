@@ -102,6 +102,63 @@ object FileVault {
         return if (base.isEmpty() || base == "." || base == "..") "document" else base
     }
 
+    /** The directory holding encrypted document blobs (for backup/restore swaps). */
+    fun vaultDocsDir(context: Context): File = docsDir(context)
+
+    /** Lists (storedName, sizeBytes) for every encrypted blob currently on disk. */
+    fun listBlobs(context: Context): List<Pair<String, Long>> =
+        docsDir(context).listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".enc") }
+            ?.map { it.name to it.length() }
+            ?.sortedBy { it.first }
+            ?: emptyList()
+
+    /**
+     * Opens a stream that decrypts a vault blob on the fly (backup export):
+     * plaintext exists only in memory, never on disk.
+     */
+    fun openDecryptedStream(context: Context, storedName: String): InputStream {
+        val blob = File(docsDir(context), storedName)
+        val fis = blob.inputStream()
+        val iv = ByteArray(IV_BYTES)
+        var read = 0
+        while (read < IV_BYTES) {
+            val n = fis.read(iv, read, IV_BYTES - read)
+            if (n < 0) { fis.close(); throw IllegalStateException("Truncated vault blob") }
+            read += n
+        }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key(context), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return CipherInputStream(fis, cipher)
+    }
+
+    /**
+     * Encrypts [input] into a blob with a SPECIFIC [storedName] inside
+     * [targetDir] (backup restore staging). Returns plaintext size in bytes.
+     * The caller controls the directory so a restore can be staged and then
+     * swapped atomically; [targetDir] must already exist.
+     */
+    fun encryptStreamTo(context: Context, targetDir: File, storedName: String, input: InputStream): Long {
+        val out = File(targetDir, storedName)
+        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key(context), GCMParameterSpec(GCM_TAG_BITS, iv))
+        var total = 0L
+        out.outputStream().use { fos ->
+            fos.write(iv)
+            CipherOutputStream(fos, cipher).use { cos ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    cos.write(buf, 0, n)
+                    total += n
+                }
+            }
+        }
+        return total
+    }
+
     fun deleteBlob(context: Context, storedName: String) {
         runCatching { File(docsDir(context), storedName).delete() }
     }
