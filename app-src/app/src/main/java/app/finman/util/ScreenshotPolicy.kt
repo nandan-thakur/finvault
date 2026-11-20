@@ -7,7 +7,7 @@ import android.view.WindowManager
 /**
  * Controls whether screenshots / screen recordings are allowed.
  * Default is BLOCKED (secure). The user can temporarily allow them —
- * e.g. to share UI feedback — from the settings dialog on the home screen.
+ * e.g. to share UI feedback — from Settings > Security.
  */
 object ScreenshotPolicy {
     private const val PREFS = "finman_settings"

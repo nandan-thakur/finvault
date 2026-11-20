@@ -3,7 +3,6 @@ package app.finman.ui.fresh
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -407,9 +406,6 @@ private fun appVersionCode(context: Context): Long =
 fun SecurityScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
     val context = LocalContext.current
     val activity = context as? Activity
-    val isDebuggable = remember {
-        (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
-    }
     var fingerprintEnrolled by remember { mutableStateOf(isFingerprintEnrolled(context)) }
     var pinSet by remember { mutableStateOf(PinManager.isPinSet(context)) }
     var pinFlow by remember { mutableStateOf<PinFlow?>(null) }
@@ -419,6 +415,7 @@ fun SecurityScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
     var clearDelay by remember { mutableStateOf(ClipboardClearPrefs.clearDelayMs(context)) }
     var clearSheetOpen by remember { mutableStateOf(false) }
     var screenshotsAllowed by remember { mutableStateOf(ScreenshotPolicy.isAllowed(context)) }
+    var screenshotConfirm by remember { mutableStateOf(false) }
     OnResumeEffect {
         fingerprintEnrolled = isFingerprintEnrolled(context)
         pinSet = PinManager.isPinSet(context)
@@ -487,30 +484,59 @@ fun SecurityScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
                     )
                 },
             )
-            if (isDebuggable) {
-                RowDivider()
-                ItemRow(
-                    onClick = null,
-                    title = { RowTitle("Allow screenshots") },
-                    subtitle = { RowSubtitle("Debug builds only. Forced off in release.") },
-                    trailing = {
-                        FreshSwitch(
-                            checked = screenshotsAllowed,
-                            onCheckedChange = { on ->
-                                ScreenshotPolicy.setAllowed(context, on)
+            RowDivider()
+            ItemRow(
+                onClick = null,
+                title = { RowTitle("Allow screenshots") },
+                subtitle = {
+                    RowSubtitle(
+                        "Off by default. When on, screenshots, screen recordings and the recent-apps preview can capture vault content.",
+                    )
+                },
+                trailing = {
+                    FreshSwitch(
+                        checked = screenshotsAllowed,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                screenshotConfirm = true
+                            } else {
+                                ScreenshotPolicy.setAllowed(context, false)
                                 activity?.let { ScreenshotPolicy.applyTo(it) }
                                 screenshotsAllowed = ScreenshotPolicy.isAllowed(context)
-                            },
-                        )
-                    },
-                )
-            }
+                            }
+                        },
+                    )
+                },
+            )
         }
 
         SectionTitle("Session", modifier = Modifier.padding(top = FinSpacing.xl))
         LockNowButton(onLock = onLock)
         Spacer(Modifier.height(FinSpacing.lg))
         InfoNote("Locking returns you to the unlock screen. Your vault never leaves this phone.")
+    }
+
+    if (screenshotConfirm) {
+        AlertDialog(
+            onDismissRequest = { screenshotConfirm = false },
+            title = { Text("Allow screenshots?") },
+            text = {
+                Text(
+                    "While on, screenshots, screen recordings and the recent-apps preview can capture card numbers, documents and other vault content. Turn it off again when you are done.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    ScreenshotPolicy.setAllowed(context, true)
+                    activity?.let { ScreenshotPolicy.applyTo(it) }
+                    screenshotsAllowed = ScreenshotPolicy.isAllowed(context)
+                    screenshotConfirm = false
+                }) { Text("Allow") }
+            },
+            dismissButton = {
+                TextButton(onClick = { screenshotConfirm = false }) { Text("Keep blocked") }
+            },
+        )
     }
 
     pinFlow?.let { flow ->
