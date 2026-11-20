@@ -56,7 +56,7 @@ android {
             val releasePw = providers.environmentVariable("FINVAULT_KEYSTORE_PASSWORD").orNull
             if (releasePw != null) {
                 signingConfig = signingConfigs.maybeCreate("release").apply {
-                    storeFile = rootProject.file("keystore/finvault-release.p12")
+                    storeFile = rootProject.file("../keystore/finvault-release.p12")
                     storePassword = releasePw
                     keyAlias = "finvault-release"
                     keyPassword = providers.environmentVariable("FINVAULT_KEY_PASSWORD").orNull ?: releasePw
