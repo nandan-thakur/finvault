@@ -20,6 +20,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.10.2"
+      # CI-only fix for run 44767528771's failure: the repo's gradle.properties
+      # pins -Xmx1152m/320m metaspace for a small local host; the 7GB runner
+      # needs more for release compile + lint. Local developer settings stay
+      # untouched; this edit lives only in the CI checkout.
+      - name: Raise memory limits for the CI runner
+        run: sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
       - name: Build release APK (unsigned when no signing env is set)
         run: gradle :app:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4
