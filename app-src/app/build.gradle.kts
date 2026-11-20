@@ -48,12 +48,20 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            // Signed with the SAME keystore CI uses for debug builds, so a
-            // release APK installs as an in-place upgrade over any
-            // CI-installed build (same applicationId + same cert, no data
-            // loss) and the SHA-1 for the Drive OAuth client is unchanged.
-            // This is not a new signing identity.
-            signingConfig = signingConfigs.getByName("debug")
+            // Release signing: dedicated release keystore committed
+            // ENCRYPTED (PKCS12, AES-256); passwords come ONLY from the
+            // environment, never from the repo. Without
+            // FINVAULT_KEYSTORE_PASSWORD set (e.g. CI), release builds
+            // stay unsigned and are signed locally after verification.
+            val releasePw = providers.environmentVariable("FINVAULT_KEYSTORE_PASSWORD").orNull
+            if (releasePw != null) {
+                signingConfig = signingConfigs.maybeCreate("release").apply {
+                    storeFile = rootProject.file("keystore/finvault-release.p12")
+                    storePassword = releasePw
+                    keyAlias = "finvault-release"
+                    keyPassword = providers.environmentVariable("FINVAULT_KEY_PASSWORD").orNull ?: releasePw
+                }
+            }
         }
     }
 
