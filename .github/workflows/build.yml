@@ -46,6 +46,15 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
+      # CI-only fix (same as release.yml, after run 44767528771 and
+      # 44814197840 died on Metaspace OOM): the repo's gradle.properties
+      # pins -Xmx1152m/320m metaspace for a small local host; the 7GB
+      # runner needs more for the multi-module compile in one JVM. Local
+      # developer settings stay untouched; this edit lives only in the
+      # CI checkout.
+      - name: Raise memory limits for the CI runner
+        run: sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
+
       # Debug APK: the everyday test build (unchanged).
       # Release APK: R8-minified, signed with the same committed debug
       # keystore, so it installs as an upgrade over CI debug builds and is
