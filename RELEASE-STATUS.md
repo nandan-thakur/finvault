@@ -263,3 +263,15 @@ Signed candidate (private, no public publication):
 - Location: PRIVATE draft release v0.3.3-candidate in this repository. Upload hash-verified by re-download (sha256 identical, cert digest re-verified on the downloaded copy).
 
 Still not done (unchanged honest limits): NFC auto-read needs a physical card (untestable in emulator); CSV import acceptance is doc-grounded only; Drive backup remains the known unconfigured gap; on-device smoke on the user's vivo X300 Pro belongs to delivery.
+
+## 2026-11-21 ~14:55 IST — user device feedback (relayed by main from the user's voice note, wamid ...Rjk5RkEA, transcript pending at record time)
+
+User-confirmed on his vivo X300 Pro against the v0.3.3 signed candidate (installed in place over v0.3.2, no uninstall/data clear):
+- In-place update installs and works with existing data.
+- Physical-card NFC auto-read works (the Add Card auto-reader path; first physical-card evidence).
+- CSV import INTO FinVault from a NordPass export works.
+
+Explicitly NOT established by this feedback:
+- Manual encrypted backup/restore on the device (asked, answer pending at record time).
+- The reverse CSV direction: FinVault's per-vendor CSV exports importing into Bitwarden/LastPass/NordPass/Dashlane/1Password (still doc-grounded only).
+- Automatic periodic backup (unimplemented) and Drive backup (unconfigured) remain as previously recorded.
