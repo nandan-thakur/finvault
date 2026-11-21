@@ -1239,7 +1239,7 @@ internal fun AutoBackupSecuritySection() {
             title = { RowTitle("Back up automatically") },
             subtitle = {
                 RowSubtitle(
-                    if (config.enabled) "On. Encrypted backups saved to your folder."
+                    if (config.enabled) "On. Saving to your folder."
                     else "Off. Encrypted backups to a folder.",
                 )
             },
@@ -1279,7 +1279,7 @@ internal fun AutoBackupSecuritySection() {
             ItemRow(
                 onClick = { freqDialog = true },
                 title = { RowTitle("How often") },
-                subtitle = { RowSubtitle("Android decides the exact moment, so it runs around the time you pick") },
+                subtitle = { RowSubtitle("Runs around the time you pick") },
                 trailing = {
                     Text(
                         if (config.frequency == AutoBackupConfig.Frequency.DAILY) "Daily" else "Weekly",
@@ -1344,7 +1344,7 @@ internal fun AutoBackupSecuritySection() {
             ItemRow(
                 onClick = { startKeyStep(thenEnable = false) },
                 title = { RowTitle("Create a new recovery key") },
-                subtitle = { RowSubtitle("Only affects backups made after you replace it") },
+                subtitle = { RowSubtitle("Used for backups made after this") },
                 trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2()) },
             )
         }
