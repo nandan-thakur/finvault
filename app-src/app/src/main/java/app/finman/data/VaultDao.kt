@@ -134,4 +134,40 @@ interface VaultDao {
 
     @Query("DELETE FROM notes WHERE id = :id")
     suspend fun deleteNote(id: Long)
+
+    // ---- Bank accounts ----
+    @Query("SELECT * FROM bank_accounts ORDER BY label COLLATE NOCASE")
+    fun observeBankAccounts(): Flow<List<BankAccountEntry>>
+
+    @Query("SELECT * FROM bank_accounts ORDER BY label COLLATE NOCASE")
+    suspend fun getAllBankAccounts(): List<BankAccountEntry>
+
+    @Query("SELECT * FROM bank_accounts WHERE id = :id")
+    suspend fun getBankAccount(id: Long): BankAccountEntry?
+
+    /**
+     * Search bank accounts by label, bank, holder, IFSC/branch, or
+     * (digits-only) account number. `:q` must be [escapeLike]-escaped;
+     * `:digits` disables the number clause when empty.
+     */
+    @Query(
+        "SELECT * FROM bank_accounts WHERE " +
+            "(label LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(bankName LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(holderName LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(ifsc LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(branch LIKE '%' || :q || '%' ESCAPE '\\') OR " +
+            "(:digits <> '' AND accountNumber LIKE '%' || :digits || '%' ESCAPE '\\') " +
+            "ORDER BY label COLLATE NOCASE",
+    )
+    fun searchBankAccounts(q: String, digits: String): Flow<List<BankAccountEntry>>
+
+    @Insert
+    suspend fun insertBankAccount(entry: BankAccountEntry): Long
+
+    @Update
+    suspend fun updateBankAccount(entry: BankAccountEntry)
+
+    @Query("DELETE FROM bank_accounts WHERE id = :id")
+    suspend fun deleteBankAccount(id: Long)
 }

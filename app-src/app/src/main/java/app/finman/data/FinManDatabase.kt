@@ -18,9 +18,9 @@ import net.sqlcipher.database.SupportFactory
 @Database(
     entities = [
         CardEntry::class, PasswordEntry::class, IdEntry::class,
-        DocumentEntry::class, SecureNoteEntry::class,
+        DocumentEntry::class, SecureNoteEntry::class, BankAccountEntry::class,
     ],
-    version = 12,
+    version = 13,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -264,6 +264,29 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /** v13: bank account items (account details + internet-banking credential). */
+        internal val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `bank_accounts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `bankName` TEXT NOT NULL,
+                        `accountNumber` TEXT NOT NULL,
+                        `ifsc` TEXT NOT NULL DEFAULT '',
+                        `branch` TEXT NOT NULL DEFAULT '',
+                        `accountType` TEXT NOT NULL DEFAULT '',
+                        `holderName` TEXT NOT NULL DEFAULT '',
+                        `ibUserId` TEXT NOT NULL DEFAULT '',
+                        `ibPassword` TEXT NOT NULL DEFAULT '',
+                        `passwordUpdatedAt` INTEGER NOT NULL,
+                        `notes` TEXT NOT NULL DEFAULT '',
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL)""".trimIndent(),
+                )
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -278,7 +301,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
                 .build()
         }
 

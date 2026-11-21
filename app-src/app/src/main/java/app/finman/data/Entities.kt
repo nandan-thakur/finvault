@@ -64,3 +64,36 @@ data class SecureNoteEntry(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
 )
+
+/**
+ * A bank account plus its internet-banking credential, stored in the vault.
+ * Distinct from the legacy `bank_passwords` helper (that table held per-card
+ * statement PDF passwords and was dropped in MIGRATION_10_11); this is a full
+ * account item.
+ *
+ * [passwordUpdatedAt] records when the internet-banking password was last
+ * changed. It defaults to the item's creation time, is user-editable in the
+ * form, and is bumped to "now" only when the password itself is edited in
+ * the form. Merely viewing the item never touches it.
+ */
+@Entity(tableName = "bank_accounts")
+data class BankAccountEntry(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val label: String,          // e.g. "HDFC Savings"
+    val bankName: String,
+    val accountNumber: String,  // stored in full; the UI masks it
+    val ifsc: String = "",
+    val branch: String = "",
+    /** "Savings", "Current", or free text. Empty = unknown. */
+    val accountType: String = "",
+    val holderName: String = "",
+    /** Internet-banking user id / customer id. Empty when not stored. */
+    val ibUserId: String = "",
+    /** Internet-banking password. Empty when not stored. */
+    val ibPassword: String = "",
+    /** Epoch ms when ibPassword was last changed; see class doc. */
+    val passwordUpdatedAt: Long = System.currentTimeMillis(),
+    val notes: String = "",
+    val createdAt: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
+)
