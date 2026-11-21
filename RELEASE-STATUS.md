@@ -305,4 +305,4 @@ Source after the user's phone feedback (NOT in any CI run, NOT on a device):
 
 Local measurement (Robolectric, bounded): see the latest checkpoint; gate in build.yml expects 107 cases and 34 fresh_* PNGs.
 
-Still unverified: all of the above on a phone and in CI/emulator, R8 build of this tip, add/edit document dialog window pixels, SAF folder behaviour, signed candidate for this tip (needs a version above 7).
+Still unverified: all of the above on a phone and in CI/emulator, R8 build of this tip, add/edit document dialog window pixels, SAF folder behaviour, signed candidate for this tip (version bumped to 8 / 0.3.5 in source).
