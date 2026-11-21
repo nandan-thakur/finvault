@@ -33,6 +33,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
@@ -736,6 +737,10 @@ class FreshScreenshotTest {
         composeTestRule.waitUntil(5000) {
             composeTestRule.onAllNodesWithText("+ Add another note part").fetchSemanticsNodes().isNotEmpty()
         }
+        // The Add button sits below the first parts; scroll to it like a user would.
+        composeTestRule.onNodeWithText("+ Add another note part").performScrollTo()
+        composeTestRule.waitForIdle()
+        captureVerified("fresh_note_edit_add_button")
         composeTestRule.onNodeWithText("+ Add another note part").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Note 3").assertExists()

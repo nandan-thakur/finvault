@@ -1070,9 +1070,9 @@ fun CardArtThumb(
             networkLabel,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 5.dp, bottom = 5.dp),
-            height = 18.dp,
-            maxWidth = 38.dp,
+                .padding(start = 3.dp, bottom = 3.dp),
+            height = 24.dp,
+            maxWidth = 42.dp,
         )
     }
 }
@@ -1101,7 +1101,7 @@ fun CardArtLarge(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                NetworkLogo(networkLabel, height = 28.dp)
+                NetworkLogo(networkLabel, height = 36.dp)
                 if (!bank.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
