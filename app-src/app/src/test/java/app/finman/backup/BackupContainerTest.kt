@@ -165,9 +165,9 @@ class BackupContainerTest {
         db.execSQL("INSERT INTO ids VALUES (1, 'Synthetic ID')")
         db.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY, title TEXT)")
         db.execSQL("INSERT INTO notes VALUES (1, 'Synthetic note')")
-        db.execSQL("CREATE TABLE documents (id INTEGER PRIMARY KEY, name TEXT, storedName TEXT)")
-        db.execSQL("INSERT INTO documents VALUES (1, 'synthetic-a.pdf', 'aaa-1.enc')")
-        db.execSQL("INSERT INTO documents VALUES (2, 'synthetic-b.jpg', 'bbb-2.enc')")
+        db.execSQL("CREATE TABLE documents (id INTEGER PRIMARY KEY, name TEXT, storedName TEXT, category TEXT, personName TEXT)")
+        db.execSQL("INSERT INTO documents VALUES (1, 'synthetic-a.pdf', 'aaa-1.enc', 'Medical report', 'Asha Synthetic')")
+        db.execSQL("INSERT INTO documents VALUES (2, 'synthetic-b.jpg', 'bbb-2.enc', 'Warranty', '')")
         db.close()
     }
 
@@ -246,6 +246,18 @@ class BackupContainerTest {
         assertEquals(
             "Synthetic User",
             context.getSharedPreferences("finman_profile", 0).getString("display_name", null),
+        )
+        // New document metadata (category taxonomy + personName) survives the
+        // cross-device restore, read back column by column from the staged copy.
+        val restoredPlainFile = File(dirB, "restored-plain.db")
+        restoredPlainFile.writeBytes(restoredPlain)
+        assertEquals(
+            listOf("Medical report", "Warranty"),
+            rekeyerB.queryTextColumn(context, restoredPlainFile, "documents", "category"),
+        )
+        assertEquals(
+            listOf("Asha Synthetic", ""),
+            rekeyerB.queryTextColumn(context, restoredPlainFile, "documents", "personName"),
         )
         // No plaintext staging left behind.
         assertTrue(!File(staging, "vault-plain.db").exists())

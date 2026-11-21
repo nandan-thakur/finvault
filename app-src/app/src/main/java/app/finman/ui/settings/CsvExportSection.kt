@@ -49,6 +49,7 @@ fun CsvExportSection() {
     // Set while the risk dialog is up: the snapshot to write after confirmation.
     var pendingCsv by remember { mutableStateOf<GenericExportData?>(null) }
     var pendingZip by remember { mutableStateOf<GenericExportData?>(null) }
+    var showFormatChoice by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
@@ -135,18 +136,11 @@ fun CsvExportSection() {
         )
         Spacer(Modifier.height(12.dp))
         TextButton(
-            onClick = { begin(zip = false) },
+            onClick = { showFormatChoice = true },
             enabled = !loading,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Export to CSV")
-        }
-        TextButton(
-            onClick = { begin(zip = true) },
-            enabled = !loading,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Export everything (CSV + files) as ZIP")
+            Text("Export vault data")
         }
         if (loading) {
             Spacer(Modifier.height(8.dp))
@@ -156,6 +150,31 @@ fun CsvExportSection() {
             Spacer(Modifier.height(8.dp))
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+
+    if (showFormatChoice) {
+        AlertDialog(
+            onDismissRequest = { showFormatChoice = false },
+            title = { Text("Export vault data") },
+            text = {
+                Text(
+                    "CSV holds your data only. The ZIP holds the same data " +
+                        "plus every attached file, and can be imported back into FinVault."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showFormatChoice = false
+                    begin(zip = true)
+                }) { Text("ZIP (CSV + files)") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    showFormatChoice = false
+                    begin(zip = false)
+                }) { Text("CSV (data only)") }
+            },
+        )
     }
 
     fun stamp() = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
