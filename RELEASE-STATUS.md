@@ -17,6 +17,15 @@ Implemented in source:
   persisted failed attempts/cooldown, checks off the UI thread.
 - Existing already-unlocked-session reveal/copy behaviour preserved, stale comment fixed.
 
+Validation update:
+- Approved run 44927406188 built minified release APK successfully, then failed
+  6/125 release JVM cases. All six were WidgetTest activity setup before assertions:
+  ComponentActivity was registered too late for the Compose rule on release.
+- Moved shadow-package registration into the test initializer, matching the existing
+  FreshScreenshotTest pattern. All six WidgetTest release cases now pass locally in
+  explicit record mode. Production APK code is unchanged by this fix.
+- Real Android job was skipped on the failed run. No candidate delivered.
+
 Local evidence so far:
 - Debug source and test compilation succeeded.
 - All 23 JVM test classes passed in serial batches: 125 tests, 0 failures/errors/skips.

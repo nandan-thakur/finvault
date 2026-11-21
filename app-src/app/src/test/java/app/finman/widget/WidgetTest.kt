@@ -30,6 +30,14 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
 class WidgetTest {
+    init {
+        // Release deliberately excludes ui-test-manifest. Register only in
+        // Robolectric's shadow package manager, before the Compose rule starts.
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        shadowOf(app.packageManager).addActivityIfNotPresent(
+            ComponentName(app.packageName, ComponentActivity::class.java.name),
+        )
+    }
     private val context get() = ApplicationProvider.getApplicationContext<Application>()
     @get:Rule val compose = createComposeRule()
 
