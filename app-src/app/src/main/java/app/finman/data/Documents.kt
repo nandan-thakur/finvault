@@ -37,7 +37,7 @@ object DocumentCategories {
 /** Grouping modes for the Documents home (user scope 21 Nov 2026). */
 enum class DocumentView(val label: String) {
     BY_CATEGORY("By category"),
-    BY_PERSON("By name"),
+    BY_PERSON("By person"),
 }
 
 /**

@@ -6,9 +6,11 @@ import app.finman.backup.BackupContainer
 import app.finman.backup.BackupFiles
 import app.finman.data.BankAccountEntry
 import app.finman.data.CardEntry
+import app.finman.data.DocumentEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
 import app.finman.data.FinManDatabase
+import app.finman.security.AutoBackupKey
 import app.finman.security.FileVault
 import java.io.ByteArrayInputStream
 import java.io.File
@@ -84,6 +86,15 @@ class PortableBackupInstrumentedTest {
         db.vaultDao().insertPassword(login)
         db.vaultDao().insertNote(note)
         val (storedName, _) = FileVault.encryptToVault(context, ByteArrayInputStream(docBytes))
+        // Document row with the new category/person metadata.
+        db.documentDao().insert(
+            DocumentEntry(
+                name = "Synthetic report.pdf", category = "Medical report",
+                personName = "Synthetic Person", mimeType = "application/pdf",
+                sizeBytes = docBytes.size.toLong(), storedName = storedName,
+                ownerType = null, ownerId = null, createdAt = 1_700_000_000_000L,
+            ),
+        )
         FinManDatabase.close()
 
         // --- Export FMB2 ---
@@ -147,9 +158,109 @@ class PortableBackupInstrumentedTest {
         val restoredNote = restored.vaultDao().getAllNotes()
             .singleOrNull { it.title == "Synthetic portability note" }
         assertEquals("synthetic note body ₹, \"quoted\"", restoredNote?.body)
+        val restoredDocRow = restored.documentDao().getAll()
+            .singleOrNull { it.name == "Synthetic report.pdf" }
+        assertEquals("Medical report", restoredDocRow?.category)
+        assertEquals("Synthetic Person", restoredDocRow?.personName)
         val restoredDoc = FileVault.decryptToCache(context, storedName, "doc.pdf")
         assertArrayEquals(docBytes, restoredDoc.readBytes())
         restoredDoc.delete()
+        FinManDatabase.close()
+        Unit
+    }
+
+    /** Real AndroidKeyStore wrap/unwrap of the auto-backup recovery key. */
+    @Test(timeout = 120_000)
+    fun autoBackupKey_realKeystoreRoundTrip() {
+        AutoBackupKey.clear(context)
+        try {
+            val key = AutoBackupKey.generate()
+            assertTrue(!AutoBackupKey.exists(context))
+            AutoBackupKey.store(context, key)
+            assertTrue(AutoBackupKey.exists(context))
+            assertEquals(key, AutoBackupKey.requireKey(context))
+        } finally {
+            AutoBackupKey.clear(context)
+        }
+    }
+
+    /**
+     * Auto-backup through the real worker code path, then a fresh-key restore
+     * using ONLY the user-held recovery key (wrap key, DB key, file key and
+     * wrapped copy all destroyed first).
+     */
+    @Test(timeout = 300_000)
+    fun autoBackupWorker_restoresWithRecoveryKeyOnFreshKeys() = runBlocking {
+        val docBytes = "synthetic auto-backup payload".toByteArray()
+        val db = FinManDatabase.get(context)
+        db.vaultDao().insertCard(
+            CardEntry(
+                label = "Synthetic auto card", holderName = "TEST USER",
+                number = "4012888888881881", expiryMonth = 3, expiryYear = 2031, cvv = "000",
+                bank = "Synthetic Bank", cardType = "Debit", network = "Visa", owner = "Me",
+            ),
+        )
+        val (storedName, _) = FileVault.encryptToVault(context, ByteArrayInputStream(docBytes))
+        db.documentDao().insert(
+            DocumentEntry(
+                name = "Synthetic auto doc.pdf", category = "Insurance",
+                personName = "Synthetic Person", mimeType = "application/pdf",
+                sizeBytes = docBytes.size.toLong(), storedName = storedName,
+                ownerType = null, ownerId = null, createdAt = 1_700_000_000_000L,
+            ),
+        )
+        FinManDatabase.close()
+
+        AutoBackupKey.clear(context)
+        val recoveryKey = AutoBackupKey.generate()
+        AutoBackupKey.store(context, recoveryKey)
+
+        val written = java.io.ByteArrayOutputStream()
+        val names = mutableListOf<String>()
+        val target = object : app.finman.backup.AutoBackupWorker.BackupTarget {
+            override fun writable() = true
+            override fun create(name: String): java.io.OutputStream? { names.add(name); return written }
+            override fun names(): List<String> = names.toList()
+            override fun delete(name: String) = names.remove(name)
+        }
+        app.finman.backup.AutoBackupWorker.runBackup(
+            context,
+            app.finman.backup.AutoBackupConfig.Config(enabled = true, folderUri = "content://synthetic/tree/x"),
+            app.finman.backup.SqlCipherRekeyer(),
+            BackupFiles.FileVaultDocCipher(context),
+            target,
+        )
+        assertEquals(1, names.size)
+        assertTrue(written.size() > 0)
+
+        // New phone: every device-bound key and the vault are gone.
+        AutoBackupKey.clear(context)
+        context.getSharedPreferences("finman_crypto", 0).edit().clear().commit()
+        val ks = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        listOf("finman_db_key", "finman_file_key", "finman_autobackup_wrap").forEach {
+            if (ks.containsAlias(it)) ks.deleteEntry(it)
+        }
+        context.getDatabasePath("finman.db").delete()
+        FileVault.vaultDocsDir(context).deleteRecursively()
+
+        val stagingDir = File(context.filesDir, ".restore_stage")
+        val staged = BackupContainer.stageImport(
+            context, written.toByteArray().inputStream(), recoveryKey,
+            app.finman.backup.SqlCipherRekeyer(), BackupFiles.FileVaultDocCipher(context), stagingDir,
+        )
+        BackupContainer.commitRestore(
+            context, staged, FileVault.vaultDocsDir(context), context.getDatabasePath("finman.db"),
+        )
+
+        val restored = FinManDatabase.get(context)
+        val card = restored.vaultDao().getAllCards().singleOrNull { it.number == "4012888888881881" }
+        assertEquals("Synthetic auto card", card?.label)
+        val docRow = restored.documentDao().getAll().singleOrNull { it.name == "Synthetic auto doc.pdf" }
+        assertEquals("Insurance", docRow?.category)
+        assertEquals("Synthetic Person", docRow?.personName)
+        val doc = FileVault.decryptToCache(context, storedName, "auto.pdf")
+        assertArrayEquals(docBytes, doc.readBytes())
+        doc.delete()
         FinManDatabase.close()
         Unit
     }

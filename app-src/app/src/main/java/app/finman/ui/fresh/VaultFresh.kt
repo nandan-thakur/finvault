@@ -1169,21 +1169,10 @@ fun DocumentPickerHostFresh(
             .map { it.personName.trim() }
             .filter { it.isNotEmpty() }
             .distinctBy { it.lowercase() }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { showMeta = false; pendingUri = null },
-            title = { Text("Add document") },
-            text = {
-                DocumentMetaFields(
-                    name = name, onNameChange = { name = it },
-                    category = category, onCategoryChange = { category = it },
-                    customType = customType, onCustomTypeChange = { customType = it },
-                    person = person, onPersonChange = { person = it },
-                    knownPersons = knownPersons,
-                )
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(onClick = {
-                    val uri = pendingUri ?: return@TextButton
+        DocumentMetaDialog(
+            title = "Add document",
+            onSave = {
+                    val uri = pendingUri ?: return@DocumentMetaDialog
                     val finalCategory = docFinalCategory(category, customType)
                     showMeta = false
                     pendingUri = null
@@ -1205,13 +1194,38 @@ fun DocumentPickerHostFresh(
                             }
                         }
                     }
-                }) { Text("Save", color = emerald()) }
             },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { showMeta = false; pendingUri = null }) {
-                    Text("Cancel", color = ink2())
-                }
-            },
-        )
+            onCancel = { showMeta = false; pendingUri = null },
+        ) {
+            DocumentMetaFields(
+                name = name, onNameChange = { name = it },
+                category = category, onCategoryChange = { category = it },
+                customType = customType, onCustomTypeChange = { customType = it },
+                person = person, onPersonChange = { person = it },
+                knownPersons = knownPersons,
+            )
+        }
     }
+}
+
+
+/** Shared dialog shell for adding a document with its metadata fields. */
+@Composable
+internal fun DocumentMetaDialog(
+    title: String,
+    onSave: () -> Unit,
+    onCancel: () -> Unit,
+    fields: @Composable () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = fields,
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onSave) { Text("Save", color = emerald()) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onCancel) { Text("Cancel", color = ink2()) }
+        },
+    )
 }

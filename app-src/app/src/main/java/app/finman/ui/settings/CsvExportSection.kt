@@ -129,7 +129,8 @@ fun CsvExportSection() {
 
     Column {
         Text(
-            "One simple export that works everywhere. The file is NOT encrypted: " +
+            "Export your data as CSV, or as a ZIP that also holds your attached files " +
+                "and can be imported back into FinVault. The file is NOT encrypted: " +
                 "anyone who opens it can read everything in it.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

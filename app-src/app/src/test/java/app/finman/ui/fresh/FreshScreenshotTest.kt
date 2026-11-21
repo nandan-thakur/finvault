@@ -601,10 +601,14 @@ class FreshScreenshotTest {
     }
 
     @Test
-    fun document_meta_fields() {
+    fun document_meta_dialog() {
         assumeRecording()
         themed {
-            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+            app.finman.ui.fresh.DocumentMetaDialog(
+                title = "Add document",
+                onSave = {},
+                onCancel = {},
+            ) {
                 app.finman.ui.fresh.DocumentMetaFields(
                     name = "Blood test.pdf", onNameChange = {},
                     category = "Medical report", onCategoryChange = {},
@@ -614,7 +618,7 @@ class FreshScreenshotTest {
                 )
             }
         }
-        captureVerified("fresh_document_meta_fields")
+        captureDialog("fresh_document_meta_dialog")
     }
 
     @Test
@@ -651,7 +655,7 @@ class FreshScreenshotTest {
                 onShowMessage = {},
             )
         }
-        composeTestRule.onNodeWithText("By name").performClick()
+        composeTestRule.onNodeWithText("By person").performClick()
         composeTestRule.waitForIdle()
         captureVerified("fresh_documents_by_person")
     }

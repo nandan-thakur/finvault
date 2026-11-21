@@ -93,7 +93,7 @@ jobs:
           find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
           ls -la app/*.png 2>/dev/null || echo none
-          expected='fresh_add_card fresh_card_detail fresh_card_detail_fontscale fresh_card_filters fresh_customize_home fresh_documents fresh_form_card_errors fresh_home fresh_lock_biometric fresh_lock_pin fresh_profile fresh_search_results fresh_settings_appearance fresh_settings_landing fresh_settings_security fresh_settings_vault_data fresh_shell_home fresh_shell_settings fresh_shell_vault fresh_vault_cards fresh_vault_landing fresh_autobackup_configured fresh_autobackup_key_dialog fresh_document_meta_fields fresh_documents_by_person fresh_export_chooser'
+          expected='fresh_add_card fresh_card_detail fresh_card_detail_fontscale fresh_card_filters fresh_customize_home fresh_documents fresh_form_card_errors fresh_home fresh_lock_biometric fresh_lock_pin fresh_profile fresh_search_results fresh_settings_appearance fresh_settings_landing fresh_settings_security fresh_settings_vault_data fresh_shell_home fresh_shell_settings fresh_shell_vault fresh_vault_cards fresh_vault_landing fresh_autobackup_configured fresh_autobackup_key_dialog fresh_document_meta_dialog fresh_documents_by_person fresh_export_chooser'
           missing=0
           for name in $expected; do
             f="app/build/outputs/roborazzi/$name.png"
