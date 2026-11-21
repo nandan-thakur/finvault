@@ -1,25 +1,31 @@
 # R8 rules for the androidTest APK ONLY (testBuildType = "release"), wired
 # via testProguardFiles in app/build.gradle.kts. The test APK is never
-# shipped, so size is irrelevant; every dynamically-resolved runner and
-# test-infrastructure class must survive.
+# shipped, so size is irrelevant.
 #
-# Failure history:
-# - Run 44860110096: NoClassDefFoundError Landroidx/tracing/Trace; in
-#   AndroidJUnitRunner.onCreate (fixed via proguard-rules.pro keep, carried
-#   in the APP dex and resolved by classloader delegation; artifact-verified
-#   in run 44870091237).
-# - Runs 44870091237 AND 44871557422: NoClassDefFoundError Lkotlin/LazyKt;
-#   (androidx.test.platform.io.TestDirCalculator). The first fix attempt
-#   (-dontshrink -dontoptimize in this file) had NO effect: R8 full mode
-#   (default since AGP 8) ignores those flags - run 44871557422's test APK
-#   came out stripped at ~689KB with LazyKt still absent (dexdump-verified).
+# Failure history (corrected 21 Nov 2026 ~11:30 IST after the local AGP 8.6.0
+# reproduction audit; an earlier version of this header claimed R8 full mode
+# ignores -dontshrink - that claim was WRONG and is retracted):
+# - Run 44860110096: NoClassDefFoundError Landroidx/tracing/Trace; fixed via an
+#   APP-side keep in proguard-rules.pro (carried in the app dex, resolved by
+#   instrumentation classloader delegation; artifact-verified in 44870091237).
+# - Run 44870091237 (HEAD 6e8717f, NO testProguardFiles present - AGP default,
+#   which itself injects a universal test-APK keep): NoClassDefFoundError
+#   Lkotlin/LazyKt; from androidx.test.platform.io.TestDirCalculator.
+# - Run 44871557422 (HEAD c3217eb, this file carried -dontshrink -dontoptimize):
+#   identical crash; the two runs' test APKs are MD5-identical.
 #
-# What full mode DOES honor: -keep. The universal keep below is the
-# full-mode-safe equivalent of "do not shrink the test APK": every class on
-# the androidTest classpath stays, names intact (needed for JUnit reflection
-# and per-test result names). All test-classpath references resolve
-# (errorprone annotations arrive via guava), so no missing-class build
-# errors are expected; the build job remains the check. NOT yet
-# build-validated locally (full-app R8 OOMs the 2GB sandbox).
+# Settled mechanism (repro: merged config shows testProguardFiles IS consumed
+# and AGP injects its own "-keep class * {*;}" for the test APK; seeds.txt
+# contains junit/hamcrest but ZERO kotlin classes): AGP passes app-shared
+# dependencies (kotlin-stdlib, kotlinx-coroutines, androidx.core) to the
+# androidTest R8 task as LIBRARY inputs, never program inputs, so no rule in
+# this file can retain them - the test APK resolves them from the app dex at
+# runtime. The LazyKt fix therefore lives APP-side in proguard-rules.pro
+# (-keep class kotlin.** / kotlinx.coroutines.**, commit b06a595).
+#
+# What this file still does: keeps every androidTest-only class (test code,
+# junit, runner, hamcrest) intact for JUnit reflection and per-test result
+# names, and stops R8 rewriting test-infra bytecode. This mirrors what AGP
+# injects by default; stated explicitly so the intent survives AGP changes.
 -keep class ** { *; }
 -dontoptimize
