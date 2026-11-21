@@ -1,3 +1,20 @@
+# Latest checkpoint, 21 November 2026 23:54 IST
+
+Run 44932967416: release build/JVM/38-PNG gate green. Android 8/9 passed:
+core crypto/database/files, cross-key restore/auto-backup, newer-schema rejection,
+and cold locked Add note through real PIN to creation. Warm Cards-to-Documents
+shortcut failed. No signed APK delivered, no merge or publication.
+
+This was reproduced locally as a real navigation bug, not dismissed as test setup:
+a same-tab request recreated the Vault destination while the section request was
+consumed. Fix: avoid re-navigating when the target tab is already current. New
+warm-route regression failed before the fix and passes after it. All release
+BackNavigationValidationTest and WidgetTest cases pass locally after the fix.
+One added case brings the full gate expectation to 126 JVM cases, still 38 PNGs.
+The new app-code fix has NOT run on Android. All Actions approvals are consumed.
+
+---
+
 # Current status: 21 November 2026, widgets iteration
 
 Accepted baseline: v0.3.5 / code 8, main e83e263. Existing APK and signing identity

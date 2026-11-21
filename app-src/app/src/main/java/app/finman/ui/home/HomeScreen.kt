@@ -159,14 +159,19 @@ fun HomeScreen(
                 HomeRoutes.SETTINGS -> FreshTab.SETTINGS
                 else -> FreshTab.HOME
             }
-            tabNav.navigate(when (tab) {
+            val targetRoute = when (tab) {
                 FreshTab.HOME -> HomeRoutes.HOME
                 FreshTab.VAULT -> HomeRoutes.VAULT
                 FreshTab.SETTINGS -> HomeRoutes.SETTINGS
-            }) {
-                popUpTo(HomeRoutes.HOME) { saveState = false }
-                launchSingleTop = true
-                restoreState = false
+            }
+            // A warm category shortcut must not pop/recreate the current Vault
+            // destination while its one-shot section request is being consumed.
+            if (currentRoute != targetRoute) {
+                tabNav.navigate(targetRoute) {
+                    popUpTo(HomeRoutes.HOME) { saveState = false }
+                    launchSingleTop = true
+                    restoreState = false
+                }
             }
             onRequestedTabConsumed()
         }

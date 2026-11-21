@@ -41,6 +41,8 @@ class BackNavigationValidationTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
     private lateinit var db: FinManDatabase
     private var mounted by mutableStateOf(true)
+    private var requestedTab by mutableStateOf<String?>(null)
+    private var requestedSection by mutableStateOf<Int?>(null)
 
     @Before fun setup() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(ctx, FinManDatabase::class.java).allowMainThreadQueries().build()
@@ -70,6 +72,10 @@ class BackNavigationValidationTest {
                                 app.finman.ui.home.HomeScreen(
                                     sharedTransitionScope = shared,
                                     animatedVisibilityScope = this,
+                                    requestedTab = requestedTab,
+                                    onRequestedTabConsumed = { requestedTab = null },
+                                    requestedVaultSection = requestedSection,
+                                    onRequestedVaultSectionConsumed = { requestedSection = null },
                                     onOpenCard = {}, onAddCard = {},
                                     onOpenPassword = {}, onAddPassword = {},
                                     onOpenId = {}, onAddId = {},
@@ -103,6 +109,15 @@ class BackNavigationValidationTest {
         ui.onNodeWithText("Search everything…").assertExists()
         // Not the app Home tab.
         ui.onNodeWithText("Search your vault…").assertDoesNotExist()
+    }
+
+    @Test fun warmShortcutSwitchesFromCardsToDocuments() {
+        shell()
+        ui.runOnIdle { requestedTab = app.finman.ui.home.HomeRoutes.VAULT; requestedSection = 0 }
+        ui.waitUntil(5000) { ui.onAllNodesWithText("Sample card").fetchSemanticsNodes().isNotEmpty() }
+        ui.runOnIdle { requestedTab = app.finman.ui.home.HomeRoutes.VAULT; requestedSection = 3 }
+        ui.waitUntil(5000) { ui.onAllNodesWithText("No documents yet").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("No documents yet").assertIsDisplayed()
     }
 
     @Test fun systemBackFromEveryCategoryListReturnsToVaultLanding() {

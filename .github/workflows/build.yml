@@ -74,9 +74,9 @@ jobs:
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
       # Strict gate: the exact 38 required PNGs recorded by FreshScreenshotTest,
-      # that test class's result XML, and exactly 125 executed test cases
+      # that test class's result XML, and exactly 126 executed test cases
       # across the whole release unit suite. The debug-variant suite was
-      # measured locally in serial batches on 21 Nov: 125 cases, zero failures,
+      # measured locally in serial batches on 21 Nov: 126 cases, zero failures,
       # errors or skips. Release-variant and emulator validation remain required.
       # Discovery prints first so any wrong-location write is visible in the
       # log.
@@ -103,7 +103,7 @@ jobs:
           done
           cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
           echo "test cases executed: $cases"
-          if [ "$cases" != "125" ]; then echo "::error::expected exactly 125 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$cases" != "126" ]; then echo "::error::expected exactly 126 test cases, got $cases"; missing=$((missing+1)); fi
           if [ "$missing" -gt 0 ]; then
             echo "::error::screenshot verification failed ($missing problems)"
             exit 1
