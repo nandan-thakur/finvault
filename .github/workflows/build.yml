@@ -189,6 +189,9 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      - name: Checkout (for the instrument script)
+        uses: actions/checkout@v4
+
       - name: Download release APKs
         uses: actions/download-artifact@v4
         with:
@@ -204,58 +207,11 @@ jobs:
           arch: x86_64
           profile: pixel_6
           emulator-boot-timeout: 180
-          # Every phase bounded: installs 2 min each, instrumentation
-          # 5 min (per-test @Test timeouts bound inside at 3 min each);
-          # the job cap of 15 min wins over all of these.
-          # NOTE: this script runs under /usr/bin/sh (dash on ubuntu-24.04),
-          # not bash - no pipefail/PIPESTATUS. Run 44856847608 died on
-          # `set -o pipefail` BEFORE any test executed. Redirect-then-cat
-          # keeps adb's real exit code and still prints the output.
-          script: |
-            ls -la apk/
-            # CI release APKs are unsigned by design (key custody rule);
-            # instrumentation requires app + test APK signatures to match,
-            # so re-sign BOTH with a throwaway key generated in this job.
-            # The committed debug keystore is not available in this job's VM.
-            # Unsigned release output is app-release-unsigned.apk - resolve by
-            # glob instead of hardcoding the name.
-            APP_APK=$(ls apk/app-release*.apk | grep -iv androidtest | head -1)
-            TEST_APK=$(ls apk/*androidTest*.apk | head -1)
-            APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-            keytool -genkeypair -keystore ci-test.keystore -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
-            "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$APP_APK"
-            "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$TEST_APK"
-            timeout 120 adb install -r "$APP_APK"
-            timeout 120 adb install -r "$TEST_APK"
-            adb logcat -c
-            (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
-            timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1
-            code=$?
-            cat instrument.out
-            pkill -f "adb logcat" || true
-            if [ $code -ne 0 ]; then exit $code; fi
-            # Success must be proven, not assumed. Raw (-r) output ends with
-            # INSTRUMENTATION_CODE: -1 on overall success; some runner versions
-            # also stream an "OK (n tests)" summary - accept either marker.
-            # Then: both instrumented classes must be NAMED in the output (a
-            # nonzero aggregate could hide a silently absent class), and no
-            # per-test failure/error status code (-1/-2) may appear.
-            if ! grep -qE 'OK \([1-9][0-9]* tests?\)|INSTRUMENTATION_CODE: -1' instrument.out; then
-              echo "::error::no instrumentation success marker in output"
-              exit 1
-            fi
-            if ! grep -q 'CoreRuntimeTest' instrument.out; then
-              echo "::error::CoreRuntimeTest did not execute (named evidence absent)"
-              exit 1
-            fi
-            if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
-              echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
-              exit 1
-            fi
-            if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
-              echo "::error::failing/errored instrumented test present"
-              exit 1
-            fi
+          # The runner executes a multi-line `script:` block LINE BY LINE in
+          # separate shells (run 44858207668: variables died between lines,
+          # empty $APKSIGNER -> 127). The real flow lives in a checked-in
+          # POSIX script invoked as ONE line; edit scripts/ci-instrument.sh.
+          script: sh scripts/ci-instrument.sh
 
       # Device-side evidence on every outcome, green or red. Synthetic
       # vault data only - the tests create it themselves.

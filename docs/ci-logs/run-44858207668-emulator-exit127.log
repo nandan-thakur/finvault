@@ -1,0 +1,479 @@
+﻿2026-11-21T03:04:27.8206705Z Current runner version: '2.338.2'
+2026-11-21T03:04:27.8282651Z ##[group]Runner Image Provisioner
+2026-11-21T03:04:27.8284023Z Hosted Compute Agent
+2026-11-21T03:04:27.8285471Z Version: 20261111.635
+2026-11-21T03:04:27.8286657Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-21T03:04:27.8288074Z Build Date: 2026-11-11T01:49:01Z
+2026-11-21T03:04:27.8289278Z Worker ID: {64f9b6a3-10ec-4a49-865b-36268702d5f4}
+2026-11-21T03:04:27.8290544Z Region: northcentralus
+2026-11-21T03:04:27.8291878Z Cloud: Azure
+2026-11-21T03:04:27.8292895Z ##[endgroup]
+2026-11-21T03:04:27.8315785Z ##[group]Operating System
+2026-11-21T03:04:27.8316899Z Ubuntu
+2026-11-21T03:04:27.8317741Z 24.04.5
+2026-11-21T03:04:27.8318735Z LTS
+2026-11-21T03:04:27.8319700Z ##[endgroup]
+2026-11-21T03:04:27.8320898Z ##[group]Runner Image
+2026-11-21T03:04:27.8322023Z Image: ubuntu-24.04
+2026-11-21T03:04:27.8323125Z Version: 20261116.376.1
+2026-11-21T03:04:27.8325840Z Included Software: https://github.com/actions/runner-images/blob/ubuntu24/20261116.376/images/ubuntu/Ubuntu2404-Readme.md
+2026-11-21T03:04:27.8328864Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu24%2F20261116.376
+2026-11-21T03:04:27.8330659Z ##[endgroup]
+2026-11-21T03:04:27.8333393Z ##[group]GITHUB_TOKEN Permissions
+2026-11-21T03:04:27.8357063Z Contents: read
+2026-11-21T03:04:27.8358241Z Metadata: read
+2026-11-21T03:04:27.8359266Z Packages: read
+2026-11-21T03:04:27.8360498Z ##[endgroup]
+2026-11-21T03:04:27.8363578Z Secret source: Actions
+2026-11-21T03:04:27.8365985Z Cache mode: write
+2026-11-21T03:04:27.8367535Z Prepare workflow directory
+2026-11-21T03:04:27.9405745Z Prepare all required actions
+2026-11-21T03:04:27.9561474Z Getting action download info
+2026-11-21T03:04:28.2287258Z Download action repository 'actions/download-artifact@v4' (SHA:d3f86a106a0bac45b974a628896c90dbdf5c8093)
+2026-11-21T03:04:28.6601836Z Download action repository 'reactivecircus/android-emulator-runner@v2' (SHA:a421e43855164a8197daf9d8d40fe71c6996bb0d)
+2026-11-21T03:04:28.9686929Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-11-21T03:04:29.2021853Z Complete job name: instrumented-test
+2026-11-21T03:04:29.2825758Z ##[group]Run echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+2026-11-21T03:04:29.2827509Z [36;1mecho 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules[0m
+2026-11-21T03:04:29.2828635Z [36;1msudo udevadm control --reload-rules[0m
+2026-11-21T03:04:29.2829331Z [36;1msudo udevadm trigger --name-match=kvm[0m
+2026-11-21T03:04:29.2854660Z shell: /usr/bin/bash -e {0}
+2026-11-21T03:04:29.2855837Z ##[endgroup]
+2026-11-21T03:04:29.3119424Z KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"
+2026-11-21T03:04:29.3702434Z ##[group]Run actions/download-artifact@v4
+2026-11-21T03:04:29.3703153Z with:
+2026-11-21T03:04:29.3703613Z   pattern: finvault-release*
+2026-11-21T03:04:29.3704213Z   merge-multiple: true
+2026-11-21T03:04:29.3704713Z   path: apk
+2026-11-21T03:04:29.3705409Z   repository: nandan-thakur/finvault
+2026-11-21T03:04:29.3706011Z   run-id: 44858207668
+2026-11-21T03:04:29.3706499Z ##[endgroup]
+2026-11-21T03:04:29.7994649Z (node:1972) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T03:04:29.8014209Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T03:04:29.9467454Z Found 6 artifact(s)
+2026-11-21T03:04:29.9497919Z Filtering artifacts by pattern 'finvault-release*'
+2026-11-21T03:04:29.9514245Z Preparing to download the following artifacts:
+2026-11-21T03:04:29.9522117Z - finvault-release-androidtest-apk (ID: 14689295693, Size: 295475, Expected Digest: sha256:a8aab5e86ee306370b63c3fe9cffe1683618cfbcf509794b250f684d11f64d5b)
+2026-11-21T03:04:29.9529443Z - finvault-release-apk (ID: 14689190751, Size: 11812372, Expected Digest: sha256:f59a3ca72cd267ab23c952df88ea32751953261a4fbff6986d0e253f8705e475)
+2026-11-21T03:04:30.0990927Z Redirecting to blob download url: https://productionresultssa7.blob.core.windows.net/actions-results/109291ce-eecc-49d3-b7e3-aba421c90804/workflow-job-run-8a023e7c-4ea7-5399-a4b0-1ae204a23a05/artifacts/379893efee403543679f2753a08c778f01f17215c072213158b87c85eae10769.zip
+2026-11-21T03:04:30.1002010Z Starting download of artifact to: /home/runner/work/finvault/finvault/apk
+2026-11-21T03:04:30.1494339Z Redirecting to blob download url: https://productionresultssa7.blob.core.windows.net/actions-results/109291ce-eecc-49d3-b7e3-aba421c90804/workflow-job-run-8a023e7c-4ea7-5399-a4b0-1ae204a23a05/artifacts/958389b567105260ac20c1e149ab84bb5531eea93c9e3bc4290c6302b0d7b3ed.zip
+2026-11-21T03:04:30.1501799Z Starting download of artifact to: /home/runner/work/finvault/finvault/apk
+2026-11-21T03:04:30.2351736Z (node:1972) [DEP0005] DeprecationWarning: Buffer() is deprecated due to security and usability issues. Please use the Buffer.alloc(), Buffer.allocUnsafe(), or Buffer.from() methods instead.
+2026-11-21T03:04:30.3172693Z SHA256 digest of downloaded artifact is a8aab5e86ee306370b63c3fe9cffe1683618cfbcf509794b250f684d11f64d5b
+2026-11-21T03:04:30.3178235Z Artifact download completed successfully.
+2026-11-21T03:04:30.8768586Z SHA256 digest of downloaded artifact is f59a3ca72cd267ab23c952df88ea32751953261a4fbff6986d0e253f8705e475
+2026-11-21T03:04:30.8773979Z Artifact download completed successfully.
+2026-11-21T03:04:30.8796992Z Total of 2 artifact(s) downloaded
+2026-11-21T03:04:30.8817140Z Download artifact has finished successfully
+2026-11-21T03:04:30.9275855Z ##[group]Run reactivecircus/android-emulator-runner@v2
+2026-11-21T03:04:30.9277377Z with:
+2026-11-21T03:04:30.9278269Z   api-level: 34
+2026-11-21T03:04:30.9279213Z   target: default
+2026-11-21T03:04:30.9280171Z   arch: x86_64
+2026-11-21T03:04:30.9281106Z   profile: pixel_6
+2026-11-21T03:04:30.9282131Z   emulator-boot-timeout: 180
+2026-11-21T03:04:30.9312610Z   script: ls -la apk/
+# CI release APKs are unsigned by design (key custody rule);
+# instrumentation requires app + test APK signatures to match,
+# so re-sign BOTH with a throwaway key generated in this job.
+# The committed debug keystore is not available in this job's VM.
+# Unsigned release output is app-release-unsigned.apk - resolve by
+# glob instead of hardcoding the name.
+APP_APK=$(ls apk/app-release*.apk | grep -iv androidtest | head -1)
+TEST_APK=$(ls apk/*androidTest*.apk | head -1)
+APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+keytool -genkeypair -keystore ci-test.keystore -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
+"$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$APP_APK"
+"$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$TEST_APK"
+timeout 120 adb install -r "$APP_APK"
+timeout 120 adb install -r "$TEST_APK"
+adb logcat -c
+(adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
+timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1
+code=$?
+cat instrument.out
+pkill -f "adb logcat" || true
+if [ $code -ne 0 ]; then exit $code; fi
+# Success must be proven, not assumed. Raw (-r) output ends with
+# INSTRUMENTATION_CODE: -1 on overall success; some runner versions
+# also stream an "OK (n tests)" summary - accept either marker.
+# Then: both instrumented classes must be NAMED in the output (a
+# nonzero aggregate could hide a silently absent class), and no
+# per-test failure/error status code (-1/-2) may appear.
+if ! grep -qE 'OK \([1-9][0-9]* tests?\)|INSTRUMENTATION_CODE: -1' instrument.out; then
+  echo "::error::no instrumentation success marker in output"
+  exit 1
+fi
+if ! grep -q 'CoreRuntimeTest' instrument.out; then
+  echo "::error::CoreRuntimeTest did not execute (named evidence absent)"
+  exit 1
+fi
+if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
+  echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
+  exit 1
+fi
+if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
+  echo "::error::failing/errored instrumented test present"
+  exit 1
+fi
+
+2026-11-21T03:04:30.9344157Z   cores: 2
+2026-11-21T03:04:30.9345222Z   avd-name: test
+2026-11-21T03:04:30.9346234Z   force-avd-creation: true
+2026-11-21T03:04:30.9347338Z   emulator-port: 5554
+2026-11-21T03:04:30.9349075Z   emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+2026-11-21T03:04:30.9351056Z   disable-animations: true
+2026-11-21T03:04:30.9352187Z   disable-spellchecker: false
+2026-11-21T03:04:30.9353334Z   disable-linux-hw-accel: auto
+2026-11-21T03:04:30.9354471Z   enable-hw-keyboard: false
+2026-11-21T03:04:30.9355675Z   channel: stable
+2026-11-21T03:04:30.9356618Z ##[endgroup]
+2026-11-21T03:04:31.0190755Z ##[group]Configure emulator
+2026-11-21T03:04:31.0198257Z API level: 34
+2026-11-21T03:04:31.0200882Z System image API level: 34
+2026-11-21T03:04:31.0204939Z target: default
+2026-11-21T03:04:31.0207258Z CPU architecture: x86_64
+2026-11-21T03:04:31.0209394Z Hardware profile: pixel_6
+2026-11-21T03:04:31.0210744Z Cores: 2
+2026-11-21T03:04:31.0212161Z RAM size: 
+2026-11-21T03:04:31.0213312Z Heap size: 
+2026-11-21T03:04:31.0214413Z SD card path or size: 
+2026-11-21T03:04:31.0216251Z Disk size: 
+2026-11-21T03:04:31.0217724Z AVD name: test
+2026-11-21T03:04:31.0219259Z force avd creation: true
+2026-11-21T03:04:31.0220954Z Emulator boot timeout: 180
+2026-11-21T03:04:31.0222263Z emulator port: 5554
+2026-11-21T03:04:31.0224333Z emulator options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+2026-11-21T03:04:31.0226622Z disable animations: true
+2026-11-21T03:04:31.0227700Z disable spellchecker: false
+2026-11-21T03:04:31.0228960Z disable Linux hardware acceleration: false
+2026-11-21T03:04:31.0230248Z enable hardware keyboard: false
+2026-11-21T03:04:31.0231358Z Channel: 0 (stable)
+2026-11-21T03:04:31.0232310Z Script:
+2026-11-21T03:04:31.0233180Z ls -la apk/
+2026-11-21T03:04:31.0234416Z APP_APK=$(ls apk/app-release*.apk | grep -iv androidtest | head -1)
+2026-11-21T03:04:31.0236388Z TEST_APK=$(ls apk/*androidTest*.apk | head -1)
+2026-11-21T03:04:31.0238112Z APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+2026-11-21T03:04:31.0241115Z keytool -genkeypair -keystore ci-test.keystore -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
+2026-11-21T03:04:31.0244617Z "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$APP_APK"
+2026-11-21T03:04:31.0247860Z "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$TEST_APK"
+2026-11-21T03:04:31.0250059Z timeout 120 adb install -r "$APP_APK"
+2026-11-21T03:04:31.0251287Z timeout 120 adb install -r "$TEST_APK"
+2026-11-21T03:04:31.0252481Z adb logcat -c
+2026-11-21T03:04:31.0253726Z (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
+2026-11-21T03:04:31.0256564Z timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1
+2026-11-21T03:04:31.0258800Z code=$?
+2026-11-21T03:04:31.0259678Z cat instrument.out
+2026-11-21T03:04:31.0260668Z pkill -f "adb logcat" || true
+2026-11-21T03:04:31.0261818Z if [ $code -ne 0 ]; then exit $code; fi
+2026-11-21T03:04:31.0263460Z if ! grep -qE 'OK \([1-9][0-9]* tests?\)|INSTRUMENTATION_CODE: -1' instrument.out; then
+2026-11-21T03:04:31.0269331Z echo "::error::no instrumentation success marker in output"
+2026-11-21T03:04:31.0270768Z exit 1
+2026-11-21T03:04:31.0271623Z fi
+2026-11-21T03:04:31.0272653Z if ! grep -q 'CoreRuntimeTest' instrument.out; then
+2026-11-21T03:04:31.0274398Z echo "::error::CoreRuntimeTest did not execute (named evidence absent)"
+2026-11-21T03:04:31.0276192Z exit 1
+2026-11-21T03:04:31.0277039Z fi
+2026-11-21T03:04:31.0278250Z if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
+2026-11-21T03:04:31.0280419Z echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
+2026-11-21T03:04:31.0282534Z exit 1
+2026-11-21T03:04:31.0283380Z fi
+2026-11-21T03:04:31.0284597Z if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
+2026-11-21T03:04:31.0286531Z echo "::error::failing/errored instrumented test present"
+2026-11-21T03:04:31.0287917Z exit 1
+2026-11-21T03:04:31.0288752Z fi
+2026-11-21T03:04:31.0289626Z Pre emulator launch script:
+2026-11-21T03:04:31.0291511Z ##[endgroup]
+2026-11-21T03:04:31.0293082Z ##[group]Install Android SDK
+2026-11-21T03:04:31.0697891Z [command]/usr/bin/sh -c \yes | sdkmanager --licenses > /dev/null
+2026-11-21T03:04:43.7420459Z Installing latest build tools, platform tools, and platform.
+2026-11-21T03:04:43.7440793Z [command]/usr/bin/sh -c \sdkmanager --install 'build-tools;37.0.0' platform-tools 'platforms;android-34'> /dev/null
+2026-11-21T03:04:47.8998251Z Installing latest emulator.
+2026-11-21T03:04:47.9017043Z [command]/usr/bin/sh -c \sdkmanager --install emulator --channel=0 > /dev/null
+2026-11-21T03:04:58.2685302Z Installing system images.
+2026-11-21T03:04:58.2703322Z [command]/usr/bin/sh -c \sdkmanager --install 'system-images;android-34;default;x86_64' --channel=0 > /dev/null
+2026-11-21T03:05:17.3997135Z ##[endgroup]
+2026-11-21T03:05:17.3998750Z ##[group]Create AVD
+2026-11-21T03:05:17.3999579Z Creating AVD.
+2026-11-21T03:05:17.4029657Z [command]/usr/bin/sh -c \echo no | avdmanager create avd --force -n test --package 'system-images;android-34;default;x86_64' --device 'pixel_6'
+2026-11-21T03:05:18.4983435Z Loading local repository...                                                     
+2026-11-21T03:05:18.4990306Z [=========                              ] 25% Loading local repository...       
+2026-11-21T03:05:18.5010798Z [=========                              ] 25% Fetch remote repository...        
+2026-11-21T03:05:18.5035705Z [=======================================] 100% Fetch remote repository...       
+2026-11-21T03:05:18.8091391Z Auto-selecting single ABI x86_64
+2026-11-21T03:05:19.4830455Z [command]/usr/bin/sh -c \printf 'hw.cpu.ncore=2\n' >> /home/runner/.android/avd/test.avd/config.ini
+2026-11-21T03:05:19.4856748Z ##[endgroup]
+2026-11-21T03:05:19.4858770Z ##[group]Launch Emulator
+2026-11-21T03:05:19.4859734Z Starting emulator.
+2026-11-21T03:05:19.4883250Z [command]/usr/bin/sh -c \/usr/local/lib/android/sdk/emulator/emulator -port 5554 -avd test -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim &
+2026-11-21T03:05:19.5016749Z INFO         | Android emulator version 37.3.10.0 (build_id 16970787) (CL:N/A)
+2026-11-21T03:05:19.5021237Z INFO         | Graphics backend: gfxstream
+2026-11-21T03:05:19.5022452Z INFO         | Found systemPath /usr/local/lib/android/sdk/system-images/android-34/default/x86_64/
+2026-11-21T03:05:19.8826465Z INFO         | Saving last run QEMU version for the AVD to 2
+2026-11-21T03:05:19.8827318Z INFO         | Increasing RAM size to 2560MB
+2026-11-21T03:05:19.8828169Z ##############################################################################
+2026-11-21T03:05:19.8829102Z ##                        WARNING - ACTION REQUIRED                         ##
+2026-11-21T03:05:19.8830200Z ##  Consider using the '-metrics-collection' flag to help improve the       ##
+2026-11-21T03:05:19.8831432Z ##  emulator by sending anonymized usage data. Or use the '-no-metrics'     ##
+2026-11-21T03:05:19.8832868Z ##  flag to bypass this warning and turn off the metrics collection.        ##
+2026-11-21T03:05:19.8834098Z ##  In a future release this warning will turn into a one-time blocking     ##
+2026-11-21T03:05:19.8835425Z ##  prompt to ask for explicit user input regarding metrics collection.     ##
+2026-11-21T03:05:19.8836396Z ##                                                                          ##
+2026-11-21T03:05:19.8837369Z ##  Please see '-help-metrics-collection' for more details. You can use     ##
+2026-11-21T03:05:19.8838450Z ##  '-metrics-to-file' or '-metrics-to-console' flags to see what type of   ##
+2026-11-21T03:05:19.8839898Z ##  data is being collected by emulator as part of usage statistics.        ##
+2026-11-21T03:05:19.8840843Z ##############################################################################
+2026-11-21T03:05:19.8841627Z INFO         | Guest GLES Driver: Auto (ext controls)
+2026-11-21T03:05:19.8842647Z INFO         | emuglConfig_init: vulkan_mode_selected:swiftshader gles_mode_selected:swiftshader
+2026-11-21T03:05:19.8843687Z INFO         | Checking system compatibility:
+2026-11-21T03:05:19.8844432Z INFO         |   Checking: hasSufficientDiskSpace
+2026-11-21T03:05:19.8845472Z INFO         |      Ok: Disk space requirements to run avd: `test` are met
+2026-11-21T03:05:19.8846424Z INFO         |   Checking: hasSufficientHwGpu
+2026-11-21T03:05:19.8847297Z INFO         |      Ok: Hardware GPU compatibility checks are not required
+2026-11-21T03:05:19.8848110Z INFO         |   Checking: hasSufficientSystem
+2026-11-21T03:05:19.8849061Z INFO         |      Warning: AVD 'test' will run more smoothly with 4 CPU cores (currently using 2)
+2026-11-21T03:05:19.8850234Z USER_WARNING | AVD 'test' will run more smoothly with 4 CPU cores (currently using 2).
+2026-11-21T03:05:19.8852125Z WARNING      | Feature QuickbootFileBacked is disabled due to stability issues, if you really want that, the environment variable ANDROID_EMU_FORCE_QUICKBOOT_FILE_BACKED need to set to 1
+2026-11-21T03:05:19.8853995Z ERROR        | Unable to connect to adb daemon on port: 5037
+2026-11-21T03:05:19.8876481Z INFO         | Storing crashdata in: /tmp/android-runner/emu-crash-37.3.10.db, detection is enabled for process: 2328
+2026-11-21T03:05:19.8877959Z INFO         | Initializing gfxstream backend
+2026-11-21T03:05:19.8894374Z INFO         | startOpenglesRendererImpl: gpu info
+2026-11-21T03:05:19.8909494Z INFO         | 
+2026-11-21T03:05:19.8911722Z INFO         | initIcdPaths: ICD set to 'swiftshader', using Swiftshader ICD
+2026-11-21T03:05:19.8916348Z INFO         | Setting ICD filenames for the loader = /usr/local/lib/android/sdk/emulator/lib64/vulkan/vk_swiftshader_icd.json
+2026-11-21T03:05:19.8918292Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so]
+2026-11-21T03:05:19.8920177Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/qemu/linux-x86_64/lib64/vulkan/libvulkan.so.1]
+2026-11-21T03:05:19.8921944Z INFO         | SharedLibrary::open for [/usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so]
+2026-11-21T03:05:19.8923384Z INFO         | Added library: /usr/local/lib/android/sdk/emulator/lib64/vulkan/libvulkan.so
+2026-11-21T03:05:19.9003139Z INFO         | Selecting Vulkan device: SwiftShader Device (Subzero), Version: 1.3.0
+2026-11-21T03:05:19.9027179Z INFO         | Using Vulkan externalMemoryMode: OpaqueFd for VkEmulation
+2026-11-21T03:05:19.9573805Z INFO         | Format VK_FORMAT_G10X6_B10X6R10X6_2PLANE_422_UNORM_3PACK16 does not support YCbCr sampler conversion
+2026-11-21T03:05:19.9607195Z INFO         | SharedLibrary::open for [libX11]
+2026-11-21T03:05:19.9611182Z WARNING      | Could not open libX11.so, try libX11.so.6
+2026-11-21T03:05:19.9612051Z INFO         | SharedLibrary::open for [libX11.so.6]
+2026-11-21T03:05:19.9612659Z INFO         | SharedLibrary::open for [libX11-xcb]
+2026-11-21T03:05:19.9613150Z WARNING      | Could not open libX11-xcb.so, try libX11-xcb.so.1
+2026-11-21T03:05:19.9613566Z INFO         | SharedLibrary::open for [libX11-xcb.so.1]
+2026-11-21T03:05:19.9695772Z INFO         | queryConfigs: Host EGL config 0x10 was not added
+2026-11-21T03:05:19.9705749Z INFO         | queryConfigs: Host EGL config 0x11 was not added
+2026-11-21T03:05:19.9706838Z INFO         | queryConfigs: Host EGL config 0x12 was not added
+2026-11-21T03:05:19.9707695Z INFO         | queryConfigs: Host EGL config 0x13 was not added
+2026-11-21T03:05:19.9730815Z INFO         | queryConfigs: Host EGL config 0x14 was not added
+2026-11-21T03:05:19.9745691Z INFO         | queryConfigs: Host EGL config 0x15 was not added
+2026-11-21T03:05:19.9755516Z INFO         | queryConfigs: Host EGL config 0x17 was not added
+2026-11-21T03:05:19.9756741Z INFO         | queryConfigs: Host EGL config 0x18 was not added
+2026-11-21T03:05:19.9757690Z INFO         | queryConfigs: Host EGL config 0x19 was not added
+2026-11-21T03:05:19.9758480Z INFO         | queryConfigs: Host EGL config 0x1a was not added
+2026-11-21T03:05:19.9759309Z INFO         | queryConfigs: Host EGL config 0x1b was not added
+2026-11-21T03:05:19.9760092Z INFO         | queryConfigs: Host EGL config 0x1c was not added
+2026-11-21T03:05:19.9760937Z INFO         | queryConfigs: Host EGL config 0x1d was not added
+2026-11-21T03:05:19.9761697Z INFO         | queryConfigs: Host EGL config 0x1e was not added
+2026-11-21T03:05:19.9762520Z INFO         | queryConfigs: Host EGL config 0x1f was not added
+2026-11-21T03:05:19.9763350Z INFO         | queryConfigs: Host EGL config 0x21 was not added
+2026-11-21T03:05:19.9764175Z INFO         | queryConfigs: Host EGL config 0x22 was not added
+2026-11-21T03:05:19.9764953Z INFO         | queryConfigs: Host EGL config 0x23 was not added
+2026-11-21T03:05:19.9766004Z INFO         | queryConfigs: Host EGL config 0x24 was not added
+2026-11-21T03:05:19.9766778Z INFO         | queryConfigs: Host EGL config 0x25 was not added
+2026-11-21T03:05:19.9767618Z INFO         | queryConfigs: Host EGL config 0x26 was not added
+2026-11-21T03:05:19.9768454Z INFO         | queryConfigs: Host EGL config 0x27 was not added
+2026-11-21T03:05:19.9769283Z INFO         | queryConfigs: Host EGL config 0x28 was not added
+2026-11-21T03:05:19.9770421Z INFO         | queryConfigs: Host EGL config 0x29 was not added
+2026-11-21T03:05:19.9771331Z INFO         | queryConfigs: Host EGL config 0x2a was not added
+2026-11-21T03:05:19.9772168Z INFO         | queryConfigs: Host EGL config 0x2b was not added
+2026-11-21T03:05:19.9773015Z INFO         | queryConfigs: Host EGL config 0x2c was not added
+2026-11-21T03:05:19.9773781Z INFO         | queryConfigs: Host EGL config 0x2d was not added
+2026-11-21T03:05:19.9774616Z INFO         | queryConfigs: Host EGL config 0x2e was not added
+2026-11-21T03:05:19.9775646Z INFO         | queryConfigs: Host EGL config 0x2f was not added
+2026-11-21T03:05:19.9776470Z INFO         | queryConfigs: Host EGL config 0x30 was not added
+2026-11-21T03:05:19.9777228Z INFO         | queryConfigs: Host EGL config 0x31 was not added
+2026-11-21T03:05:19.9778057Z INFO         | queryConfigs: Host EGL config 0x32 was not added
+2026-11-21T03:05:19.9778827Z INFO         | queryConfigs: Host EGL config 0x33 was not added
+2026-11-21T03:05:19.9779645Z INFO         | queryConfigs: Host EGL config 0x35 was not added
+2026-11-21T03:05:19.9780608Z INFO         | queryConfigs: Host EGL config 0x36 was not added
+2026-11-21T03:05:19.9783630Z INFO         | queryConfigs: Host EGL config 0x37 was not added
+2026-11-21T03:05:19.9784601Z INFO         | queryConfigs: Host EGL config 0x38 was not added
+2026-11-21T03:05:19.9785671Z INFO         | queryConfigs: Host EGL config 0x39 was not added
+2026-11-21T03:05:19.9786471Z INFO         | queryConfigs: Host EGL config 0x3a was not added
+2026-11-21T03:05:19.9787320Z INFO         | queryConfigs: Host EGL config 0x3b was not added
+2026-11-21T03:05:19.9788093Z INFO         | queryConfigs: Host EGL config 0x3c was not added
+2026-11-21T03:05:19.9788936Z INFO         | queryConfigs: Host EGL config 0x3d was not added
+2026-11-21T03:05:19.9789701Z INFO         | queryConfigs: Host EGL config 0x3f was not added
+2026-11-21T03:05:19.9790535Z INFO         | queryConfigs: Host EGL config 0x40 was not added
+2026-11-21T03:05:19.9791313Z INFO         | queryConfigs: Host EGL config 0x41 was not added
+2026-11-21T03:05:19.9792165Z INFO         | queryConfigs: Host EGL config 0x42 was not added
+2026-11-21T03:05:19.9792949Z INFO         | queryConfigs: Host EGL config 0x43 was not added
+2026-11-21T03:05:19.9793779Z INFO         | queryConfigs: Host EGL config 0x44 was not added
+2026-11-21T03:05:19.9794546Z INFO         | queryConfigs: Host EGL config 0x45 was not added
+2026-11-21T03:05:19.9795539Z INFO         | queryConfigs: Host EGL config 0x46 was not added
+2026-11-21T03:05:19.9796614Z INFO         | queryConfigs: Host EGL config 0x47 was not added
+2026-11-21T03:05:19.9797382Z INFO         | queryConfigs: Host EGL config 0x48 was not added
+2026-11-21T03:05:19.9798261Z INFO         | queryConfigs: Host EGL config 0x49 was not added
+2026-11-21T03:05:19.9799027Z INFO         | queryConfigs: Host EGL config 0x4a was not added
+2026-11-21T03:05:19.9799838Z INFO         | queryConfigs: Host EGL config 0x4b was not added
+2026-11-21T03:05:19.9800637Z INFO         | queryConfigs: Host EGL config 0x1 was not added
+2026-11-21T03:05:19.9801468Z INFO         | queryConfigs: Host EGL config 0x2 was not added
+2026-11-21T03:05:19.9802245Z INFO         | queryConfigs: Host EGL config 0x3 was not added
+2026-11-21T03:05:19.9803048Z INFO         | queryConfigs: Host EGL config 0x5 was not added
+2026-11-21T03:05:19.9803826Z INFO         | queryConfigs: Host EGL config 0x6 was not added
+2026-11-21T03:05:19.9804626Z INFO         | queryConfigs: Host EGL config 0x7 was not added
+2026-11-21T03:05:19.9805624Z INFO         | queryConfigs: Host EGL config 0x8 was not added
+2026-11-21T03:05:19.9806440Z INFO         | queryConfigs: Host EGL config 0xa was not added
+2026-11-21T03:05:19.9807211Z INFO         | queryConfigs: Host EGL config 0xb was not added
+2026-11-21T03:05:19.9808027Z INFO         | queryConfigs: Host EGL config 0xc was not added
+2026-11-21T03:05:19.9808848Z INFO         | queryConfigs: Host EGL config 0xd was not added
+2026-11-21T03:05:19.9809875Z INFO         | queryConfigs: Host EGL config 0xe was not added
+2026-11-21T03:05:19.9810709Z INFO         | queryConfigs: Host EGL config 0xf was not added
+2026-11-21T03:05:19.9814571Z INFO         | Initializing VkEmulation features:
+2026-11-21T03:05:19.9824719Z INFO         |     glInteropSupported: false
+2026-11-21T03:05:19.9826067Z INFO         |     useDeferredCommands: true
+2026-11-21T03:05:19.9846383Z INFO         |     createResourceWithRequirements: true
+2026-11-21T03:05:19.9855989Z INFO         |     useVulkanComposition: false
+2026-11-21T03:05:19.9869516Z INFO         |     useVulkanNativeSwapchain: false
+2026-11-21T03:05:19.9870271Z INFO         |     enable guestRenderDoc: false
+2026-11-21T03:05:19.9870961Z INFO         |     enable Ycbcr emulation: false
+2026-11-21T03:05:19.9871607Z INFO         |     guestVulkanOnly: false
+2026-11-21T03:05:19.9872226Z INFO         |     useDedicatedAllocations: false
+2026-11-21T03:05:19.9872936Z INFO         |     guestVulkanMaxApiVersion: 1.3.0
+2026-11-21T03:05:19.9873705Z INFO         |     enableProtectedMemoryEmulation: false
+2026-11-21T03:05:19.9876309Z INFO         |     VulkanDisableShaderFloatControls2: disabled ((vk_util::extensionSupported(mDeviceInfo.extensions, VK_KHR_SHADER_FLOAT_CONTROLS_2_EXTENSION_NAME) || mDeviceInfo.physdevProps.apiVersion >= VK_API_VERSION_1_4) && mDeviceInfo.physdevProps.vendorID == 0x1010)
+2026-11-21T03:05:19.9878615Z INFO         | Graphics Adapter Vendor Google (Google Inc.)
+2026-11-21T03:05:19.9879469Z INFO         | Graphics Adapter Android Emulator OpenGL ES Translator (Google SwiftShader)
+2026-11-21T03:05:19.9880593Z INFO         | Graphics API Version OpenGL ES 3.0 (OpenGL ES 3.0 SwiftShader 4.0.0.1)
+2026-11-21T03:05:19.9884861Z INFO         | Graphics API Extensions GL_OES_EGL_sync GL_OES_EGL_image GL_OES_EGL_image_external GL_OES_depth24 GL_OES_depth32 GL_OES_element_index_uint GL_OES_texture_float GL_OES_texture_float_linear GL_OES_compressed_paletted_texture GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth_texture GL_OES_texture_half_float GL_OES_texture_half_float_linear GL_OES_packed_depth_stencil GL_OES_vertex_half_float GL_OES_standard_derivatives GL_OES_texture_npot GL_OES_rgb8_rgba8 GL_EXT_color_buffer_float GL_EXT_color_buffer_half_float GL_EXT_texture_format_BGRA8888 GL_APPLE_texture_format_BGRA8888 
+2026-11-21T03:05:19.9889210Z INFO         | Graphics Device Extensions N/A
+2026-11-21T03:05:19.9889987Z INFO         | Disabling sparse binding feature support
+2026-11-21T03:05:19.9965306Z INFO         | Sending adb public key [QAAAAE/66q5RIzIcrmP7l6YwKBUTSfJEfUBPo5kXepagCu2S6iBjfj0iP29b3hEIfTYE9uvWRl5aq2dPzZjbB7DfwI/JSG0WUvV01rA97GhvaGldw2RxvEauRBRpphZhjj5EinitJB6PJBvQWBpvMDcDgfXcmi6BK5KL+yHD+kJe/HjoJPeqEeyHAQGCyuwElMtWcd1tTqftpi6Smnnn4cs4ovnQw8yuJSNuKqwyhW+CTtkQmwjSXWOvFyn1uRynk38soVMXr5xsP7YAQedzK+jUCitb2NDBYLJ2Q6gm4WO6NC1g+XOOKGIaPrTWelund8daeYn5ZlXQ/AsNU7BvBj7NKf/ZIRaXXS+k3VYVdoVPKOnNA6OlU/2MPheidCj/5HKTxpTtnWDtSJnAcr8M/9JP8q5qJHlFvA/QGdEl726PR4kTLs8K+ivhHAK4mQCeTPRgI/WB/U+CsOK1CKoBVfzA3gV5q7i4wcV0YfzF+6IUIAW8QCYfbGsDTjalWS2Kt9Pws9LtvWsoEJVFdIXcJeovBrto4ZqGOGexVS1Rslm2ZnqdUPIPMkeBRqcsIr+Ix0MU2/H5EcwzfjSzWHcxty4DPYALv+266tcP+X1XvrPH9oOK41X+uwq+9WzRRoDe18EQGGBVKVYDlZ+Ns49QWy21r19evpJrYX2Eq9Mom504kd68rxgwfgEAAQA= runner@unknown]
+2026-11-21T03:05:19.9976027Z INFO         | Userspace boot properties:
+2026-11-21T03:05:19.9977011Z INFO         |   androidboot.boot_devices=pci0000:00/0000:00:03.0 pci0000:00/0000:00:06.0
+2026-11-21T03:05:19.9978036Z INFO         |   androidboot.dalvik.vm.heapsize=576m
+2026-11-21T03:05:19.9978907Z INFO         |   androidboot.debug.hwui.renderer=skiagl
+2026-11-21T03:05:19.9979759Z INFO         |   androidboot.debug.sf.nobootanimation=1
+2026-11-21T03:05:19.9980547Z INFO         |   androidboot.hardware=ranchu
+2026-11-21T03:05:19.9981316Z INFO         |   androidboot.hardware.gltransport=pipe
+2026-11-21T03:05:19.9982143Z INFO         |   androidboot.hardware.vulkan=ranchu
+2026-11-21T03:05:19.9982896Z INFO         |   androidboot.logcat=*:V
+2026-11-21T03:05:19.9983631Z INFO         |   androidboot.opengles.version=196608
+2026-11-21T03:05:19.9984685Z INFO         |   androidboot.qemu=1
+2026-11-21T03:05:19.9992264Z INFO         |   androidboot.qemu.adb.pubkey=QAAAAE/66q5RIzIcrmP7l6YwKBUTSfJEfUBPo5kXepagCu2S6iBjfj0iP29b3hEIfTYE9uvWRl5aq2dPzZjbB7DfwI/JSG0WUvV01rA97GhvaGldw2RxvEauRBRpphZhjj5EinitJB6PJBvQWBpvMDcDgfXcmi6BK5KL+yHD+kJe/HjoJPeqEeyHAQGCyuwElMtWcd1tTqftpi6Smnnn4cs4ovnQw8yuJSNuKqwyhW+CTtkQmwjSXWOvFyn1uRynk38soVMXr5xsP7YAQedzK+jUCitb2NDBYLJ2Q6gm4WO6NC1g+XOOKGIaPrTWelund8daeYn5ZlXQ/AsNU7BvBj7NKf/ZIRaXXS+k3VYVdoVPKOnNA6OlU/2MPheidCj/5HKTxpTtnWDtSJnAcr8M/9JP8q5qJHlFvA/QGdEl726PR4kTLs8K+ivhHAK4mQCeTPRgI/WB/U+CsOK1CKoBVfzA3gV5q7i4wcV0YfzF+6IUIAW8QCYfbGsDTjalWS2Kt9Pws9LtvWsoEJVFdIXcJeovBrto4ZqGOGexVS1Rslm2ZnqdUPIPMkeBRqcsIr+Ix0MU2/H5EcwzfjSzWHcxty4DPYALv+266tcP+X1XvrPH9oOK41X+uwq+9WzRRoDe18EQGGBVKVYDlZ+Ns49QWy21r19evpJrYX2Eq9Mom504kd68rxgwfgEAAQA= runner@unknown
+2026-11-21T03:05:19.9999667Z INFO         |   androidboot.qemu.avd_name=test
+2026-11-21T03:05:20.0000579Z INFO         |   androidboot.qemu.camera_hq_edge_processing=0
+2026-11-21T03:05:20.0001484Z INFO         |   androidboot.qemu.camera_protocol_ver=1
+2026-11-21T03:05:20.0002396Z INFO         |   androidboot.qemu.cpuvulkan.version=4206592
+2026-11-21T03:05:20.0003305Z INFO         |   androidboot.qemu.gltransport.drawFlushInterval=800
+2026-11-21T03:05:20.0004121Z INFO         |   androidboot.qemu.gltransport.name=pipe
+2026-11-21T03:05:20.0004897Z INFO         |   androidboot.qemu.hwcodec.avcdec=2
+2026-11-21T03:05:20.0006050Z INFO         |   androidboot.qemu.hwcodec.hevcdec=2
+2026-11-21T03:05:20.0006960Z INFO         |   androidboot.qemu.hwcodec.vpxdec=2
+2026-11-21T03:05:20.0007849Z INFO         |   androidboot.qemu.settings.system.screen_off_timeout=2147483647
+2026-11-21T03:05:20.0008818Z INFO         |   androidboot.qemu.skin=1080x2400
+2026-11-21T03:05:20.0009602Z INFO         |   androidboot.qemu.virtiowifi=1
+2026-11-21T03:05:20.0010344Z INFO         |   androidboot.qemu.vsync=60
+2026-11-21T03:05:20.0011070Z INFO         |   androidboot.serialno=EMULATOR37X3X10X0
+2026-11-21T03:05:20.0012223Z INFO         |   androidboot.vbmeta.digest=8bee4f6105b6acd7de887b1ee6629ab07066df02ee9bbca07663adffdad97fc1
+2026-11-21T03:05:20.0013531Z INFO         |   androidboot.vbmeta.hash_alg=sha256
+2026-11-21T03:05:20.0021258Z INFO         |   androidboot.vbmeta.size=6656
+2026-11-21T03:05:20.0022028Z INFO         |   androidboot.veritymode=enforcing
+2026-11-21T03:05:20.0341564Z WARNING: cannnot unmap ptr 0x7fb4d5e01000 as it is in the protected range from 0x7fb435e00000 to 0x7fb4d6000000
+2026-11-21T03:05:20.0941603Z INFO         | Monitoring duration of emulator setup.
+2026-11-21T03:05:21.0728656Z INFO         | Activated packet streamer for bluetooth emulation
+2026-11-21T03:05:21.0746767Z INFO         | Successfully initialized netsim WiFi
+2026-11-21T03:05:21.0802062Z INFO         | Setting display: 0 configuration to: 1080x2400, dpi: 420x420 
+2026-11-21T03:05:21.0816361Z INFO         | setDisplayActiveConfig: id:0, 1080x2400
+2026-11-21T03:05:21.0817541Z INFO         | emulatorSetupEnvironment: Environment scene is not required
+2026-11-21T03:05:21.0892124Z USER_INFO    | Emulator is performing a full startup. This may take upto two minutes, or more.
+2026-11-21T03:05:21.0911963Z WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+2026-11-21T03:05:21.3048634Z WARNING      | Failed to process .ini file /home/runner/.android/emu-update-last-check.ini for reading.
+2026-11-21T03:05:29.4976556Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:29.5015795Z * daemon not running; starting now at tcp:5037
+2026-11-21T03:05:29.5072546Z * daemon started successfully
+2026-11-21T03:05:29.5087933Z The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+2026-11-21T03:05:29.5088872Z adb: device offline
+2026-11-21T03:05:31.5125636Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:31.5164231Z adb: device offline
+2026-11-21T03:05:31.5170122Z The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+2026-11-21T03:05:33.5246710Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:33.5346269Z adb: device offline
+2026-11-21T03:05:33.5347272Z The process '/usr/local/lib/android/sdk/platform-tools/adb' failed with exit code 1
+2026-11-21T03:05:35.5438284Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:35.6436180Z 
+2026-11-21T03:05:37.6548633Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:37.7192895Z 
+2026-11-21T03:05:39.7290724Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:39.7701722Z 
+2026-11-21T03:05:41.7807985Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:41.8255499Z 
+2026-11-21T03:05:43.8356498Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:43.9151112Z 
+2026-11-21T03:05:45.9264765Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:45.9950271Z 
+2026-11-21T03:05:48.0066264Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:48.0712917Z 
+2026-11-21T03:05:50.0806634Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:50.1465947Z 
+2026-11-21T03:05:52.1727280Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:52.2495837Z 
+2026-11-21T03:05:54.2258185Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:54.3112421Z 
+2026-11-21T03:05:56.3287535Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:56.3711632Z 
+2026-11-21T03:05:58.3817372Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:05:58.4505626Z 
+2026-11-21T03:06:00.4586647Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:06:00.6356690Z 
+2026-11-21T03:06:02.6425467Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed
+2026-11-21T03:06:02.6729455Z 1
+2026-11-21T03:06:02.6732771Z Emulator booted.
+2026-11-21T03:06:02.6781781Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell input keyevent 82
+2026-11-21T03:06:02.7960636Z Disabling animations.
+2026-11-21T03:06:02.8031228Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global window_animation_scale 0.0
+2026-11-21T03:06:03.4046984Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global transition_animation_scale 0.0
+2026-11-21T03:06:03.4637300Z INFO         | Boot completed in 43932 ms
+2026-11-21T03:06:03.4675966Z INFO         | Increasing screen off timeout, logcat buffer size to 2M.
+2026-11-21T03:06:03.6947236Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 shell settings put global animator_duration_scale 0.0
+2026-11-21T03:06:03.8737201Z ##[endgroup]
+2026-11-21T03:06:03.8788415Z [command]/usr/bin/sh -c ls -la apk/
+2026-11-21T03:06:03.8896101Z total 23752
+2026-11-21T03:06:03.8915680Z drwxr-xr-x 2 runner runner     4096 Nov 21 03:04 .
+2026-11-21T03:06:03.8923434Z drwxr-xr-x 3 runner runner     4096 Nov 21 03:04 ..
+2026-11-21T03:06:03.8926150Z -rw-r--r-- 1 runner runner   685757 Nov 21 03:04 app-release-androidTest.apk
+2026-11-21T03:06:03.8927326Z -rw-r--r-- 1 runner runner 23622320 Nov 21 03:04 app-release-unsigned.apk
+2026-11-21T03:06:03.8976974Z [command]/usr/bin/sh -c APP_APK=$(ls apk/app-release*.apk | grep -iv androidtest | head -1)
+2026-11-21T03:06:03.9163487Z [command]/usr/bin/sh -c TEST_APK=$(ls apk/*androidTest*.apk | head -1)
+2026-11-21T03:06:03.9312747Z [command]/usr/bin/sh -c APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+2026-11-21T03:06:03.9486750Z [command]/usr/bin/sh -c keytool -genkeypair -keystore ci-test.keystore -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
+2026-11-21T03:06:06.0806561Z Generating 2,048 bit RSA key pair and self-signed certificate (SHA256withRSA) with a validity of 1 days
+2026-11-21T03:06:06.0830017Z 	for: CN=CI
+2026-11-21T03:06:07.4137137Z [command]/usr/bin/sh -c "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$APP_APK"
+2026-11-21T03:06:07.4238536Z /usr/bin/sh: 1: : Permission denied
+2026-11-21T03:06:07.4476026Z ##[error]The process '/usr/bin/sh' failed with exit code 127
+2026-11-21T03:06:07.4540323Z ##[group]Terminate Emulator
+2026-11-21T03:06:07.4571802Z [command]/usr/local/lib/android/sdk/platform-tools/adb -s emulator-5554 emu kill
+2026-11-21T03:06:07.4615665Z OK: killing emulator, bye bye
+2026-11-21T03:06:07.4635462Z OK
+2026-11-21T03:06:07.4676695Z INFO         | Wait for emulator (pid 2328) 20 seconds to shutdown gracefully before kill;you can set environment variable ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL(in seconds) to change the default value (20 seconds)
+2026-11-21T03:06:07.4705302Z 
+2026-11-21T03:06:07.4736135Z ##[endgroup]
+2026-11-21T03:06:07.5060181Z USER_INFO    | Snapshots have been disabled by the user, save request is ignored.
+2026-11-21T03:06:07.5062315Z INFO         | Saving snapshot 'default_boot' took 0 ms
+2026-11-21T03:06:08.1313231Z WARNING      | Emulator client has not yet been configured.. Call configure me first!
+2026-11-21T03:06:08.1477724Z INFO         | removeAll
+2026-11-21T03:06:08.1979036Z WARNING      | Netsim Wifi dns:///localhost:45509 is gone due to Stream removed (CANCELLED)
+2026-11-21T03:06:09.2315912Z ##[group]Run actions/upload-artifact@v4
+2026-11-21T03:06:09.2316250Z with:
+2026-11-21T03:06:09.2316477Z   name: finvault-emulator-logcat
+2026-11-21T03:06:09.2316737Z   path: logcat.txt
+2026-11-21T03:06:09.2316957Z   if-no-files-found: ignore
+2026-11-21T03:06:09.2317203Z   compression-level: 6
+2026-11-21T03:06:09.2317424Z   overwrite: false
+2026-11-21T03:06:09.2317875Z   include-hidden-files: false
+2026-11-21T03:06:09.2318118Z env:
+2026-11-21T03:06:09.2318334Z   ANDROID_AVD_HOME: /home/runner/.android/avd
+2026-11-21T03:06:09.2318628Z ##[endgroup]
+2026-11-21T03:06:09.4305847Z (node:2612) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T03:06:09.4307459Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T03:06:09.4327210Z No files were found with the provided path: logcat.txt. No artifacts will be uploaded.
+2026-11-21T03:06:09.4654896Z Cleaning up orphan processes
+2026-11-21T03:06:09.5399901Z Terminate orphan process: pid (2469) (adb)
+2026-11-21T03:06:09.5496347Z Terminate orphan process: pid (2605) (emulator)
+2026-11-21T03:06:09.5589884Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/download-artifact@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

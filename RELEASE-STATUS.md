@@ -59,3 +59,14 @@ Evidence still MISSING (do not treat v0.3.3 as tested):
 ## Hold and CI policy
 - FinFolio remains fully held: no edits, no builds.
 - All workflows in this repo are manual-dispatch only, and every Actions run needs explicit per-run approval.
+
+## 2026-11-21 — run 44858207668 (emulator exit 127, third wiring failure)
+- Build job GREEN: 61/61 unit tests, strict screenshot gate, all artifacts including `finvault-release-apk` (the glob fix from run 44856847608 verified working; app-release-unsigned.apk and app-release-androidTest.apk both landed in apk/).
+- Emulator job FAILED at the re-sign step: `/usr/bin/sh: 1: : Permission denied`, exit 127, empty `$APKSIGNER`. Root cause: reactivecircus/android-emulator-runner executes a multi-line `script:` block LINE BY LINE in separate `sh -c` shells, so `APKSIGNER=$(...)` assigned on one line was gone on the next. Zero instrumented tests executed (third consecutive run where the gate never ran, all CI wiring, never app code or tests).
+- Fix (de29641's successor): whole flow moved to checked-in POSIX script `scripts/ci-instrument.sh`, invoked as ONE line (`script: sh scripts/ci-instrument.sh`), with `set -eu` plus fail-fast guards for empty APK paths and a missing/non-executable apksigner (`${ANDROID_HOME:-/usr/local/lib/android/sdk}` fallback). Local `sh -n` and YAML parse verified. Log preserved at docs/ci-logs/run-44858207668-emulator-exit127.log.
+- No further run dispatched: the user's fourth run approval is consumed; a fresh approval is required.
+
+## Next-phase requirements (user voice note 2026-11-21, scoped LATER, not in the active build)
+- Interop migration: import polish for 1Password/Bitwarden/Dashlane/NordPass (current: Bitwarden JSON/CSV, 1Password 1PUX/CSV, Dashlane CSV zip, NordPass CSV; logins/cards/notes-as-login/IDs; TOTP into notes; no attachments; no parser tests yet).
+- Unencrypted CSV export to other apps (current: .fvbak is native-only; no export-to-other-apps). Sensitive: needs explicit user-facing warnings and confirmation UX when built.
+- Pending user decisions: auto-backup credential custody; Drive backup (Google Cloud OAuth client for app.finman + release cert, user account work); on-device verification of the backup candidate.
