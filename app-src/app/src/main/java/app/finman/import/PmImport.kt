@@ -45,7 +45,7 @@ fun parsePmExport(displayName: String, bytes: ByteArray): PmImportDraft {
     if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
         return parseZipExport(displayName, bytes)
     }
-    val text = bytes.toString(Charsets.UTF_8).trimStart()
+    val text = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trimStart()
     return when {
         text.startsWith("{") -> parseBitwardenJson(displayName, text)
         else -> parseCsvExport(displayName, text)
@@ -391,9 +391,17 @@ private fun parseBitwardenCsv(header: List<String>, rows: List<List<String>>): P
 // ---------- NordPass CSV ----------
 
 private fun parseMmYy(raw: String): Pair<Int, Int> {
-    val parts = raw.trim().split("/")
-    val month = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..12 } ?: 1
-    val yearRaw = parts.getOrNull(1)?.toIntOrNull()
+    val t = raw.trim()
+    // "YYYY-MM" (year first), "MM/YY", "MM/YYYY", "MM-YY", "MMYY".
+    val ym = Regex("""^(\d{4})[-/](\d{1,2})$""").matchEntire(t)
+    if (ym != null) {
+        val m = ym.groupValues[2].toInt()
+        if (m in 1..12) return m to ym.groupValues[1].toInt()
+    }
+    val compact = Regex("""^(\d{2})(\d{2})$""").matchEntire(t)
+    val parts = if (compact != null) listOf(compact.groupValues[1], compact.groupValues[2]) else t.split("/", "-")
+    val month = parts.getOrNull(0)?.trim()?.toIntOrNull()?.takeIf { it in 1..12 } ?: 1
+    val yearRaw = parts.getOrNull(1)?.trim()?.toIntOrNull()
     val year = when {
         yearRaw == null -> 2000
         yearRaw < 100 -> 2000 + yearRaw
