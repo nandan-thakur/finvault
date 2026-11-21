@@ -49,3 +49,28 @@
 # may be absent from the androidTest R8 input; the real app classpath carries
 # them via guava (google-api-client), this is a safety belt only.
 -dontwarn com.google.errorprone.annotations.**
+
+# --- kotlin-stdlib / coroutines for the instrumented test runtime (run 44871557422 crash) ---
+# Root cause, settled by a local AGP 8.6.0 mini-reproduction (21 Nov 2026):
+# for the androidTest R8 invocation AGP passes dependencies shared with the
+# app (kotlin-stdlib, kotlinx-coroutines, androidx.core, ...) as LIBRARY
+# inputs, not program inputs. The test APK is expected to resolve them from
+# the app dex at runtime (the instrumentation classloader delegates to the
+# app APK - the delegation path already proven by androidx.tracing in run
+# 44870091237). Evidence from the repro's merged config
+# (outputs/mapping/releaseAndroidTest/configuration.txt): the
+# testProguardFiles -dontshrink WAS consumed, AGP even injects its own
+# universal "-keep class * {*;}" for the test APK, and seeds.txt still
+# contains ZERO kotlin classes while junit/hamcrest are fully seeded - keep
+# rules cannot retain what was never an input. The CI crash on kotlin.LazyKt
+# (referenced by androidx.test's Kotlin-compiled TestDirCalculator, unused by
+# app code so stripped from the app dex by full-mode R8) follows exactly.
+# Test-side keeps (0d5de62, ec29ce6) could never have fixed this.
+# Fix validated end-to-end in the same repro: adding this keep to the APP
+# rules puts kotlin.LazyKt (plus 996 other kotlin classes) into the app dex.
+# kotlinx.coroutines is kept for the same reason: the androidTest sources
+# import kotlinx.coroutines.runBlocking while app code only touches
+# suspend/launch paths, so runBlocking would be stripped from the app dex
+# the same way LazyKt was.
+-keep class kotlin.** { *; }
+-keep class kotlinx.coroutines.** { *; }

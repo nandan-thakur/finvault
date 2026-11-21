@@ -172,3 +172,21 @@ Fresh 2GB sandbox, clean toolchain (Temurin 17.0.21, cmdline-tools, platform 35,
 - Emulator job FAILED with the IDENTICAL crash: NoClassDefFoundError Lkotlin/LazyKt; at runner startup, zero tests executed. Root cause of the failed fix: R8 FULL MODE (default since AGP 8) IGNORES -dontshrink/-dontoptimize, so proguard-test.pro v1 changed nothing (test APK still ~689KB, LazyKt absent - dexdump-verified on the run's actual artifact).
 - Corrected fix committed after the run: proguard-test.pro now uses the universal keep (-keep class ** { *; }) which full mode honors - the full-mode-safe equivalent of no-shrink for the never-shipped test APK. NOT build-validated locally (test-APK R8 depends on the app R8, which OOMs the 2GB sandbox). Next run is the check.
 - Remote HEAD after this record: see git log. A third run needs a FRESH user approval; none outstanding.
+
+## 2026-11-21 ~11:30 IST — R8 packaging audit + root-cause fix (app-side kotlin keeps), no CI run
+
+Main asked for an authoritative audit before any further run: whether the LazyKt fix actually reaches R8, and separating observed evidence from hypothesis. Audited locally with a minimal AGP 8.6.0 reproduction project (testBuildType=release, minify on, androidx.test androidTest deps, same proguard setup shape). Results:
+
+SETTLED (observed, artifact-level):
+1. The two CI test APKs (runs 44870091237 with -dontshrink, 44871557422 with universal -keep in testProguardFiles) are MD5-identical, 871 classes — test-side rule changes had zero effect.
+2. In the repro, the merged R8 config for the test APK (outputs/mapping/releaseAndroidTest/configuration.txt) PROVES testProguardFiles content is consumed: -dontshrink appears verbatim, and AGP additionally injects its own universal "-keep class * {*;} / -keep interface / -keep enum" for the test APK.
+3. seeds.txt from that run: 594 KB of seeds (dontshrink active), junit (2277) and hamcrest (355) fully seeded, but ZERO kotlin.* and ZERO androidx.core.* classes. Keep rules cannot retain classes that are not program inputs.
+4. Conclusion: AGP passes app-shared dependencies (kotlin-stdlib, kotlinx-coroutines, androidx.core) to the androidTest R8 task as LIBRARY inputs only; androidTest-only deps (junit, hamcrest, coroutines-when-not-an-app-dep) are program inputs. The test APK relies on the app dex for shared classes at runtime (instrumentation classloader delegation — the path already proven working for androidx.tracing in run 44870091237).
+5. The "R8 full mode ignores -dontshrink" hypothesis is RETRACTED as the explanation here: dontshrink demonstrably worked (everything on the program classpath was seeded). kotlin-stdlib was simply never on it. My earlier commit message in ec29ce6 asserting full mode ignores dontshrink was wrong.
+
+FIX (validated end-to-end in the same repro, committed in this change):
+- App-side keeps in app/proguard-rules.pro: `-keep class kotlin.** { *; }` and `-keep class kotlinx.coroutines.** { *; }`.
+- Validation: adding the kotlin keep to the repro's APP rules produced an app dex defining kotlin.LazyKt (1 hit) and 997 kotlin classes total. The coroutines keep pre-empts the identical failure mode for kotlinx.coroutines.runBlocking, which the androidTest sources import while app code never references it directly.
+- The test-side proguard-test.pro (ec29ce6 v2) is left in place; harmless and consistent with AGP's own injected universal keep.
+
+Caveat honestly stated: this proves the mechanism and the fix at packaging level. Only a CI emulator run can prove the 4 gated instrumented tests pass on the exact candidate SHA; residual risk of another app-shared class being referenced only by test code cannot be ruled out to zero, though kotlin.** + kotlinx.coroutines.** cover every kotlin/kotlinx import in the androidTest sources (audit: only kotlinx.coroutines.runBlocking besides androidx.test internals).
