@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -72,9 +73,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import app.finman.autofill.AutofillSession
 import app.finman.autofill.isAutofillEnabled
+import app.finman.backup.AutoBackupConfig
+import app.finman.backup.AutoBackupWorker
 import app.finman.backup.BackupFiles
 import app.finman.backup.BackupStatus
 import app.finman.data.FinManDatabase
+import app.finman.security.AutoBackupKey
 import app.finman.security.PinManager
 import app.finman.ui.backup.BackupSection
 import app.finman.ui.settings.CsvExportSection
@@ -510,6 +514,9 @@ fun SecurityScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
                 },
             )
         }
+
+        SectionTitle("Automatic backup", modifier = Modifier.padding(top = FinSpacing.xl))
+        AutoBackupSecuritySection()
 
         SectionTitle("Session", modifier = Modifier.padding(top = FinSpacing.xl))
         LockNowButton(onLock = onLock)
@@ -1161,6 +1168,293 @@ fun AboutScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
                 )
             },
             confirmButton = { TextButton(onClick = { showLicences = false }) { Text("Close") } },
+        )
+    }
+}
+
+
+/* ================= Automatic backup ================= */
+
+private enum class KeyStep { NONE, SHOW }
+
+@Composable
+private fun AutoBackupSecuritySection() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var config by remember { mutableStateOf(AutoBackupConfig.get(context)) }
+    var keyReady by remember { mutableStateOf(AutoBackupKey.exists(context)) }
+    var lastSuccess by remember { mutableStateOf(AutoBackupConfig.lastSuccess(context)) }
+    var lastFailure by remember { mutableStateOf(AutoBackupConfig.lastFailure(context)) }
+    var keyStep by remember { mutableStateOf(KeyStep.NONE) }
+    var pendingKey by remember { mutableStateOf<String?>(null) }
+    var savedConfirmed by remember { mutableStateOf(false) }
+    var enableAfterKey by remember { mutableStateOf(false) }
+    var freqDialog by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+
+    fun refresh() {
+        config = AutoBackupConfig.get(context)
+        keyReady = AutoBackupKey.exists(context)
+        lastSuccess = AutoBackupConfig.lastSuccess(context)
+        lastFailure = AutoBackupConfig.lastFailure(context)
+    }
+    OnResumeEffect { refresh() }
+
+    fun startKeyStep(thenEnable: Boolean) {
+        pendingKey = AutoBackupKey.generate()
+        savedConfirmed = false
+        enableAfterKey = thenEnable
+        keyStep = KeyStep.SHOW
+    }
+
+    fun enableNow() {
+        AutoBackupConfig.setEnabled(context, true)
+        AutoBackupWorker.schedule(context)
+        refresh()
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+            AutoBackupConfig.setFolder(context, uri.toString())
+            message = null
+            refresh()
+            if (!AutoBackupKey.exists(context)) startKeyStep(thenEnable = true)
+            else if (!config.enabled) enableNow()
+        } catch (e: Exception) {
+            message = "Couldn't keep access to that folder. Pick a different one."
+        }
+    }
+
+    ListCard {
+        ItemRow(
+            onClick = null,
+            title = { RowTitle("Back up automatically") },
+            subtitle = {
+                RowSubtitle(
+                    if (config.enabled) "On. Encrypted backups saved to your folder."
+                    else "Off. Saves an encrypted backup to a folder you choose.",
+                )
+            },
+            trailing = {
+                FreshSwitch(
+                    checked = config.enabled,
+                    onCheckedChange = { on ->
+                        if (!on) {
+                            AutoBackupConfig.setEnabled(context, false)
+                            AutoBackupWorker.cancel(context)
+                            refresh()
+                        } else if (config.folderUri == null) {
+                            folderPicker.launch(null)
+                        } else if (!keyReady) {
+                            startKeyStep(thenEnable = true)
+                        } else {
+                            enableNow()
+                        }
+                    },
+                )
+            },
+        )
+        if (config.folderUri != null) {
+            RowDivider()
+            ItemRow(
+                onClick = { folderPicker.launch(null) },
+                title = { RowTitle("Backup folder") },
+                subtitle = {
+                    RowSubtitle(
+                        Uri.parse(config.folderUri).lastPathSegment?.substringAfterLast(':')
+                            ?.ifBlank { null } ?: "Selected folder",
+                    )
+                },
+                trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2()) },
+            )
+            RowDivider()
+            ItemRow(
+                onClick = { freqDialog = true },
+                title = { RowTitle("How often") },
+                subtitle = { RowSubtitle("Android decides the exact moment, so it runs around the time you pick") },
+                trailing = {
+                    Text(
+                        if (config.frequency == AutoBackupConfig.Frequency.DAILY) "Daily" else "Weekly",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ink2(),
+                    )
+                },
+            )
+            RowDivider()
+            ItemRow(
+                onClick = {
+                    android.app.TimePickerDialog(
+                        context,
+                        { _, h, m ->
+                            AutoBackupConfig.setTime(context, h, m)
+                            if (config.enabled) AutoBackupWorker.schedule(context)
+                            refresh()
+                        },
+                        config.hour, config.minute, true,
+                    ).show()
+                },
+                title = { RowTitle("Around what time") },
+                subtitle = { RowSubtitle("Not exact. Your phone may run it later.") },
+                trailing = {
+                    Text(
+                        "%02d:%02d".format(config.hour, config.minute),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = ink2(),
+                    )
+                },
+            )
+            RowDivider()
+            ItemRow(
+                onClick = {
+                    if (!working) {
+                        if (!keyReady) {
+                            startKeyStep(thenEnable = false)
+                        } else {
+                            working = true
+                            message = "Backing up..."
+                            scope.launch {
+                                message = try {
+                                    AutoBackupWorker.runNow(context)
+                                } catch (e: Exception) {
+                                    AutoBackupConfig.recordFailure(context, e.message ?: "Backup failed.")
+                                    "Backup failed: ${e.message ?: "unknown error"}"
+                                }
+                                working = false
+                                refresh()
+                            }
+                        }
+                    }
+                },
+                title = { RowTitle("Back up now") },
+                subtitle = { RowSubtitle("Runs the same backup right away") },
+                trailing = {
+                    if (working) CircularProgressIndicator(color = emerald(), modifier = Modifier.size(20.dp))
+                    else Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2())
+                },
+            )
+            RowDivider()
+            ItemRow(
+                onClick = { startKeyStep(thenEnable = false) },
+                title = { RowTitle("Create a new recovery key") },
+                subtitle = { RowSubtitle("Only affects backups made after you replace it") },
+                trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2()) },
+            )
+        }
+        RowDivider()
+        ItemRow(
+            onClick = null,
+            title = { RowTitle("Last successful backup") },
+            subtitle = {
+                RowSubtitle(lastSuccess?.let { formatBackupDate(it.at) } ?: "None yet")
+            },
+        )
+        RowDivider()
+        ItemRow(
+            onClick = null,
+            title = { RowTitle("Last failed attempt") },
+            subtitle = {
+                Text(
+                    lastFailure?.let { "${formatBackupDate(it.at)}: ${it.message ?: "Backup failed."}" } ?: "None",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (lastFailure != null) nudgeText() else ink2(),
+                )
+            },
+        )
+    }
+    message?.let {
+        Spacer(Modifier.height(FinSpacing.md))
+        Text(it, style = MaterialTheme.typography.bodyMedium, color = ink2())
+    }
+    Spacer(Modifier.height(FinSpacing.lg))
+    InfoNote(
+        "Backups are encrypted with a recovery key shown once in this app. Keep that key somewhere safe: " +
+            "you need it to restore on a new phone. Old backups are never deleted by the app.",
+    )
+
+    if (freqDialog) {
+        AlertDialog(
+            onDismissRequest = { freqDialog = false },
+            title = { Text("How often") },
+            text = { Text("Pick how often to save a backup.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    AutoBackupConfig.setFrequency(context, AutoBackupConfig.Frequency.DAILY)
+                    if (config.enabled) AutoBackupWorker.schedule(context)
+                    refresh(); freqDialog = false
+                }) { Text("Daily") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    AutoBackupConfig.setFrequency(context, AutoBackupConfig.Frequency.WEEKLY)
+                    if (config.enabled) AutoBackupWorker.schedule(context)
+                    refresh(); freqDialog = false
+                }) { Text("Weekly") }
+            },
+        )
+    }
+
+    val shownKey = pendingKey
+    if (keyStep == KeyStep.SHOW && shownKey != null) {
+        AlertDialog(
+            onDismissRequest = { },
+            title = { Text("Your recovery key") },
+            text = {
+                Column {
+                    Text(
+                        "This key restores your automatic backups on any phone. It is shown only now. " +
+                            "Write it down or store it in a safe place.",
+                    )
+                    Spacer(Modifier.height(FinSpacing.md))
+                    Text(
+                        shownKey,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontFamily = FinMonoFamily,
+                        color = ink(),
+                    )
+                    Spacer(Modifier.height(FinSpacing.md))
+                    Row(
+                        Modifier.clickable { savedConfirmed = !savedConfirmed },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = savedConfirmed, onCheckedChange = { savedConfirmed = it })
+                        Text("I have saved this key")
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = savedConfirmed,
+                    onClick = {
+                        try {
+                            AutoBackupKey.store(context, shownKey)
+                            pendingKey = null
+                            keyStep = KeyStep.NONE
+                            message = null
+                            if (enableAfterKey && config.folderUri != null) enableNow() else refresh()
+                        } catch (e: Exception) {
+                            message = "Couldn't save the key on this phone. Automatic backup stays off."
+                            pendingKey = null
+                            keyStep = KeyStep.NONE
+                            refresh()
+                        }
+                    },
+                ) { Text("Continue") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    pendingKey = null
+                    keyStep = KeyStep.NONE
+                    refresh()
+                }) { Text("Cancel") }
+            },
         )
     }
 }
