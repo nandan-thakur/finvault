@@ -600,15 +600,16 @@ class FreshScreenshotTest {
         captureDialog("fresh_autobackup_key_dialog")
     }
 
+    /**
+     * Inline fields only. The surrounding dialog window could not be
+     * captured: a focused text field inside a Robolectric dialog never
+     * idles (cursor blink), so the window itself stays unverified here.
+     */
     @Test
-    fun document_meta_dialog() {
+    fun document_meta_fields() {
         assumeRecording()
         themed {
-            app.finman.ui.fresh.DocumentMetaDialog(
-                title = "Add document",
-                onSave = {},
-                onCancel = {},
-            ) {
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
                 app.finman.ui.fresh.DocumentMetaFields(
                     name = "Blood test.pdf", onNameChange = {},
                     category = "Medical report", onCategoryChange = {},
@@ -618,7 +619,7 @@ class FreshScreenshotTest {
                 )
             }
         }
-        captureDialog("fresh_document_meta_dialog")
+        captureVerified("fresh_document_meta_fields")
     }
 
     @Test
