@@ -8,28 +8,38 @@ import android.os.Looper
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import app.finman.nfc.EmvReader
 import app.finman.ui.scan.CardScanResult
 
 /**
  * Foreground-bounded EMV auto-read effect: while the calling composable is
- * visible, reader mode is active on the hosting activity and a tapped
- * contactless payment card is read (PAN + expiry) and delivered to
- * [onRead]. The radio is released on dispose, so it is never held in the
- * background. Status strings for an inline hint row go to [onStatus];
- * a null status hides the hint (e.g. no NFC hardware).
+ * visible AND its lifecycle is RESUMED, reader mode is active on the hosting
+ * activity; a tapped contactless payment card is read (PAN + expiry) and
+ * delivered to [onRead], which returns whether it applied the values (the
+ * status line reflects either outcome). Reader mode is disabled on ON_PAUSE
+ * and on dispose,
+ * so the radio is never held in the background or after leaving the screen.
  *
- * Extracted from the standalone NfcReadScreen flow; flags and reader logic
- * are identical to that proven path. EMV never exposes the CVV.
+ * Status strings for an inline hint row go to [onStatus]; a null status
+ * hides the hint (e.g. no NFC hardware). No retry loop exists: a read
+ * happens only when a tag physically enters the field. Nothing is logged.
+ *
+ * Uses the same IsoDep + EmvReader path and reader-mode flags as the
+ * (itself not yet device-validated) NfcReadScreen. EMV never exposes the
+ * CVV; the holder name is not guessed.
  */
 @Composable
 fun NfcAutoReadEffect(
-    onRead: (CardScanResult) -> Unit,
+    onRead: (CardScanResult) -> Boolean,
     onStatus: (String?) -> Unit,
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
-    DisposableEffect(activity) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(activity, lifecycleOwner) {
         if (activity == null) {
             onStatus(null)
             return@DisposableEffect onDispose {}
@@ -44,7 +54,8 @@ fun NfcAutoReadEffect(
             return@DisposableEffect onDispose {}
         }
         val mainHandler = Handler(Looper.getMainLooper())
-        onStatus("Tap a contactless card to fill the number and expiry.")
+        var readerActive = false
+
         val callback = NfcAdapter.ReaderCallback { tag ->
             val isoDep = IsoDep.get(tag) ?: return@ReaderCallback
             mainHandler.post { onStatus("Reading card…") }
@@ -53,15 +64,21 @@ fun NfcAutoReadEffect(
                 val data = EmvReader.readCard(isoDep, trace)
                 mainHandler.post {
                     if (data != null) {
-                        onRead(
+                        val applied = onRead(
                             CardScanResult(
                                 pan = data.pan,
                                 expiryMonth = data.expiryMonth,
                                 expiryYear = data.expiryYear,
-                                holderName = "", // EMV path does not return a holder name today
+                                holderName = "",
                             ),
                         )
-                        onStatus("Card read - check the details, then enter the CVV.")
+                        onStatus(
+                            if (applied) {
+                                "Card read - check the details, then enter the CVV."
+                            } else {
+                                "Card read, but the number field has your own entry - clear it first to replace."
+                            },
+                        )
                     } else {
                         onStatus("Couldn't read this card - hold it steady and try again.")
                     }
@@ -70,16 +87,45 @@ fun NfcAutoReadEffect(
                 mainHandler.post { onStatus("Read failed - hold the card steady and try again.") }
             }
         }
-        runCatching {
-            adapter.enableReaderMode(
-                activity,
-                callback,
-                NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
-                null,
-            )
+
+        fun enable() {
+            if (readerActive) return
+            runCatching {
+                adapter.enableReaderMode(
+                    activity,
+                    callback,
+                    NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_SKIP_NDEF_CHECK,
+                    null,
+                )
+                readerActive = true
+                onStatus("Tap a contactless card to fill the number and expiry.")
+            }
         }
-        onDispose {
+
+        fun disable() {
+            if (!readerActive) return
+            readerActive = false
             runCatching { adapter.disableReaderMode(activity) }
+        }
+
+        // Reader mode follows the lifecycle: ON_RESUME enables, ON_PAUSE
+        // disables. enableReaderMode alone only guarantees foreground
+        // delivery; pausing explicitly keeps the radio clearly ours.
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> enable()
+                Lifecycle.Event.ON_PAUSE -> disable()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            enable()
+        }
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            disable()
         }
     }
 }

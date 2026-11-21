@@ -235,3 +235,58 @@ private fun onePasswordCsv(data: CsvExportData): String {
     }
     return rows.joinToString("\r\n")
 }
+
+/**
+ * Human-readable caveats for the confirmation dialog: exactly what the
+ * chosen target will NOT carry natively, BEFORE anything is written.
+ * Documents are always excluded (binary files stay in FinVault).
+ */
+fun targetCaveats(target: CsvTarget, data: CsvExportData): List<String> {
+    val out = mutableListOf<String>()
+    when (target) {
+        CsvTarget.BITWARDEN -> {
+            if (data.cards.isNotEmpty()) {
+                out += "${data.cards.size} card(s) become secure notes - Bitwarden's CSV cannot import cards."
+            }
+            if (data.banks.isNotEmpty()) {
+                out += "${data.banks.size} bank account(s) become login entries (user ID + password); the password-last-updated date is written into the entry's notes."
+            }
+            if (data.ids.isNotEmpty()) {
+                out += "${data.ids.size} ID(s) become secure notes."
+            }
+        }
+        CsvTarget.LASTPASS -> {
+            if (data.banks.isNotEmpty()) {
+                out += "${data.banks.size} bank account(s) become login entries (user ID + password); the password-last-updated date is written into the entry's notes."
+            }
+            if (data.cards.isNotEmpty() || data.ids.isNotEmpty()) {
+                out += "${data.cards.size + data.ids.size} card(s)/ID(s) become secure notes."
+            }
+        }
+        CsvTarget.NORDPASS -> {
+            if (data.banks.isNotEmpty()) {
+                out += "${data.banks.size} bank account(s) become login entries (user ID + password); the password-last-updated date is written into the entry's notes."
+            }
+            if (data.ids.isNotEmpty()) {
+                out += "${data.ids.size} ID(s) become note-only entries."
+            }
+        }
+        CsvTarget.DASHLANE -> {
+            if (data.banks.isNotEmpty()) {
+                out += "${data.banks.size} bank account(s) become login entries (user ID + password); the password-last-updated date is written into the entry's notes."
+            }
+            if (data.cards.isNotEmpty() || data.ids.isNotEmpty()) {
+                out += "${data.cards.size + data.ids.size} card(s)/ID(s) become secure notes."
+            }
+        }
+        CsvTarget.ONEPASSWORD -> {
+            if (data.banks.isNotEmpty() || data.ids.isNotEmpty()) {
+                out += "${data.banks.size + data.ids.size} bank account(s)/ID(s) export as note rows - mark those rows as Secure Note during 1Password's import."
+            }
+            out += "1Password's importer asks you to label each column; follow its prompts per row type."
+        }
+    }
+    out += "Documents are never included (files stay in FinVault)."
+    out += "Values are written verbatim - if a note or password starts with =, +, - or @, a spreadsheet app may treat it as a formula. Open the file in a text editor, or import it directly."
+    return out
+}

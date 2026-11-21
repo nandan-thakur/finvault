@@ -40,7 +40,8 @@ form consumes. EMV never exposes the CVV — typed by hand (unchanged).
   caller but the form no longer routes to it (route `nfcRead` and the
   form's `onNfcClick` param are removed; NfcReadScreen.kt stays in tree).
 - Flags stay FLAG_READER_NFC_A | FLAG_READER_SKIP_NDEF_CHECK — same as the
-  proven screen.
+  existing screen (itself not yet validated on a physical device; nothing
+  in the NFC path has been proven against real hardware).
 - Read callback hops to the main thread via the same Handler pattern;
   a `done` latch is not needed in the form (repeat taps simply re-fill).
 - No new permissions: NFC uses the existing manifest entry; reader mode

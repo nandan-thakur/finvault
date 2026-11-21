@@ -191,13 +191,24 @@ fun CardEditScreenFresh(
     // contactless card fills the number and expiry in place - no button,
     // no popup. The hint row below shows the live status; null hides it.
     var nfcHint by remember { mutableStateOf<String?>(null) }
+    // Overwrite guard: a second tap only fills when the number field is
+    // still empty or still holds what the previous tap put there; a number
+    // the user typed themselves is never clobbered.
+    var lastNfcFill by remember { mutableStateOf<String?>(null) }
     NfcAutoReadEffect(
         onRead = { r ->
-            number = formatCardNumber(r.pan)
-            if (r.expiryMonth != null && r.expiryYear != null) {
-                expiry = "%02d/%02d".format(r.expiryMonth, r.expiryYear % 100)
+            val current = number.filter(Char::isDigit)
+            if (current.isEmpty() || current == lastNfcFill) {
+                number = formatCardNumber(r.pan)
+                if (r.expiryMonth != null && r.expiryYear != null) {
+                    expiry = "%02d/%02d".format(r.expiryMonth, r.expiryYear % 100)
+                }
+                if (r.holderName.isNotBlank()) holder = r.holderName
+                lastNfcFill = r.pan.filter(Char::isDigit)
+                true
+            } else {
+                false
             }
-            if (r.holderName.isNotBlank()) holder = r.holderName
         },
         onStatus = { nfcHint = it },
     )

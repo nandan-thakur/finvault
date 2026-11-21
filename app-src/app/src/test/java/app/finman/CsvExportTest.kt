@@ -157,3 +157,39 @@ class CsvExportTest {
         assertFalse(csv.contains("\"plain\""))
     }
 }
+
+class CsvExportCaveatAndSafetyTest {
+
+    @Test
+    fun caveats_nameDroppedKindsAndBankSemantics_beforeExport() {
+        val data = CsvExportData(
+            cards = listOf(
+                CardEntry(label = "C", holderName = "H", number = "4111111111111111", expiryMonth = 1, expiryYear = 2030, cvv = "1"),
+            ),
+            banks = listOf(
+                BankAccountEntry(label = "B", bankName = "Bank", accountNumber = "123456789"),
+            ),
+        )
+        val bw = app.finman.export.targetCaveats(CsvTarget.BITWARDEN, data)
+        assertTrue(bw.any { it.contains("1 card(s) become secure notes") })
+        assertTrue(bw.any { it.contains("1 bank account(s) become login entries") && it.contains("password-last-updated") })
+        assertTrue(bw.any { it.contains("Documents are never included") })
+        // Every target must disclose the spreadsheet-formula risk without mutating data.
+        CsvTarget.entries.forEach { t ->
+            assertTrue(app.finman.export.targetCaveats(t, data).any { it.contains("verbatim") })
+        }
+    }
+
+    @Test
+    fun formulaLeadingSecrets_arePreservedVerbatim_notSanitised() {
+        // A password that looks like a spreadsheet formula must come out
+        // byte-for-byte: silently mutating it would corrupt the credential.
+        val evil = "=cmd|'/c calc'!A1"
+        val data = CsvExportData(
+            logins = listOf(PasswordEntry(title = "T", username = "+u", password = evil)),
+        )
+        val csv = generateCsv(CsvTarget.BITWARDEN, data)
+        assertTrue(csv.contains(",$evil,") || csv.contains(",\"$evil\","))
+        assertTrue(csv.contains("+u"))
+    }
+}

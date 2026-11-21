@@ -25,6 +25,7 @@ import app.finman.export.CsvExportData
 import app.finman.export.CsvTarget
 import app.finman.export.countRows
 import app.finman.export.generateCsv
+import app.finman.export.targetCaveats
 import app.finman.ui.fresh.RowDivider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -36,32 +37,29 @@ import java.util.Locale
 /**
  * "Export for another app" — plaintext CSV for Bitwarden, LastPass,
  * NordPass, Dashlane or 1Password (formats per docs/csv-export-research.md).
- * The user picks ONE destination, confirms the plaintext risk, then chooses
- * where the file goes. The file never leaves the device through us.
+ * Flow: pick ONE destination → preview + risk dialog (what the target
+ * carries, what it drops, plaintext warning) → file picker. The file never
+ * leaves the device through us.
  */
 @Composable
 fun CsvExportSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pendingTarget by remember { mutableStateOf<CsvTarget?>(null) }
+
+    // Set when the user picks a target; holds the vault snapshot being previewed.
+    var pending by remember { mutableStateOf<Pair<CsvTarget, CsvExportData>?>(null) }
+    var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
     val writePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri: Uri? ->
-        val target = pendingTarget
-        pendingTarget = null
-        if (uri == null || target == null) return@rememberLauncherForActivityResult
+        val p = pending
+        pending = null
+        if (uri == null || p == null) return@rememberLauncherForActivityResult
+        val (target, data) = p
         scope.launch(Dispatchers.IO) {
             val message = try {
-                val dao = FinManDatabase.get(context).vaultDao()
-                val data = CsvExportData(
-                    logins = dao.getAllPasswords(),
-                    notes = dao.getAllNotes(),
-                    cards = dao.getAllCards(),
-                    banks = dao.getAllBankAccounts(),
-                    ids = dao.getAllIds(),
-                )
                 val csv = generateCsv(target, data)
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(csv.toByteArray(Charsets.UTF_8))
@@ -72,6 +70,25 @@ fun CsvExportSection() {
                 "Export failed: ${e.message}"
             }
             withContext(Dispatchers.Main) { status = message }
+        }
+    }
+
+    fun pick(target: CsvTarget) {
+        loading = true
+        status = null
+        scope.launch(Dispatchers.IO) {
+            val dao = FinManDatabase.get(context).vaultDao()
+            val data = CsvExportData(
+                logins = dao.getAllPasswords(),
+                notes = dao.getAllNotes(),
+                cards = dao.getAllCards(),
+                banks = dao.getAllBankAccounts(),
+                ids = dao.getAllIds(),
+            )
+            withContext(Dispatchers.Main) {
+                loading = false
+                pending = target to data
+            }
         }
     }
 
@@ -86,11 +103,16 @@ fun CsvExportSection() {
         CsvTarget.entries.forEachIndexed { index, target ->
             if (index > 0) RowDivider()
             TextButton(
-                onClick = { pendingTarget = target },
+                onClick = { pick(target) },
+                enabled = !loading,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text("Export for ${target.label}")
             }
+        }
+        if (loading) {
+            Spacer(Modifier.height(8.dp))
+            Text("Preparing preview…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         status?.let {
             Spacer(Modifier.height(8.dp))
@@ -98,32 +120,37 @@ fun CsvExportSection() {
         }
     }
 
-    pendingTarget?.let { target ->
-        // This dialog shows BEFORE the file picker: nothing is written until
-        // the risk is confirmed AND a location is chosen.
-        run {
-            AlertDialog(
-                onDismissRequest = { pendingTarget = null },
-                title = { Text("Plaintext export") },
-                text = {
+    pending?.let { (target, data) ->
+        // One dialog = per-target preview + plaintext risk. Nothing is
+        // written until this is confirmed AND a location is chosen.
+        val caveats = targetCaveats(target, data)
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Export ${countRows(data)} items for ${target.label}?") },
+            text = {
+                Column {
                     Text(
                         "The CSV file is NOT encrypted - anyone who opens it can read every " +
-                            "password and card number in it. It is written only where you choose, " +
-                            "and never uploaded. Delete it after ${target.label} finishes importing.",
+                            "password and card number in it. Delete it after ${target.label} " +
+                            "finishes importing.",
                     )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                        writePicker.launch("finvault-export-${target.fileSlug}-$stamp.csv")
-                        // pendingTarget stays set until the picker returns.
-                    }) { Text("I understand, choose location") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingTarget = null }) { Text("Cancel") }
-                },
-            )
-        }
+                    Spacer(Modifier.height(12.dp))
+                    caveats.forEach { line ->
+                        Text("• $line", style = MaterialTheme.typography.bodySmall)
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                    writePicker.launch("finvault-export-${target.fileSlug}-$stamp.csv")
+                    // pending stays set until the picker returns.
+                }) { Text("I understand, choose location") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pending = null }) { Text("Cancel") }
+            },
+        )
     }
 }
-
