@@ -89,3 +89,10 @@ Residual risks (candid):
 5. Run 44852174655's UI test failure was hardened and the build went green next run, but that test's CI-vs-local environment sensitivity is only one green sample deep.
 
 No new CI run dispatched; a further run still needs a fresh user approval.
+
+## 2026-11-21 — run 44860110096 (instrumentation startup crash; zero tests executed)
+- Build job GREEN (61/61 + screenshot gate + all artifacts). Emulator job: harness-proven plumbing all held (single-line script, APK guards, apksigner resolution, keytool+re-sign, BOTH installs Success). Then `timeout 300 am instrument` expired with EMPTY output (exit 124).
+- Root cause (logcat artifact + dex-level verification): app process FATAL at runner startup — NoClassDefFoundError androidx.tracing.Trace in AndroidJUnitRunner.onCreate; runner caught it and emitted no result, so -w hung to the timeout. Definition-level dex scan of the run's actual artifacts: `Landroidx/tracing/Trace;` defined in NEITHER the release app dex NOR the androidTest dex (test APK defines AndroidJUnitRunner + androidx.test.platform.tracing.* but NOT the androidx.tracing library class; runner is androidx.test:runner:1.6.2; test APK appears R8-stripped at 685KB/871 classes). App module has no androidx.tracing dep; no keep rule.
+- This is an APP packaging defect (first non-wiring emulator failure), invisible to the mock-adb host harness. Zero instrumented tests executed; the portable-restore gate has still never run.
+- Fix in progress (see docs/NEXT-BUILD-SCOPE.md): correct classpath ownership for androidx.tracing + keep rule, proven locally by build + dex-level scan of BOTH final artifacts before any new run is requested.
+- Scope expanded by user (2026-11-21 09:07 IST): bank-account item type with password last-updated date, unencrypted CSV export for 1Password/LastPass/Bitwarden/Dashlane/NordPass, NFC auto-read on Add Card page — all required BEFORE the next build. Full semantics in docs/NEXT-BUILD-SCOPE.md.
