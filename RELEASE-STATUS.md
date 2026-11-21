@@ -17,6 +17,20 @@ Implemented in source:
   persisted failed attempts/cooldown, checks off the UI thread.
 - Existing already-unlocked-session reveal/copy behaviour preserved, stale comment fixed.
 
+Latest Android validation, 23:27:
+- Run 44931152905: build job green, exactly 125 JVM cases and all 38 required PNG
+  names passed the strict gate. Real Android: 9 executed, 6 passed, 3 failed.
+- Existing core and portable fresh-key backup tests passed. New schema test failed
+  at its final getVersion assertion (R8 interface linkage); two widget tests failed
+  constructing the Compose rule (InfiniteAnimationPolicy stripped from release).
+  These are not passing schema/widget routing results. No APK delivered.
+- Prepared a test-harness-only correction: widget tests now drive platform
+  accessibility instead of Compose test internals; schema assertion queries
+  PRAGMA user_version via the query path already used by production code.
+  Removed the instrumentation-only Compose test dependency. Release Android-test
+  compilation passes locally. Runtime remains UNVERIFIED, no new dispatch.
+- All three approved runs are consumed. Fresh user approval required for any run.
+
 Validation update:
 - Run 44929298692 passed all six widget cases, but 1/125 release cases failed:
   documents_by_person checked Legal before the initial Room emission. Replaced

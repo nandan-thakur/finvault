@@ -1,25 +1,26 @@
 package app.finman.widget
 
 import android.content.Intent
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import app.finman.MainActivity
 import app.finman.data.FinManDatabase
 import app.finman.security.PinManager
 import org.junit.After
 import org.junit.Before
-import org.junit.Rule
+import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Real Activity lifecycle and real PIN path on a throwaway test installation. */
+/** Uses platform accessibility, not Compose test internals stripped by release R8.
+ * Runs only on a throwaway test installation and exercises the real PIN path. */
 @RunWith(AndroidJUnit4::class)
 class WidgetRoutingInstrumentedTest {
-    @get:Rule val compose = createEmptyComposeRule()
-    private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
+    private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
+    private val context get() = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
     @Before fun setup() {
         FinManDatabase.close()
@@ -31,24 +32,45 @@ class WidgetRoutingInstrumentedTest {
         putExtra(WidgetActions.EXTRA_ACTION, action.name)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
     }
-    private fun unlock() {
-        listOf("1", "2", "3", "4").forEach { compose.onNodeWithText(it, useUnmergedTree = true).performClick() }
-        compose.waitUntil(15_000) { compose.onAllNodesWithText("Enter your PIN").fetchSemanticsNodes().isEmpty() }
+    private fun find(node: AccessibilityNodeInfo?, text: String): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.text?.toString() == text || node.contentDescription?.toString() == text) return node
+        for (index in 0 until node.childCount) find(node.getChild(index), text)?.let { return it }
+        return null
     }
+    private fun waitFor(text: String): AccessibilityNodeInfo {
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            find(instrumentation.uiAutomation.rootInActiveWindow, text)?.let { return it }
+            SystemClock.sleep(100)
+        }
+        throw AssertionError("Expected visible accessibility text: $text")
+    }
+    private fun absent(text: String) {
+        assertNull("Must not expose $text before unlock", find(instrumentation.uiAutomation.rootInActiveWindow, text))
+    }
+    private fun click(text: String) {
+        var node: AccessibilityNodeInfo? = waitFor(text)
+        while (node != null && !node.isClickable) node = node.parent
+        assertNotNull("Clickable ancestor for $text", node)
+        assertTrue("Click $text", node!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        instrumentation.waitForIdleSync()
+    }
+    private fun unlock() { listOf("1", "2", "3", "4").forEach(::click) }
     @Test fun coldLockedCardsUnlockThenWarmDocuments() {
         scenario = ActivityScenario.launch(intent(QuickAction.CARDS))
-        compose.onNodeWithText("Enter your PIN").assertIsDisplayed()
-        compose.onNodeWithText("No cards yet").assertDoesNotExist()
+        waitFor("Enter your PIN")
+        absent("No cards yet")
         unlock()
-        compose.onNodeWithText("No cards yet").assertIsDisplayed()
+        waitFor("No cards yet")
         scenario!!.onActivity { it.startActivity(intent(QuickAction.DOCUMENTS)) }
-        compose.onNodeWithText("No documents yet").assertIsDisplayed()
+        waitFor("No documents yet")
     }
     @Test fun coldLockedAddNoteOpensCreationAfterPinUnlock() {
         scenario = ActivityScenario.launch(intent(QuickAction.ADD_NOTE))
-        compose.onNodeWithText("Enter your PIN").assertIsDisplayed()
-        compose.onNodeWithText("Add note").assertDoesNotExist()
+        waitFor("Enter your PIN")
+        absent("Add note")
         unlock()
-        compose.onNodeWithText("Add note").assertIsDisplayed()
+        waitFor("Add note")
     }
 }

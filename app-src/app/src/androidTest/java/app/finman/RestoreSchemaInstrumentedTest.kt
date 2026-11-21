@@ -27,7 +27,10 @@ class RestoreSchemaInstrumentedTest {
         try { FinManDatabase.validateRestore(context, probe); fail("newer schema must be rejected") }
         catch (_: IllegalStateException) { }
         assertTrue(original.exists())
-        assertEquals(14, live.openHelper.writableDatabase.version)
+        live.openHelper.writableDatabase.query("PRAGMA user_version").use { cursor ->
+            assertTrue(cursor.moveToFirst())
+            assertEquals(14, cursor.getInt(0))
+        }
         probe.delete()
     }
 }
