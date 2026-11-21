@@ -74,6 +74,7 @@ class BackNavigationValidationTest {
                                     onOpenPassword = {}, onAddPassword = {},
                                     onOpenId = {}, onAddId = {},
                                     onOpenNote = {}, onAddNote = {},
+                                    onOpenBank = {}, onAddBank = {},
                                     onScanCard = {}, onLock = {},
                                 )
                             }

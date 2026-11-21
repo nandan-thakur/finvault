@@ -283,7 +283,6 @@ class FreshScreenshotTest {
             onDone = {},
             onBack = {},
             onScanClick = {},
-            onNfcClick = {},
             scanResult = null,
             onScanConsumed = {},
         )
@@ -515,8 +514,7 @@ class FreshScreenshotTest {
                         onDone = {},
                         onBack = {},
                         onScanClick = {},
-                        onNfcClick = {},
-                        scanResult = null,
+                                    scanResult = null,
                         onScanConsumed = {},
                     )
                 }

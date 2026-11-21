@@ -120,7 +120,7 @@ class CompletionValidationTest {
     @Test fun pinFieldAndStorage() = runBlocking {
         assertEquals("4821",db.vaultDao().getCard(first)!!.pin)
         assertEquals("",db.vaultDao().getCard(second)!!.pin)
-        render { CardEditScreenFresh(first, {}, {}, {}, {}, null, {}) }
+        render { CardEditScreenFresh(first, {}, {}, {}, null, {}) }
         ui.waitUntil(5000) { ui.onAllNodesWithText("Card PIN (optional)").fetchSemanticsNodes().isNotEmpty() }
         ui.onNodeWithText("Card PIN (optional)").performScrollTo().assertExists()
         capture("edit_pin")
@@ -138,7 +138,8 @@ class CompletionValidationTest {
                     if (it) app.finman.ui.home.HomeScreen(
                         sharedTransitionScope=shared, animatedVisibilityScope=this,
                         onOpenCard={}, onAddCard={}, onOpenPassword={}, onAddPassword=onAddLogin,
-                        onOpenId={}, onAddId={}, onOpenNote={}, onAddNote={}, onScanCard={}, onLock={},
+                        onOpenId={}, onAddId={}, onOpenNote={}, onAddNote={},
+                        onOpenBank={}, onAddBank={}, onScanCard={}, onLock={},
                     )
                 }
             }
@@ -251,6 +252,7 @@ class CompletionValidationTest {
                             onOpenCard = { nav.navigate("cardDetail/$it") },
                             onAddCard = {}, onOpenPassword = {}, onAddPassword = {},
                             onOpenId = {}, onAddId = {}, onOpenNote = {}, onAddNote = {},
+                            onOpenBank = {}, onAddBank = {},
                             onScanCard = {}, onLock = {},
                         )
                     }

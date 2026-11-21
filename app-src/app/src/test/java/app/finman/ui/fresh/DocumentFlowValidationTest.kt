@@ -75,7 +75,8 @@ class DocumentFlowValidationTest {
                                     onOpenCard={},onAddCard={ adds.add(VaultKind.CARD) },
                                     onOpenPassword={},onAddPassword={ adds.add(VaultKind.LOGIN) },
                                     onOpenId={},onAddId={ adds.add(VaultKind.ID) },
-                                    onOpenNote={},onAddNote={ adds.add(VaultKind.NOTE) },onScanCard={},onLock={})
+                                    onOpenNote={},onAddNote={ adds.add(VaultKind.NOTE) },
+                                    onOpenBank={},onAddBank={ adds.add(VaultKind.BANK) },onScanCard={},onLock={})
                             }
                         }
                     } }
