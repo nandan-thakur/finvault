@@ -74,11 +74,12 @@ jobs:
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
       # Strict gate: the exact 21 fresh_* PNGs recorded by FreshScreenshotTest,
-      # that test class's result XML, and exactly 67 executed test cases
+      # that test class's result XML, and exactly 76 executed test cases
       # across the whole release unit suite (61 measured locally 21 Nov: 39
       # functional + 22 screenshot, 0 skipped in record mode; +6 added with
       # the bank-account item: 2 BankAccountMigrationTest + 4
-      # BankDateFormatTest — expected count NOT yet re-measured by a run).
+      # BankDateFormatTest; +9 more with the CSV export: CsvExportTest —
+      # expected count NOT yet re-measured by a run).
       # Discovery prints first so any wrong-location write is visible in the
       # log.
       # NOTE: run steps execute with cwd=app-src (job default) -
@@ -104,7 +105,7 @@ jobs:
           done
           cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
           echo "test cases executed: $cases"
-          if [ "$cases" != "67" ]; then echo "::error::expected exactly 67 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$cases" != "76" ]; then echo "::error::expected exactly 76 test cases, got $cases"; missing=$((missing+1)); fi
           if [ "$missing" -gt 0 ]; then
             echo "::error::screenshot verification failed ($missing problems)"
             exit 1

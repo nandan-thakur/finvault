@@ -77,6 +77,7 @@ import app.finman.backup.BackupStatus
 import app.finman.data.FinManDatabase
 import app.finman.security.PinManager
 import app.finman.ui.backup.BackupSection
+import app.finman.ui.settings.CsvExportSection
 import app.finman.ui.settings.ImportSection
 import app.finman.ui.theme.FinMonoFamily
 import app.finman.ui.theme.FinSpacing
@@ -856,6 +857,11 @@ fun VaultDataScreenFresh(onBack: () -> Unit) {
         SectionTitle("From another app", modifier = Modifier.padding(top = FinSpacing.xl))
         ListCard {
             Column(Modifier.padding(FinSpacing.lg)) { ImportSection() }
+        }
+
+        SectionTitle("To another app", modifier = Modifier.padding(top = FinSpacing.xl))
+        ListCard {
+            Column(Modifier.padding(FinSpacing.lg)) { CsvExportSection() }
         }
     }
 

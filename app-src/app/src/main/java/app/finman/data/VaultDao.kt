@@ -114,6 +114,9 @@ interface VaultDao {
     @Query("SELECT * FROM notes ORDER BY title COLLATE NOCASE")
     fun observeNotes(): Flow<List<SecureNoteEntry>>
 
+    @Query("SELECT * FROM notes ORDER BY title COLLATE NOCASE")
+    suspend fun getAllNotes(): List<SecureNoteEntry>
+
     @Query("SELECT * FROM notes WHERE id = :id")
     suspend fun getNote(id: Long): SecureNoteEntry?
 
