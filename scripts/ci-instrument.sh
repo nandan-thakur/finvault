@@ -71,4 +71,10 @@ if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
   echo "::error::failing/errored instrumented test present"
   exit 1
 fi
+# A mid-run process crash can still end with a benign-looking stream; the
+# raw output's shortMsg/"Process crashed" lines are the only reliable tell.
+if grep -qE 'Process crashed|shortMsg=' instrument.out; then
+  echo "::error::instrumentation reported a process crash or shortMsg"
+  exit 1
+fi
 echo "instrumentation gates passed"

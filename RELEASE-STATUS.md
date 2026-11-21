@@ -62,7 +62,8 @@ Evidence still MISSING (do not treat v0.3.3 as tested):
 
 ## 2026-11-21 — run 44858207668 (emulator exit 127, third wiring failure)
 - Build job GREEN: 61/61 unit tests, strict screenshot gate, all artifacts including `finvault-release-apk` (the glob fix from run 44856847608 verified working; app-release-unsigned.apk and app-release-androidTest.apk both landed in apk/).
-- Emulator job FAILED at the re-sign step: `/usr/bin/sh: 1: : Permission denied`, exit 127, empty `$APKSIGNER`. Root cause: reactivecircus/android-emulator-runner executes a multi-line `script:` block LINE BY LINE in separate `sh -c` shells, so `APKSIGNER=$(...)` assigned on one line was gone on the next. Zero instrumented tests executed (third consecutive run where the gate never ran, all CI wiring, never app code or tests).
+- Emulator job FAILED at the re-sign step: `/usr/bin/sh: 1: : Permission denied`, exit 127, empty `$APKSIGNER`. Root cause (confirmed in the action's own source, src/script-parser.ts + src/main.ts @ v2): reactivecircus/android-emulator-runner splits a multi-line `script:` block into lines and runs each in a SEPARATE `sh -c`, so `APKSIGNER=$(...)` assigned on one line was gone on the next. Zero instrumented tests executed.
+- Run history, corrected (an earlier draft of this section said "all CI wiring, never app code or tests" — that was wrong): 44814197840 = build-job Metaspace OOM (CI wiring); 44852174655 = build job 60/61 unit tests with ONE REAL UI TEST FAILURE in CI that passed locally (test hardened afterwards, build green since); 44856847608 = emulator script used a bashism under dash (CI wiring); 44858207668 = this runner line-splitting bug (CI wiring). The emulator gate has never executed in any run.
 - Fix (de29641's successor): whole flow moved to checked-in POSIX script `scripts/ci-instrument.sh`, invoked as ONE line (`script: sh scripts/ci-instrument.sh`), with `set -eu` plus fail-fast guards for empty APK paths and a missing/non-executable apksigner (`${ANDROID_HOME:-/usr/local/lib/android/sdk}` fallback). Local `sh -n` and YAML parse verified. Log preserved at docs/ci-logs/run-44858207668-emulator-exit127.log.
 - No further run dispatched: the user's fourth run approval is consumed; a fresh approval is required.
 
@@ -70,3 +71,21 @@ Evidence still MISSING (do not treat v0.3.3 as tested):
 - Interop migration: import polish for 1Password/Bitwarden/Dashlane/NordPass (current: Bitwarden JSON/CSV, 1Password 1PUX/CSV, Dashlane CSV zip, NordPass CSV; logins/cards/notes-as-login/IDs; TOTP into notes; no attachments; no parser tests yet).
 - Unencrypted CSV export to other apps (current: .fvbak is native-only; no export-to-other-apps). Sensitive: needs explicit user-facing warnings and confirmation UX when built.
 - Pending user decisions: auto-backup credential custody; Drive backup (Google Cloud OAuth client for app.finman + release cert, user account work); on-device verification of the backup candidate.
+
+## 2026-11-21 — host-shell audit of the emulator gate (after run 44858207668)
+The whole emulator flow now lives in the checked-in POSIX script `scripts/ci-instrument.sh`, invoked as ONE workflow line so runner line-splitting cannot hurt it. Verified locally (no KVM needed) via the committed harness in `scripts/ci-harness/`:
+
+- Runner semantics grounded in source: the action's `src/script-parser.ts` splits `script:` into lines and `src/main.ts` executes each as its own `sh -c` (each line its own shell, variables do not persist) — the exact cause of exit 127 in run 44858207668.
+- Harness reproduces that invocation (`sh -c 'sh scripts/ci-instrument.sh'` from the workspace root) with a mock `adb` and the REAL keytool + REAL apksigner + REAL unsigned artifacts from run 44858207668. Result: 10/10 cases pass — pass case exits 0 with "instrumentation gates passed"; per-test negative status, missing PortableBackupInstrumentedTest, crash (both before and after a success marker), zero-tests-with-success-marker, instrument non-zero exit, missing APKs, injected install failure, and missing SDK/apksigner each exit 1 with the intended `::error::` gate.
+- Signature segment proven on the real artifacts: pristine `app-release-unsigned.apk` does not verify; after the script both APKs verify with ONE identical throwaway job-local cert (SHA-256 9d77b14d…), which is what PackageManager requires for instrumentation.
+- Script hardening since ba326c6: `set -eu`; fail-fast guards for empty APK paths and missing/non-executable apksigner with SDK fallback `${ANDROID_HOME:-/usr/local/lib/android/sdk}`; explicit `Process crashed`/`shortMsg=` gate. Static dash review: no bashisms, no cross-line state (single file), pipeline-with-glob resolution always ends in a guard.
+- Checkout/artifact binding: the emulator job's `actions/checkout@v4` uses no `ref:`, so it checks out the dispatched SHA — the same SHA the build job built and the same run the artifacts download from. Script version, workflow version and APKs bind to one SHA.
+
+Residual risks (candid):
+1. The instrumented tests themselves (3 CoreRuntimeTest + 1 PortableBackupInstrumentedTest) have STILL never executed anywhere — no KVM locally, and the CI gate was never reached in 4 runs. App-code behavior under real instrumentation is UNVERIFIED; the harness proves the CI plumbing, not the tests.
+2. `adb install` and `am instrument` against a real emulator have never run in CI either (every failure was earlier in the job); mock fidelity covers argument shape and exit-code handling, not device quirks.
+3. The action is pinned to the moving `@v2` tag; semantics were verified against v2 source as of today.
+4. The build job (61/61 unit tests + strict screenshot gate) was last green at de29641; the follow-up commits touch only scripts/, docs/ and the emulator job's script block — build-job behavior is unchanged by them, but this has not been re-run.
+5. Run 44852174655's UI test failure was hardened and the build went green next run, but that test's CI-vs-local environment sensitivity is only one green sample deep.
+
+No new CI run dispatched; a further run still needs a fresh user approval.
