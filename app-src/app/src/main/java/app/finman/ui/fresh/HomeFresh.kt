@@ -123,6 +123,16 @@ fun HomeTabFresh(
         cards.orEmpty().isEmpty() && passwords.orEmpty().isEmpty() &&
         ids.orEmpty().isEmpty() && notes.orEmpty().isEmpty() && banks.orEmpty().isEmpty() && docs.orEmpty().isEmpty()
 
+    // Per-kind totals for the Browse vault tiles (shown only when > 0).
+    val kindCounts = mapOf(
+        VaultKind.CARD to cards.orEmpty().size,
+        VaultKind.LOGIN to passwords.orEmpty().size,
+        VaultKind.ID to ids.orEmpty().size,
+        VaultKind.DOC to docs.orEmpty().size,
+        VaultKind.NOTE to notes.orEmpty().size,
+        VaultKind.BANK to banks.orEmpty().size,
+    )
+
     // Security recommendations behind the nudge.
     val recommendations = buildList {
         if (!PinManager.isPinSet(context)) add("set a backup PIN")
@@ -187,7 +197,7 @@ fun HomeTabFresh(
                     Spacer(Modifier.height(24.dp))
                     SectionTitle("Browse vault")
                     Spacer(Modifier.height(12.dp))
-                    QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4; VaultKind.BANK -> 5 }) }
+                    QuickAddRow(counts = kindCounts) { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4; VaultKind.BANK -> 5 }) }
                 }
                 HomePrefs.SECTION_PINNED -> {
                     val pinned = pinnedItems(
@@ -232,7 +242,7 @@ fun HomeTabFresh(
 }
 
 @Composable
-private fun QuickAddRow(onAdd: (VaultKind) -> Unit) {
+private fun QuickAddRow(counts: Map<VaultKind, Int> = emptyMap(), onAdd: (VaultKind) -> Unit) {
     // Two roomy columns keep all six kinds equally easy to reach.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultKind.entries.chunked(2).forEach { row ->
@@ -250,6 +260,7 @@ private fun QuickAddRow(onAdd: (VaultKind) -> Unit) {
                         },
                         onClick = { onAdd(kind) },
                         highlighted = kind == VaultKind.CARD,
+                        count = counts[kind] ?: 0,
                         modifier = Modifier.weight(1f),
                     )
                 }

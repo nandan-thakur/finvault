@@ -524,6 +524,8 @@ fun QuickAddTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    /** Item total for this kind; shown under the label only when > 0. */
+    count: Int = 0,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressState = rememberPressScale(interactionSource)
@@ -541,6 +543,14 @@ fun QuickAddTile(
         Icon(icon, contentDescription = null, tint = ink(), modifier = Modifier.size(30.dp))
         Spacer(Modifier.height(FinSpacing.sm))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = ink())
+        if (count > 0) {
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "$count item" + (if (count == 1) "" else "s"),
+                style = MaterialTheme.typography.bodySmall,
+                color = ink2(),
+            )
+        }
     }
 }
 
