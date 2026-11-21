@@ -243,3 +243,23 @@ Diagnosis: NOT an R8/packaging issue - a genuine app defect the gate exists to c
 Fix in this commit: exportPlain now opens with OPEN_READWRITE or CREATE_IF_NECESSARY. Honest status: UNVERIFIED - SQLCipher native is unavailable to local JVM tests and this sandbox has no emulator, so only another CI emulator run can prove it. The other three named tests plus the LazyKt/staticization packaging layer are now all artifact/runtime-proven; this single ATTACH-flags defect is the only known blocker between the candidate and a fully green gate.
 
 No runs remain in the user's 11:59:15 allowance. A verification run for this fix needs a fresh explicit user approval.
+
+## 2026-11-21 ~14:35 IST — GATE FULLY GREEN: run 44886497877 (a0c08d9), 4/4 named instrumented tests PASS; signed v0.3.3 candidate staged on private draft release
+
+Run record: https://github.com/nandan-thakur/finvault/actions/runs/44886497877 (bound SHA a0c08d9e39e862f1bdd56555a76a48d1437959f7, API-verified; user's 2:16:52 "Yes kar lo" single verification run).
+
+Per-test outcomes, verbatim from the run log:
+- CoreRuntimeTest.backupCrypto_roundTrip_and_wrongPassphraseRejected: INSTRUMENTATION_STATUS_CODE: 0
+- CoreRuntimeTest.database_insertAndReadBack_syntheticRow: INSTRUMENTATION_STATUS_CODE: 0
+- CoreRuntimeTest.fileVault_encryptDecryptRoundTrip: INSTRUMENTATION_STATUS_CODE: 0
+- PortableBackupInstrumentedTest.freshKeyRestore_recoversCardAndDocumentContent: INSTRUMENTATION_STATUS_CODE: 0 (export flags fix verified; the full cross-key restore path - stageImport, re-key to fresh device key, commitRestore, per-field bank/card/login assertions - executed green end to end)
+- Runner summary: OK (4 tests). Build job green: unit 78/0/0/0, strict screenshot gate, all artifacts.
+
+Signed candidate (private, no public publication):
+- Source: this run's finvault-release-apk artifact (unsigned CI APK, sha256 4ef429658b7b0357a67c3d66305e93d00fcdcc0753785bd26cf9c06d33589e50).
+- Signed locally with the fixed release identity; apksigner full certificate SHA-256: 5c8ad6e1ea6951e276b2ec1f2dc2ad7f59e08845a98155aba4064f86ee03bb17 - FULL 64-hex match with the shipped v0.3.2 candidate (extracted from its actual APK), in-place upgrade compatible.
+- aapt on the signed APK: versionCode 6 / versionName 0.3.3 (> shipped code 5; no uninstall or data clear needed).
+- Signed APK sha256: c0d4caad479fafcd9a11de90b05b27b5b685e0fc0885b8147d9c34e6ba24d220 (26,912,889 bytes).
+- Location: PRIVATE draft release v0.3.3-candidate in this repository. Upload hash-verified by re-download (sha256 identical, cert digest re-verified on the downloaded copy).
+
+Still not done (unchanged honest limits): NFC auto-read needs a physical card (untestable in emulator); CSV import acceptance is doc-grounded only; Drive backup remains the known unconfigured gap; on-device smoke on the user's vivo X300 Pro belongs to delivery.
