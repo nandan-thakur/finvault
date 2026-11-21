@@ -141,3 +141,17 @@ Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote 
 
 ### Worker recommendation
 This worker's box survived the whole feature block without a wipe after the morning's three wipes; source work is fully pushed. A fresh worker is RECOMMENDED for the build/validation phase (clean box + fresh Gradle cache beats inheriting this box's thrash history), starting from step 1 above. All context needed is this file + docs/NEXT-BUILD-SCOPE.md + docs/csv-export-research.md + docs/nfc-auto-read-design.md.
+
+## 2026-11-21 ~10:45 IST — fresh-worker validation block (HEAD c816c21)
+
+Fresh 2GB sandbox, clean toolchain (Temurin 17.0.21, cmdline-tools, platform 35, build-tools 34). First real compile/test of the whole feature block:
+
+- COMPILE FIX (`ccdc10a`): missing `androidx.compose.ui.Alignment` import in FormFresh.kt NFC hint row — first healthy compile caught it, as the handoff predicted minor compile fixes would.
+- TEST CALL-SITE FIXES (`75d654b`): pre-existing UI tests were still written against the OLD signatures — HomeScreen missing onOpenBank/onAddBank at 5 call sites, CardEditScreenFresh called with the removed onNfcClick param at 3 sites. Updated; no production-code change.
+- TEST-HARNESS FIXES (`c816c21`), found only because tests now EXECUTE:
+  1. CsvExportTest parsed generated CSV with kotlin `.lines()`, which shreds RFC 4180 quoted multi-line fields — every failure trace led to that misuse, not the exporter. Added a quote-aware csvRecords() splitter; the generated Bitwarden CSV was dumped and verified byte-correct (exact case-sensitive header, quoted commas/quotes/newlines, CRLF record breaks) against the research doc.
+  2. FreshScreenshotTest.pinnedLoginShowsOnHome used the merged semantics tree + waitForIdle; the pinned title resolves in the unmerged tree (house style elsewhere) and Room's async first emission needs waitUntil(5000) — same hardening pattern as run 44852174655's CompletionValidationTest fix.
+- RESULT: `:app:testReleaseUnitTest -Pfinvault.recordScreenshots=true` = 78/78 executed, 0 failed, 0 skipped (the computed 67/76/78 gates now MEASURED at 78). 21 fresh_* PNGs recorded.
+- PIXEL INSPECTION (this block): fresh_add_card (form intact; NFC hint row correctly ABSENT under Robolectric's null NfcAdapter — hint is null on no hardware by design), fresh_vault_landing (Banks sixth category renders, counts correct), fresh_home (six browse tiles incl. Banks, Pinned section present), fresh_settings_vault_data (page renders; "To another app" section is below the captured fold — presence compile-verified only).
+- STILL IMPOSSIBLE LOCALLY: full-app R8 (`minifyReleaseWithR8`). Three attempts (1152m and 1400m heaps) die past ~90s — Gradle daemon JVM killed on a 2GB box; same failure mode as the morning's three box wipes. The packaging fix bced038 therefore remains mechanism-proven (runner POM + real-artifact dex scans + mini-repro R8 behavior) but NOT artifact-validated. The release-APK dex scan for `Landroidx/tracing/Trace;` and the 4 instrumented tests must ride the NEXT CI run (needs the user's fresh approval; none outstanding).
+- Local gradle.properties was tweaked for the R8 attempt and REVERTED; repo pins unchanged.
