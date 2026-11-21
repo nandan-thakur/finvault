@@ -84,11 +84,15 @@ fun planGenericImport(
                 )
             }
             "note" -> {
-                val key = row.col("name") to row.col("body")
+                // note_parts (FinVault export) keeps the separate parts; older files and
+                // other apps only have the flattened "body".
+                val parts = row.col("note_parts")
+                val storedBody = if (app.finman.data.NoteBlocks.decode(parts).size > 1) parts else row.col("body")
+                val key = row.col("name") to app.finman.data.NoteBlocks.plain(storedBody)
                 if (!seenNotes.add(key)) { dupes++; continue }
                 notes += SecureNoteEntry(
                     title = row.col("name").ifBlank { "Imported note" },
-                    body = row.col("body"),
+                    body = storedBody,
                     createdAt = row.epochOf("created_at").takeIf { it > 0 } ?: now,
                     updatedAt = row.epochOf("updated_at").takeIf { it > 0 } ?: now,
                 )

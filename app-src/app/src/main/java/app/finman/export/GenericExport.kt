@@ -34,7 +34,7 @@ const val GENERIC_CSV_HEADER =
     "type,name,username,password,url,notes,body,holder,number,expiry_month,expiry_year,cvv,pin," +
         "owner,bank,card_type,network,account_number,ifsc,branch,account_type,ib_user_id," +
         "ib_password,password_updated_at,id_type,id_number,name_on_id,valid_till,address," +
-        "category,person_name,mime_type,size_bytes,file_name,created_at,updated_at"
+        "category,person_name,mime_type,size_bytes,file_name,created_at,updated_at,note_parts"
 
 /** Column order, derived from the header so rows can never drift out of alignment. */
 private val GENERIC_COLUMNS = GENERIC_CSV_HEADER.split(",")
@@ -89,6 +89,8 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
         rows += csvRow(
             mapOf(
                 "type" to "note", "name" to n.title, "body" to app.finman.data.NoteBlocks.plain(n.body),
+                // Lossless FinVault-to-FinVault copy of multi-part notes. Other apps read "body".
+                "note_parts" to (if (app.finman.data.NoteBlocks.decode(n.body).size > 1) n.body else ""),
                 "created_at" to n.createdAt.toString(), "updated_at" to n.updatedAt.toString(),
             ),
         )

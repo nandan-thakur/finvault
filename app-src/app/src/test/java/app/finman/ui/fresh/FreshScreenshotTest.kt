@@ -657,6 +657,11 @@ class FreshScreenshotTest {
                 onShowMessage = {},
             )
         }
+        // Category-first list (default view): categories with counts, no documents yet.
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Legal").assertExists()
+        composeTestRule.onNodeWithText("Lease agreement.pdf").assertDoesNotExist()
+        captureVerified("fresh_documents_by_category")
         composeTestRule.onNodeWithText("By person").performClick()
         composeTestRule.waitForIdle()
         // Level 1: person names with counts, no documents on this screen yet.
@@ -687,6 +692,55 @@ class FreshScreenshotTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("123").assertExists()
         captureVerified("fresh_card_detail_revealed")
+    }
+
+    @Test
+    fun card_detail_revealed_with_pin_and_cvv() {
+        assumeRecording()
+        val id = runBlocking {
+            db.vaultDao().insertCard(
+                CardEntry(
+                    label = "Synthetic PIN card", holderName = "TEST HOLDER", number = "5555555555554444",
+                    expiryMonth = 11, expiryYear = 2030, cvv = "456", pin = "7392",
+                    bank = "Synthetic Bank", network = "Mastercard", cardType = "Debit",
+                ),
+            )
+        }
+        themed {
+            CardDetailScreenFresh(cardId = id, onBack = {}, onEdit = {}, currentTab = FreshTab.VAULT, onSelectTab = {})
+        }
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodesWithContentDescription("Reveal card details").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("7392").assertDoesNotExist()
+        composeTestRule.onNodeWithText("456").assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Reveal card details").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("7392").assertExists()
+        composeTestRule.onNodeWithText("456").assertExists()
+        captureVerified("fresh_card_detail_revealed_pin")
+    }
+
+    @Test
+    fun note_edit_add_remove_parts() {
+        assumeRecording()
+        val id = runBlocking {
+            db.vaultDao().insertNote(
+                SecureNoteEntry(
+                    title = "Wi-Fi and locker",
+                    body = app.finman.data.NoteBlocks.encode(listOf("Router admin: synthetic-1", "Locker 14, code is synthetic")),
+                ),
+            )
+        }
+        themed { app.finman.ui.fresh.NoteEditScreenFresh(noteId = id, onDone = {}, onBack = {}) }
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodesWithText("+ Add another note part").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("+ Add another note part").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Note 3").assertExists()
+        composeTestRule.onNodeWithContentDescription("Remove note part 3").assertExists()
+        captureVerified("fresh_note_edit_parts")
     }
 
     @Test

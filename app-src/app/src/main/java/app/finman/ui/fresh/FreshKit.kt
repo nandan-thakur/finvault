@@ -1071,7 +1071,8 @@ fun CardArtThumb(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .padding(start = 5.dp, bottom = 5.dp),
-            height = 16.dp,
+            height = 18.dp,
+            maxWidth = 38.dp,
         )
     }
 }

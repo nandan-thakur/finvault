@@ -73,8 +73,8 @@ jobs:
       - name: Record screenshots
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
-      # Strict gate: the exact 30 fresh_* PNGs recorded by FreshScreenshotTest,
-      # that test class's result XML, and exactly 100 executed test cases
+      # Strict gate: the exact 33 fresh_* PNGs recorded by FreshScreenshotTest,
+      # that test class's result XML, and exactly 103 executed test cases
       # across the whole release unit suite (61 measured locally 21 Nov: 39
       # functional + 22 screenshot, 0 skipped in record mode; +6 added with
       # the bank-account item: 2 BankAccountMigrationTest + 4
@@ -93,7 +93,7 @@ jobs:
           find . -name '*.png' -mmin -60 -print || true
           echo '--- module-root strays:'
           ls -la app/*.png 2>/dev/null || echo none
-          expected='fresh_add_card fresh_card_detail fresh_card_detail_fontscale fresh_card_filters fresh_customize_home fresh_documents fresh_form_card_errors fresh_home fresh_lock_biometric fresh_lock_pin fresh_profile fresh_search_results fresh_settings_appearance fresh_settings_landing fresh_settings_security fresh_settings_vault_data fresh_shell_home fresh_shell_settings fresh_shell_vault fresh_vault_cards fresh_vault_landing fresh_autobackup_configured fresh_autobackup_key_dialog fresh_document_meta_fields fresh_documents_by_person fresh_export_chooser fresh_documents_person_drilldown fresh_card_detail_revealed fresh_network_logos fresh_note_multiblock'
+          expected='fresh_add_card fresh_card_detail fresh_card_detail_fontscale fresh_card_filters fresh_customize_home fresh_documents fresh_form_card_errors fresh_home fresh_lock_biometric fresh_lock_pin fresh_profile fresh_search_results fresh_settings_appearance fresh_settings_landing fresh_settings_security fresh_settings_vault_data fresh_shell_home fresh_shell_settings fresh_shell_vault fresh_vault_cards fresh_vault_landing fresh_autobackup_configured fresh_autobackup_key_dialog fresh_document_meta_fields fresh_documents_by_person fresh_export_chooser fresh_documents_person_drilldown fresh_card_detail_revealed fresh_network_logos fresh_note_multiblock fresh_documents_by_category fresh_card_detail_revealed_pin fresh_note_edit_parts'
           missing=0
           for name in $expected; do
             f="app/build/outputs/roborazzi/$name.png"
@@ -106,7 +106,7 @@ jobs:
           done
           cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
           echo "test cases executed: $cases"
-          if [ "$cases" != "100" ]; then echo "::error::expected exactly 100 test cases, got $cases"; missing=$((missing+1)); fi
+          if [ "$cases" != "103" ]; then echo "::error::expected exactly 103 test cases, got $cases"; missing=$((missing+1)); fi
           if [ "$missing" -gt 0 ]; then
             echo "::error::screenshot verification failed ($missing problems)"
             exit 1

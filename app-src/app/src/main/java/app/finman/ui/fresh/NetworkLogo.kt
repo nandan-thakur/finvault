@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,15 +50,37 @@ private val McOrange = Color(0xFFF79E1B)
 private val DiscoverOrange = Color(0xFFF76F20)
 private val DinersBlue = Color(0xFF0079BE)
 
+private fun logoRes(n: CardNetwork): Int? = when (n) {
+    CardNetwork.VISA -> app.finman.R.drawable.logo_visa
+    CardNetwork.MASTERCARD -> app.finman.R.drawable.logo_mastercard
+    CardNetwork.AMEX -> app.finman.R.drawable.logo_amex
+    CardNetwork.RUPAY -> app.finman.R.drawable.logo_rupay
+    CardNetwork.DISCOVER -> app.finman.R.drawable.logo_discover
+    CardNetwork.DINERS -> app.finman.R.drawable.logo_diners
+    CardNetwork.UNKNOWN -> null
+}
+
+/** Width / height of each bundled logo image. */
+private fun logoAspect(n: CardNetwork): Float = when (n) {
+    CardNetwork.VISA -> 3.05f
+    CardNetwork.MASTERCARD -> 1.62f
+    CardNetwork.AMEX -> 1.0f
+    CardNetwork.RUPAY -> 3.8f
+    CardNetwork.DISCOVER -> 5.9f
+    CardNetwork.DINERS -> 3.8f
+    CardNetwork.UNKNOWN -> 1f
+}
+
 /**
- * Brand mark for a card network, drawn in code (no image assets, no network).
- * Shown on a white pill so it reads on any card colour. Unknown networks fall
- * back to the plain text label. [height] is the pill height.
+ * The network's logo image (bundled files, see docs/NETWORK-LOGOS.md) on a white
+ * pill so it reads on any card colour. Unknown networks fall back to the text
+ * label. [height] is the pill height; [maxWidth] caps wide logos in small spots.
  */
 @Composable
-fun NetworkLogo(label: String, modifier: Modifier = Modifier, height: Dp = 24.dp) {
+fun NetworkLogo(label: String, modifier: Modifier = Modifier, height: Dp = 24.dp, maxWidth: Dp = height * 3.2f) {
     val network = networkFromLabel(label)
-    if (network == CardNetwork.UNKNOWN) {
+    val res = logoRes(network)
+    if (res == null) {
         Text(
             label.uppercase(),
             modifier = modifier,
@@ -66,59 +89,22 @@ fun NetworkLogo(label: String, modifier: Modifier = Modifier, height: Dp = 24.dp
         )
         return
     }
-    val textSize = (height.value * 0.52f).sp
-    val pillWidth = when (network) {
-        CardNetwork.MASTERCARD -> height * 1.5f
-        CardNetwork.DISCOVER -> height * 3.0f
-        else -> height * 2.1f
-    }
+    val pad = height * 0.14f
+    val natural = (height - pad * 2) * logoAspect(network) + pad * 2
     Box(
         modifier = modifier
-            .semantics { contentDescription = "${network.displayName} logo" }
             .height(height)
-            .width(pillWidth)
-            .clip(RoundedCornerShape(height * 0.22f))
-            .background(Color.White),
+            .width(if (natural < maxWidth) natural else maxWidth)
+            .clip(RoundedCornerShape(height * 0.2f))
+            .background(Color.White)
+            .padding(pad),
         contentAlignment = Alignment.Center,
     ) {
-        when (network) {
-            CardNetwork.MASTERCARD -> {
-                val d = height * 0.62f
-                Canvas(Modifier.size(width = d * 1.6f, height = d)) {
-                    val r = size.height / 2f
-                    drawCircle(McRed, radius = r, center = Offset(r, r))
-                    drawCircle(McOrange, radius = r, center = Offset(size.width - r, r))
-                    drawCircle(Color(0xFFFF5F00), radius = r * 0.55f, center = Offset(size.width / 2f, r), alpha = 0.9f)
-                }
-            }
-            CardNetwork.VISA -> Text(
-                "VISA",
-                style = TextStyle(fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, fontSize = textSize * 1.15f),
-                color = VisaBlue,
-            )
-            CardNetwork.AMEX -> Box(
-                Modifier.padding(horizontal = height * 0.1f).clip(RoundedCornerShape(height * 0.12f)).background(AmexBlue)
-                    .padding(horizontal = height * 0.14f),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("AMEX", style = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = textSize), color = Color.White)
-            }
-            CardNetwork.RUPAY -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Ru", style = TextStyle(fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, fontSize = textSize * 1.1f), color = RuPayBlue)
-                Text("Pay", style = TextStyle(fontWeight = FontWeight.ExtraBold, fontStyle = FontStyle.Italic, fontSize = textSize * 1.1f), color = RuPayOrange)
-                Box(Modifier.padding(start = 2.dp).size(height * 0.14f).background(RuPayGreen, CircleShape))
-            }
-            CardNetwork.DISCOVER -> Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("DISC", maxLines = 1, softWrap = false, style = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = textSize * 0.8f), color = Color(0xFF231F20))
-                Box(Modifier.size(height * 0.3f).background(DiscoverOrange, CircleShape))
-                Text("VER", maxLines = 1, softWrap = false, style = TextStyle(fontWeight = FontWeight.ExtraBold, fontSize = textSize * 0.8f), color = Color(0xFF231F20))
-            }
-            CardNetwork.DINERS -> Text(
-                "Diners",
-                style = TextStyle(fontWeight = FontWeight.Bold, fontSize = textSize),
-                color = DinersBlue,
-            )
-            CardNetwork.UNKNOWN -> Unit
-        }
+        androidx.compose.foundation.Image(
+            painter = androidx.compose.ui.res.painterResource(res),
+            contentDescription = "${network.displayName} logo",
+            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

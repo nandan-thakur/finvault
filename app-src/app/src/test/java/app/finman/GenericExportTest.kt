@@ -71,7 +71,7 @@ class GenericExportTest {
     fun headerIsExact() {
         val csv = generateGenericCsv(GenericExportData())
         assertEquals(GENERIC_CSV_HEADER, csv)
-        assertEquals(36, GENERIC_CSV_HEADER.split(",").size)
+        assertEquals(37, GENERIC_CSV_HEADER.split(",").size)
     }
 
     @Test
@@ -199,5 +199,26 @@ class GenericExportTest {
     @Test
     fun countRowsCoversEveryType() {
         assertEquals(6, countGenericRows(sampleData()))
+    }
+
+    @Test
+    fun multiPartNoteSurvivesZipRoundtripAndOldFilesStillImport() {
+        val parts = listOf("first part\nwith line", "second, \"quoted\" part", "")
+        val body = app.finman.data.NoteBlocks.encode(parts)
+        val data = GenericExportData(notes = listOf(SecureNoteEntry(title = "Multi", body = body, createdAt = 5L, updatedAt = 6L)))
+        val out = ByteArrayOutputStream()
+        PlaintextZip.writeZip(data, openBlob = { null }, out = out)
+        val read = PlaintextZip.readZip(ByteArrayInputStream(out.toByteArray()))
+        // Flattened readable body stays in "body" for other apps.
+        assertEquals("first part\nwith line\n\nsecond, \"quoted\" part\n\n", read.rows.single().col("body"))
+        val plan = planGenericImport(read.rows, read.blobs, existing = GenericExportData(), now = 1L)
+        assertEquals(parts, app.finman.data.NoteBlocks.decode(plan.notes.single().body))
+        // A file from before the note_parts column (36 columns) imports as one part.
+        val oldCsv = GENERIC_CSV_HEADER.removeSuffix(",note_parts") + "\nnote,Old,,,,,legacy text,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n"
+        val oldPlan = planGenericImport(parseGenericCsv(oldCsv), emptyMap(), GenericExportData(), 1L)
+        assertEquals(listOf("legacy text"), app.finman.data.NoteBlocks.decode(oldPlan.notes.single().body))
+        // Single-part notes still export an empty note_parts.
+        val single = generateGenericCsv(GenericExportData(notes = listOf(SecureNoteEntry(title = "One", body = "plain"))))
+        assertTrue(parseGenericCsv(single).single().col("note_parts").isEmpty())
     }
 }
