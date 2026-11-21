@@ -84,3 +84,9 @@ and the remaining release work.
   screenshot checks run before any push.
 - Nandan gets a test APK first; merge to main only after his on-device OK.
 - No paid services or Actions runs without his explicit approval.
+
+## Pending: expanded batch validation (21 Nov 2026)
+
+- Run the instrumented gate for the new Keystore / recovery-key / person-category restore tests (needs per-run approval).
+- Device check of the auto-backup setup flow (folder picker, key confirmation, Back up now) and of the add/edit document dialogs.
+- Release-variant unit run and R8 build, then signing and full-cert comparison with the delivered v0.3.3 before replacing it.

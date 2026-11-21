@@ -275,3 +275,19 @@ Explicitly NOT established by this feedback:
 - Manual encrypted backup/restore on the device (asked, answer pending at record time).
 - The reverse CSV direction: FinVault's per-vendor CSV exports importing into Bitwarden/LastPass/NordPass/Dashlane/1Password (still doc-grounded only).
 - Automatic periodic backup (unimplemented) and Drive backup (unconfigured) remain as previously recorded.
+
+
+## Expanded batch status (21 Nov 2026, v0.3.4 / versionCode 7, branch wip-backup-v2)
+
+SOURCE: document categories + person (DB v14), home counts on non-empty tiles, documents By category / By person lists with counts, edit details, one "Export vault data" action (CSV data only, or ZIP of CSV + files; both import back), selected-folder automatic encrypted backup in Security settings (recovery key shown once and stored only after the user confirms; daily/weekly "around" a time; Back up now; last success and last failure shown separately). The feature only creates backups and never deletes any file. Same-minute names get -2, -3 so nothing is overwritten.
+
+MEASURED LOCALLY (debug variant, Robolectric, bounded 2GB box): 93 unit tests, 0 failures; 26 fresh_* PNGs. Release-variant unit run, R8 and CI have NOT been run for this batch.
+
+NOT VERIFIED (needs the instrumented gate / a device):
+- Real Keystore round trip, recovery-key restore on fresh keys, and person/category cross-key restore are written in PortableBackupInstrumentedTest (compiled, not run).
+- Unit tests of the auto-backup worker use a test-only wrap-key seam; they are not Keystore proof.
+- SAF folder permission persistence and revocation on a real device.
+- Add/edit document dialog window pixels (only the inline fields were captured).
+- Final signing and cert comparison against the delivered v0.3.3 candidate.
+
+Local build recipe for a 2GB box: Gradle --no-daemon, in-process Kotlin; compile with -Xmx900m / metaspace 640m, tests with -Xmx448m / metaspace 256m and -Pfinvault.boundedTests=true.
