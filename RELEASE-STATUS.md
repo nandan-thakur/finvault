@@ -99,7 +99,7 @@ No new CI run dispatched; a further run still needs a fresh user approval.
 
 ## 2026-11-21 ~12:00 IST — HANDOFF (self-contained; workspace box wiped repeatedly this morning)
 
-Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote HEAD `4baa4d3`. Everything this block produced is SOURCE ONLY: no Gradle build, no test run, no CI run. Pattern-mirrored from existing code and hand-reviewed (delimiters, imports, param names, exhaustive branches), but the first compile on a healthy box may surface minor fixes.
+Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote HEAD `65ebfeb`. Everything this block produced is SOURCE ONLY: no Gradle build, no test run, no CI run. Pattern-mirrored from existing code and hand-reviewed (delimiters, imports, param names, exhaustive branches), but the first compile on a healthy box may surface minor fixes.
 
 ### What landed this block (all pushed to wip-backup-v2)
 - `bced038` — packaging fix REFINED (NOT build-validated): app proguard-rules.pro keeps `androidx.tracing.**` only + `-dontwarn com.google.errorprone.annotations.**`. Mechanism evidence (dex scans of run 44860110096 artifacts, runner POM) complete; artifact-level validation never survived box wipes. Never claim it proven until a build+dex scan or CI run shows `Landroidx/tracing/Trace;` in the app dex and the 4 instrumented tests execute.
@@ -112,6 +112,14 @@ Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote 
 - `0cb45ca` — NFC auto-read implemented: ui/nfc/NfcAutoRead.kt (NfcAutoReadEffect, foreground-bounded reader mode on the card form, same IsoDep+EmvReader path/flags as the retired NfcReadScreen flow), card form inline hint row, nfcRead route + onNfcClick removed (NfcReadScreen.kt kept in tree, unused).
 - `3747db7` — CSV export implemented: app/finman/export/CsvExport.kt (pure per-vendor writers, exact case-sensitive headers, RFC 4180 quoting, CRLF), ui/settings/CsvExportSection.kt ("To another app" in Vault & data settings: pick destination → plaintext-risk AlertDialog → SAF CreateDocument), DAO getAllNotes added, CsvExportTest (9 authored tests), CI gate 67→76 (computed, not re-measured).
 - `4baa4d3` — missing layout.width import fix in the card form.
+- `65ebfeb` — review-driven hardening: PortableBackupInstrumentedTest now seeds + asserts bank_accounts (every field incl. passwordUpdatedAt), a login and a note (unicode/quotes) through the cross-key roundtrip; CSV export confirm dialog shows per-target drop/remap caveats BEFORE writing (cards→notes where the vendor CSV can't carry cards, bank-as-login + date-in-notes, 1Password row-type marking, documents always excluded) and values are written VERBATIM (no formula-prefix mutation; the dialog names the spreadsheet risk); NFC reader mode follows the lifecycle (ON_RESUME/ON_PAUSE/dispose) with a duplicate-tap overwrite guard; gate 76→78 (computed).
+
+### Official sources for the CSV formats (fetched 21 Nov 2026)
+- Bitwarden: https://bitwarden.com/help/condition-bitwarden-import/ (case-sensitive header; CSV carries logins + secure notes ONLY — no cards).
+- LastPass: https://pwbuddy.com/export-formats/lastpass (third-party, checked against the LastPass web vault 27 Sep 2026; header url,username,password,totp,extra,name,grouping,fav; http://sn sentinel).
+- NordPass: https://support.nordpass.com/hc/en-us/articles/360002377217-How-to-organize-CSV-file-for-import-to-NordPass (template header incl. native card columns).
+- Dashlane: https://support.dashlane.com/hc/en-us/articles/12843960410898-Import-my-data-using-the-Dashlane-CSV-template (template columns per its Bitwarden-mapping example).
+- 1Password: https://support.1password.com/import-1password-com/ + https://support.1password.com/export/ (headerless; interactive per-row-type column labelling).
 
 ### Feature validation status — ALL UNVALIDATED beyond source review
 1. Bank item: compile + BankAccountMigrationTest + BankDateFormatTest unexecuted; UI pixels unseen; FMB2 coverage verified DYNAMIC in source (export enumerates user tables from the rekeyed DB, exclusion-only SYSTEM_TABLES; import manifest comparison derives both sides dynamically — no whitelist change needed; v12 backups restore then Room migrates 12→13 on open).
@@ -120,7 +128,7 @@ Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote 
 4. Gate counts 67→76 are arithmetic (61 measured + 15 added), not measured. First healthy run must confirm; adjust the exact number to the XML totals if reality differs.
 
 ### What the next worker should do, in order
-1. On a HEALTHY box: `./gradlew :app:compileReleaseKotlin` (or full assemble) → fix any compile errors in the new code first. Then run the release unit suite: expect 76 cases; reconcile the gate if different.
+1. On a HEALTHY box: `./gradlew :app:compileReleaseKotlin` (or full assemble) → fix any compile errors in the new code first. Then run the release unit suite: expect 78 cases; reconcile the gate if different.
 2. Then the packaging question: dex-scan the built release APK for `Landroidx/tracing/Trace;`. If present, bced038's mechanism holds at artifact level; only then is a new CI run worth requesting (parent relays; user approves each run — 5 granted, 5 consumed, NONE outstanding).
 3. The emulator gate (3 CoreRuntimeTest + 1 PortableBackupInstrumentedTest) has still NEVER executed. It remains the decisive gate for portable restore. Parent's correctness bar: per-test INSTRUMENTATION_STATUS_CODE:0 tied to class/test name for BOTH classes; final INSTRUMENTATION_CODE:-1 is normal success; INSTRUMENTATION_RESULT markers are not failure; fail on negative per-test codes / "Process crashed" / shortMsg= / zero tests.
 4. On-device (Nandan, vivo X300 Pro): NFC tap-fill on Add Card; bank item add/edit/detail incl. password-date behavior; CSV export into each target app he uses.
