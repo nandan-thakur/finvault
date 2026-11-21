@@ -29,3 +29,13 @@
 # --- ML Kit text recognition (card scanning) ---
 -keep class com.google.mlkit.** { *; }
 -dontwarn com.google.mlkit.**
+
+# --- androidx.test runner (CI instrumentation runs against the minified release) ---
+# androidx.test:runner:1.6.2 declares androidx.tracing:tracing:1.1.0 (compile
+# scope), but R8 strips the androidx.tracing classes from the shrunken test
+# APK - nothing in test code references them - and AndroidJUnitRunner.onCreate
+# then dies with NoClassDefFoundError androidx.tracing.Trace (run 44860110096,
+# logcat FATAL). Keeping them here fixes the test APK; the shipped app is
+# unaffected because androidx.test classes are not on the app classpath.
+-keep class androidx.test.** { *; }
+-keep class androidx.tracing.** { *; }
