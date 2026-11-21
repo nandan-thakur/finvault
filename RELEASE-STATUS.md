@@ -96,3 +96,40 @@ No new CI run dispatched; a further run still needs a fresh user approval.
 - This is an APP packaging defect (first non-wiring emulator failure), invisible to the mock-adb host harness. Zero instrumented tests executed; the portable-restore gate has still never run.
 - Fix in progress (see docs/NEXT-BUILD-SCOPE.md): correct classpath ownership for androidx.tracing + keep rule, proven locally by build + dex-level scan of BOTH final artifacts before any new run is requested.
 - Scope expanded by user (2026-11-21 09:07 IST): bank-account item type with password last-updated date, unencrypted CSV export for 1Password/LastPass/Bitwarden/Dashlane/NordPass, NFC auto-read on Add Card page — all required BEFORE the next build. Full semantics in docs/NEXT-BUILD-SCOPE.md.
+
+## 2026-11-21 ~12:00 IST — HANDOFF (self-contained; workspace box wiped repeatedly this morning)
+
+Worker: one-shot task agent, expires ~12:16 IST. Branch `wip-backup-v2`, remote HEAD `4baa4d3`. Everything this block produced is SOURCE ONLY: no Gradle build, no test run, no CI run. Pattern-mirrored from existing code and hand-reviewed (delimiters, imports, param names, exhaustive branches), but the first compile on a healthy box may surface minor fixes.
+
+### What landed this block (all pushed to wip-backup-v2)
+- `bced038` — packaging fix REFINED (NOT build-validated): app proguard-rules.pro keeps `androidx.tracing.**` only + `-dontwarn com.google.errorprone.annotations.**`. Mechanism evidence (dex scans of run 44860110096 artifacts, runner POM) complete; artifact-level validation never survived box wipes. Never claim it proven until a build+dex scan or CI run shows `Landroidx/tracing/Trace;` in the app dex and the 4 instrumented tests execute.
+- `6a59d76` — bank-account data layer: BankAccountEntry (table bank_accounts), DAO block, MIGRATION_12_13, DB version 12→13.
+- `2431d53` — bank-account UI end to end: sixth vault kind BANK (index 5) in Vault landing/list/sort/search, BankEditScreenFresh + BankDetailScreenFresh, Home quick-add/pinned/empty states, add menu, HomeScreen dispatch, MainActivity routes bankDetail/bankEdit. Password-last-updated semantics: default today on add; editable DD/MM/YYYY strict-validated; auto-resets to today only when the password field changes and the user has not typed a date; viewing never touches it.
+- `c76f9d0` — authored tests: BankAccountMigrationTest (real migration over v12 fixture, columns/round-trip/defaults/idempotence) + BankDateFormatTest (strict date parsing). NOT EXECUTED.
+- `afb50de` — CI unit-suite gate 61→67 for those 6 tests (computed, not re-measured).
+- `c9bc181` — docs/csv-export-research.md: per-vendor CSV formats with source URLs. Key finding: no single file natively imports into all five; 1Password alone maps columns interactively.
+- `527775b` — docs/nfc-auto-read-design.md.
+- `0cb45ca` — NFC auto-read implemented: ui/nfc/NfcAutoRead.kt (NfcAutoReadEffect, foreground-bounded reader mode on the card form, same IsoDep+EmvReader path/flags as the retired NfcReadScreen flow), card form inline hint row, nfcRead route + onNfcClick removed (NfcReadScreen.kt kept in tree, unused).
+- `3747db7` — CSV export implemented: app/finman/export/CsvExport.kt (pure per-vendor writers, exact case-sensitive headers, RFC 4180 quoting, CRLF), ui/settings/CsvExportSection.kt ("To another app" in Vault & data settings: pick destination → plaintext-risk AlertDialog → SAF CreateDocument), DAO getAllNotes added, CsvExportTest (9 authored tests), CI gate 67→76 (computed, not re-measured).
+- `4baa4d3` — missing layout.width import fix in the card form.
+
+### Feature validation status — ALL UNVALIDATED beyond source review
+1. Bank item: compile + BankAccountMigrationTest + BankDateFormatTest unexecuted; UI pixels unseen; FMB2 coverage verified DYNAMIC in source (export enumerates user tables from the rekeyed DB, exclusion-only SYSTEM_TABLES; import manifest comparison derives both sides dynamically — no whitelist change needed; v12 backups restore then Room migrates 12→13 on open).
+2. NFC auto-read: requires a physical card on a real phone (Robolectric cannot tap); degraded states (no hardware / NFC off / read failure) are inline text only.
+3. CSV export: formats are doc-grounded (sources in the research doc), NOT round-tripped through the real apps; Dashlane column order follows its support-article template description.
+4. Gate counts 67→76 are arithmetic (61 measured + 15 added), not measured. First healthy run must confirm; adjust the exact number to the XML totals if reality differs.
+
+### What the next worker should do, in order
+1. On a HEALTHY box: `./gradlew :app:compileReleaseKotlin` (or full assemble) → fix any compile errors in the new code first. Then run the release unit suite: expect 76 cases; reconcile the gate if different.
+2. Then the packaging question: dex-scan the built release APK for `Landroidx/tracing/Trace;`. If present, bced038's mechanism holds at artifact level; only then is a new CI run worth requesting (parent relays; user approves each run — 5 granted, 5 consumed, NONE outstanding).
+3. The emulator gate (3 CoreRuntimeTest + 1 PortableBackupInstrumentedTest) has still NEVER executed. It remains the decisive gate for portable restore. Parent's correctness bar: per-test INSTRUMENTATION_STATUS_CODE:0 tied to class/test name for BOTH classes; final INSTRUMENTATION_CODE:-1 is normal success; INSTRUMENTATION_RESULT markers are not failure; fail on negative per-test codes / "Process crashed" / shortMsg= / zero tests.
+4. On-device (Nandan, vivo X300 Pro): NFC tap-fill on Add Card; bank item add/edit/detail incl. password-date behavior; CSV export into each target app he uses.
+5. Fresh screenshot recordings will change content (6th vault category, To-another-app section, NFC hint row) — record mode regenerates; the strict gates only count files/cases.
+
+### Standing boundaries (unchanged)
+- FinFolio FULLY held. No public APK publish before validation gates. No key material/tokens/passwords in chat (PAT via vault write-file only). Signing: CI unsigned; throwaway emulator-job key is test-only; final identity 5C:8A:D6:E1 applied locally.
+- Every CI run needs a fresh explicit user yes relayed by parent. Auto-backup NOT implemented; Drive backup blocked on the user's OAuth client work. No "production-ready" claims from compile+sign alone.
+- Durability: commit+push within minutes of any edit; the box can wipe at any time.
+
+### Worker recommendation
+This worker's box survived the whole feature block without a wipe after the morning's three wipes; source work is fully pushed. A fresh worker is RECOMMENDED for the build/validation phase (clean box + fresh Gradle cache beats inheriting this box's thrash history), starting from step 1 above. All context needed is this file + docs/NEXT-BUILD-SCOPE.md + docs/csv-export-research.md + docs/nfc-auto-read-design.md.
