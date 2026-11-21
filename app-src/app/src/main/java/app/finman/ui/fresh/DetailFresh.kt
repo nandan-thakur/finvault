@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import app.finman.data.BankAccountEntry
+import app.finman.data.DocumentCategories
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
 import app.finman.security.BiometricHelper
@@ -769,7 +770,7 @@ fun DocumentDetailScreenFresh(
         return
     }
     var showDelete by remember { mutableStateOf(false) }
-    var showRename by remember { mutableStateOf(false) }
+    var showEditMeta by remember { mutableStateOf(false) }
     var pendingSave by remember { mutableStateOf(false) }
     val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri ->
         pendingSave = false
@@ -832,8 +833,8 @@ fun DocumentDetailScreenFresh(
             DocActionTile("Save a copy", Icons.Filled.Download, Modifier.weight(1f)) {
                 pendingSave = true
             }
-            DocActionTile("Rename", Icons.Filled.Edit, Modifier.weight(1f)) {
-                showRename = true
+            DocActionTile("Edit details", Icons.Filled.Edit, Modifier.weight(1f)) {
+                showEditMeta = true
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -861,27 +862,51 @@ fun DocumentDetailScreenFresh(
         )
     }
 
-    if (showRename) {
-        var draft by remember { mutableStateOf(doc.name) }
+    if (showEditMeta) {
+        // Same metadata form as the add-document sheet: name, category
+        // (custom type when Other), person with previously used names.
+        var draftName by remember(doc.id) { mutableStateOf(doc.name) }
+        val isStandard = doc.category in DocumentCategories.CHOICES
+        var draftCategory by remember(doc.id) {
+            mutableStateOf(if (isStandard) doc.category else DocumentCategories.OTHER)
+        }
+        var draftCustom by remember(doc.id) {
+            mutableStateOf(if (isStandard) "" else doc.category)
+        }
+        var draftPerson by remember(doc.id) { mutableStateOf(doc.personName) }
+        val allDocs by dao.observeAll().collectAsState(initial = emptyList())
+        val knownPersons = allDocs
+            .map { it.personName.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
         AlertDialog(
-            onDismissRequest = { showRename = false },
-            title = { Text("Rename document") },
+            onDismissRequest = { showEditMeta = false },
+            title = { Text("Edit document details") },
             text = {
-                FreshField(value = draft, onValueChange = { draft = it }, placeholder = "Document name")
+                DocumentMetaFields(
+                    name = draftName, onNameChange = { draftName = it },
+                    category = draftCategory, onCategoryChange = { draftCategory = it },
+                    customType = draftCustom, onCustomTypeChange = { draftCustom = it },
+                    person = draftPerson, onPersonChange = { draftPerson = it },
+                    knownPersons = knownPersons,
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val newName = draft.trim()
+                    val newName = draftName.trim()
                     if (newName.isNotEmpty()) {
-                        scope.launch(Dispatchers.IO) {
-                            dao.update(doc.copy(name = newName))
-                        }
+                        val updated = doc.copy(
+                            name = newName,
+                            category = docFinalCategory(draftCategory, draftCustom),
+                            personName = draftPerson.trim(),
+                        )
+                        scope.launch(Dispatchers.IO) { dao.update(updated) }
                     }
-                    showRename = false
+                    showEditMeta = false
                 }) { Text("Save", color = emerald()) }
             },
             dismissButton = {
-                TextButton(onClick = { showRename = false }) { Text("Cancel", color = ink2()) }
+                TextButton(onClick = { showEditMeta = false }) { Text("Cancel", color = ink2()) }
             },
         )
     }

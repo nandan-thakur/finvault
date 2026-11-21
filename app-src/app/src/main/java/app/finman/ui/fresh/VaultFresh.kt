@@ -770,6 +770,73 @@ private fun androidx.compose.foundation.lazy.LazyListScope.docGroupedItems(
     }
 }
 
+/* ---------------- Document metadata form (shared add/edit) ---------------- */
+
+/** Resolves the stored category: the custom type wins when Other is chosen. */
+internal fun docFinalCategory(category: String, customType: String): String =
+    if (category == DocumentCategories.OTHER && customType.isNotBlank()) customType.trim() else category
+
+/**
+ * Name / category / person form shared by the add-document sheet and the
+ * document-detail edit dialog, so both paths edit the same metadata.
+ */
+@Composable
+internal fun DocumentMetaFields(
+    name: String,
+    onNameChange: (String) -> Unit,
+    category: String,
+    onCategoryChange: (String) -> Unit,
+    customType: String,
+    onCustomTypeChange: (String) -> Unit,
+    person: String,
+    onPersonChange: (String) -> Unit,
+    knownPersons: List<String>,
+) {
+    Column {
+        FieldLabel("Name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = name, onValueChange = onNameChange, placeholder = "Document name")
+        Spacer(Modifier.height(12.dp))
+        FieldLabel("Category")
+        Spacer(Modifier.height(6.dp))
+        androidx.compose.foundation.layout.FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            DocumentCategories.CHOICES.forEach { c ->
+                SegmentChip(c, selected = category == c, onClick = { onCategoryChange(c) })
+            }
+        }
+        if (category == DocumentCategories.OTHER) {
+            Spacer(Modifier.height(8.dp))
+            FreshField(
+                value = customType,
+                onValueChange = onCustomTypeChange,
+                placeholder = "Type (e.g. Agreement, Warranty)",
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        FieldLabel("Person (optional)")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = person,
+            onValueChange = onPersonChange,
+            placeholder = "Who is this document for?",
+        )
+        if (knownPersons.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                knownPersons.forEach { p ->
+                    SegmentChip(p, selected = person == p, onClick = { onPersonChange(p) })
+                }
+            }
+        }
+    }
+}
+
 /* ---------------- Filter sheet ---------------- */
 
 @Composable
@@ -1106,59 +1173,18 @@ fun DocumentPickerHostFresh(
             onDismissRequest = { showMeta = false; pendingUri = null },
             title = { Text("Add document") },
             text = {
-                Column {
-                    FieldLabel("Name")
-                    Spacer(Modifier.height(6.dp))
-                    FreshField(value = name, onValueChange = { name = it }, placeholder = "Document name")
-                    Spacer(Modifier.height(12.dp))
-                    FieldLabel("Category")
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.foundation.layout.FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        DocumentCategories.CHOICES.forEach { c ->
-                            SegmentChip(c, selected = category == c, onClick = { category = c })
-                        }
-                    }
-                    if (category == DocumentCategories.OTHER) {
-                        Spacer(Modifier.height(8.dp))
-                        FreshField(
-                            value = customType,
-                            onValueChange = { customType = it },
-                            placeholder = "Type (e.g. Agreement, Warranty)",
-                        )
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    FieldLabel("Person (optional)")
-                    Spacer(Modifier.height(6.dp))
-                    FreshField(
-                        value = person,
-                        onValueChange = { person = it },
-                        placeholder = "Who is this document for?",
-                    )
-                    if (knownPersons.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        androidx.compose.foundation.layout.FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            knownPersons.forEach { p ->
-                                SegmentChip(p, selected = person == p, onClick = { person = p })
-                            }
-                        }
-                    }
-                }
+                DocumentMetaFields(
+                    name = name, onNameChange = { name = it },
+                    category = category, onCategoryChange = { category = it },
+                    customType = customType, onCustomTypeChange = { customType = it },
+                    person = person, onPersonChange = { person = it },
+                    knownPersons = knownPersons,
+                )
             },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     val uri = pendingUri ?: return@TextButton
-                    val finalCategory =
-                        if (category == DocumentCategories.OTHER && customType.isNotBlank()) {
-                            customType.trim()
-                        } else {
-                            category
-                        }
+                    val finalCategory = docFinalCategory(category, customType)
                     showMeta = false
                     pendingUri = null
                     scope.launch(Dispatchers.IO) {
