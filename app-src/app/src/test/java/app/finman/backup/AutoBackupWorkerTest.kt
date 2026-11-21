@@ -126,6 +126,7 @@ class AutoBackupWorkerTest {
     @Before
     fun setup() {
         root = createTempDir("abwtest")
+        AutoBackupKey.wrapKeyOverride = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
         AutoBackupKey.clear(context)
         context.getSharedPreferences("finman_autobackup", 0).edit().clear().apply()
     }

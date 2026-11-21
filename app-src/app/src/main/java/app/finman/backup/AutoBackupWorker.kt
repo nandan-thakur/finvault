@@ -138,7 +138,17 @@ class AutoBackupWorker(
             require(target.writable()) { "Backup folder is no longer accessible or writable." }
 
             val passphrase = AutoBackupKey.requireKey(context)
-            val name = AutoBackupSchedule.fileName(System.currentTimeMillis())
+            // Unique name decided by us, never left to the storage provider:
+            // a same-minute collision gets -2, -3, ... so nothing is overwritten.
+            val existing = target.names().toSet()
+            val baseName = AutoBackupSchedule.fileName(System.currentTimeMillis())
+            var name = baseName
+            var n = 2
+            while (name in existing) {
+                name = baseName.removeSuffix(AutoBackupSchedule.FILE_SUFFIX) +
+                    "-$n" + AutoBackupSchedule.FILE_SUFFIX
+                n++
+            }
 
             // Export to a temp file first so a failure never leaves a partial
             // container in the user's folder or replaces the last good backup.

@@ -38,7 +38,15 @@ object AutoBackupKey {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /**
+     * Test seam ONLY: JVM/Robolectric has no AndroidKeyStore, so unit tests
+     * substitute a software AES key. Production always uses the Keystore key.
+     * A unit test using this seam is NOT evidence the Keystore path works.
+     */
+    internal var wrapKeyOverride: javax.crypto.SecretKey? = null
+
     private fun getOrCreateWrapKey(): javax.crypto.SecretKey {
+        wrapKeyOverride?.let { return it }
         val ks = java.security.KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         (ks.getEntry(KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry)?.let {
             return it.secretKey
