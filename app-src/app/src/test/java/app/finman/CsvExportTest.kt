@@ -21,6 +21,36 @@ import org.junit.Test
  */
 class CsvExportTest {
 
+    /** RFC 4180 record splitter: record breaks are CRLF/LF OUTSIDE quoted
+     *  fields only (kotlin .lines() would shred multi-line note fields). */
+    private fun csvRecords(csv: String): List<String> {
+        val records = mutableListOf<String>()
+        val sb = StringBuilder()
+        var inQuotes = false
+        var i = 0
+        while (i < csv.length) {
+            val c = csv[i]
+            when {
+                c == '"' -> {
+                    if (inQuotes && i + 1 < csv.length && csv[i + 1] == '"') {
+                        sb.append('"'); sb.append('"'); i++
+                    } else {
+                        inQuotes = !inQuotes
+                        sb.append(c)
+                    }
+                }
+                !inQuotes && c == '\r' && i + 1 < csv.length && csv[i + 1] == '\n' -> {
+                    records += sb.toString(); sb.clear(); i++
+                }
+                !inQuotes && c == '\n' -> { records += sb.toString(); sb.clear() }
+                else -> sb.append(c)
+            }
+            i++
+        }
+        if (sb.isNotEmpty()) records += sb.toString()
+        return records
+    }
+
     private fun sample() = CsvExportData(
         logins = listOf(
             PasswordEntry(
@@ -53,7 +83,7 @@ class CsvExportTest {
     @Test
     fun bitwarden_headerIsExact_andLoginsMapToLoginRows() {
         val csv = generateCsv(CsvTarget.BITWARDEN, sample())
-        val lines = csv.lines()
+        val lines = csvRecords(csv)
         assertEquals(
             "folder,favorite,type,name,notes,fields,reprompt,login_uri,login_username,login_password,login_totp",
             lines[0],
@@ -89,7 +119,7 @@ class CsvExportTest {
 
     private fun bankMapsToLoginRowAssert() {
         val csv = generateCsv(CsvTarget.BITWARDEN, sample())
-        val bankRow = csv.lines().first { it.contains("HDFC Savings") }
+        val bankRow = csvRecords(csv).first { it.contains("HDFC Savings") }
         assertTrue(bankRow.startsWith("FinVault,0,login,HDFC Savings,"))
         assertTrue(bankRow.endsWith(",nandan123,s3cret!,"))
         assertTrue(bankRow.contains("Net-banking password last updated: 14/11/2023"))
@@ -98,7 +128,7 @@ class CsvExportTest {
     @Test
     fun lastpass_usesSentinelUrls_forNotesAndBareLogins() {
         val csv = generateCsv(CsvTarget.LASTPASS, sample())
-        val lines = csv.lines()
+        val lines = csvRecords(csv)
         assertEquals("url,username,password,totp,extra,name,grouping,fav", lines[0])
         assertTrue(lines.any { it.startsWith("http://sn,,,,") && it.endsWith(",Journal,FinVault,0") })
         // Bank account has no URL: the http:// sentinel, credentials inline.
@@ -108,7 +138,7 @@ class CsvExportTest {
     @Test
     fun nordpass_cardsFillNativeCardColumns() {
         val csv = generateCsv(CsvTarget.NORDPASS, sample())
-        val lines = csv.lines()
+        val lines = csvRecords(csv)
         assertEquals(
             "name,url,username,password,note,cardholdername,cardnumber,cvc,expirydate,zipcode,folder,full_name,phone_number,email,address1,address2,city,country,state,totp,shared_folder",
             lines[0],
@@ -120,7 +150,7 @@ class CsvExportTest {
     @Test
     fun onepassword_isHeaderless_andBanksExportAsNoteRows() {
         val csv = generateCsv(CsvTarget.ONEPASSWORD, sample())
-        val lines = csv.lines()
+        val lines = csvRecords(csv)
         // First line is data, not a header.
         assertTrue(lines[0].startsWith("Gmail,https://mail.google.com,me@example.com,"))
         // Card row: label, number, MM/YY, cvv, holder.
@@ -132,7 +162,7 @@ class CsvExportTest {
     @Test
     fun dashlane_usesTemplateColumns_andLoginType() {
         val csv = generateCsv(CsvTarget.DASHLANE, sample())
-        val lines = csv.lines()
+        val lines = csvRecords(csv)
         assertEquals("collections,favorite,Type,name,note,username,url,password,totp", lines[0])
         assertTrue(lines[1].startsWith("FinVault,0,Login,Gmail,"))
         assertTrue(lines.any { it.startsWith("FinVault,0,Secure Note,Journal,") })
