@@ -56,9 +56,11 @@ jobs:
         run: sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
 
       # Debug APK: the everyday test build (unchanged).
-      # Release APK: R8-minified, signed with the same committed debug
-      # keystore, so it installs as an upgrade over CI debug builds and is
-      # the honest build for judging the felt jitter.
+      # Release APK: R8-minified and UNSIGNED in CI (no signing env set,
+      # see app/build.gradle.kts) - the release key never enters Actions.
+      # The emulator job re-signs both APKs with a throwaway job-local key
+      # so install + instrumentation signature checks pass; the real
+      # release key is applied locally after verification.
       - name: Build debug and release APKs
         if: ${{ inputs.suite != 'screenshots' }}
         run: gradle assembleDebug assembleRelease :app:assembleReleaseAndroidTest :benchmark:assembleRelease --no-daemon
@@ -151,7 +153,11 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: finvault-release-apk
-          path: app-src/app/build/outputs/apk/release/app-release.apk
+          # Unsigned release output is app-release-unsigned.apk; glob so the
+          # exact AGP naming cannot silently skip the upload (run 44856847608
+          # produced NO release artifact because the path named app-release.apk).
+          path: app-src/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
           retention-days: 30
 
       - name: Upload release androidTest APK artifact
@@ -207,8 +213,20 @@ jobs:
           # keeps adb's real exit code and still prints the output.
           script: |
             ls -la apk/
-            timeout 120 adb install -r apk/app-release.apk
-            timeout 120 adb install -r apk/app-release-androidTest.apk
+            # CI release APKs are unsigned by design (key custody rule);
+            # instrumentation requires app + test APK signatures to match,
+            # so re-sign BOTH with a throwaway key generated in this job.
+            # The committed debug keystore is not available in this job's VM.
+            # Unsigned release output is app-release-unsigned.apk - resolve by
+            # glob instead of hardcoding the name.
+            APP_APK=$(ls apk/app-release*.apk | grep -iv androidtest | head -1)
+            TEST_APK=$(ls apk/*androidTest*.apk | head -1)
+            APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+            keytool -genkeypair -keystore ci-test.keystore -storepass android -keypass android -alias ci -keyalg RSA -keysize 2048 -validity 1 -dname "CN=CI"
+            "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$APP_APK"
+            "$APKSIGNER" sign --ks ci-test.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias ci "$TEST_APK"
+            timeout 120 adb install -r "$APP_APK"
+            timeout 120 adb install -r "$TEST_APK"
             adb logcat -c
             (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
             timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1
@@ -216,11 +234,26 @@ jobs:
             cat instrument.out
             pkill -f "adb logcat" || true
             if [ $code -ne 0 ]; then exit $code; fi
-            # am instrument exit status alone is not proof: require a
-            # nonzero passing test count from the raw (-r) output.
-            if ! grep -qE 'OK \([1-9][0-9]* tests?\)' instrument.out; then
-              echo "::error::instrumentation did not report a passing nonzero test count"
-              cat instrument.out
+            # Success must be proven, not assumed. Raw (-r) output ends with
+            # INSTRUMENTATION_CODE: -1 on overall success; some runner versions
+            # also stream an "OK (n tests)" summary - accept either marker.
+            # Then: both instrumented classes must be NAMED in the output (a
+            # nonzero aggregate could hide a silently absent class), and no
+            # per-test failure/error status code (-1/-2) may appear.
+            if ! grep -qE 'OK \([1-9][0-9]* tests?\)|INSTRUMENTATION_CODE: -1' instrument.out; then
+              echo "::error::no instrumentation success marker in output"
+              exit 1
+            fi
+            if ! grep -q 'CoreRuntimeTest' instrument.out; then
+              echo "::error::CoreRuntimeTest did not execute (named evidence absent)"
+              exit 1
+            fi
+            if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
+              echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
+              exit 1
+            fi
+            if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
+              echo "::error::failing/errored instrumented test present"
               exit 1
             fi
 

@@ -28,10 +28,14 @@ Evidence so far (local sandbox, release variant):
 - Pixel inspection of the fixed restore flow: overwrite warning composes with Cancel/Continue; after Continue the passphrase sheet composes visibly (field + Restore button). This is the state that was unreachable in v0.3.2.
 
 Evidence still MISSING (do not treat v0.3.3 as tested):
-- CI run 44814197840 (full suite on `0977053`) FAILED at 4m51s: `java.lang.OutOfMemoryError: Metaspace` during Kotlin compilation, before any APK, unit test, screenshot gate, or the emulator job ran. Because compilation never completed in CI, that run proves nothing about the source in either direction. Failure log preserved at `docs/ci-failure-44814197840.log`. Root cause is CI config (repo gradle.properties pins 320m metaspace for a small local host; build.yml lacked the memory-raise step release.yml already carried — preflight miss, fixed in `dd26aa3`).
-- Emulator cross-key roundtrip gate (PortableBackupInstrumentedTest: fresh Keystore keys, wiped DB, content assertions) has NEVER run. It is the decisive gate for portable restore.
-- No CI-green build exists for v0.3.3; nothing has been signed or uploaded.
-- Awaiting the user's decision on authorizing one more full-suite CI run (the first authorized run was spent on the failed 44814197840; no retry has been or will be dispatched without explicit approval).
+- Emulator cross-key roundtrip gate (PortableBackupInstrumentedTest: fresh Keystore keys, wiped DB, content assertions) has NEVER executed anywhere. It is the decisive gate for portable restore.
+- No CI-green full run exists for v0.3.3; nothing has been signed or uploaded as a candidate.
+
+## CI run history for v0.3.3 (manual dispatch only; each run individually approved by the user)
+- Run 44814197840 (21 Nov, on `0977053`): FAILED at 4m51s — `OutOfMemoryError: Metaspace` during compilation (build.yml lacked the CI memory-raise release.yml already had; fixed in `dd26aa3`). Zero tests executed.
+- Run 44852174655 (21 Nov, on `5805a06`): 60/61 unit tests passed; sole failure `CompletionValidationTest.revealIsCombinedAndPageScoped` — the test asserted before the card list's async first emission (screen composes only the top bar until Room emits). Cause confirmed from source; reveal security semantics (remember(cardId) + lifecycle reset + 30s auto-hide) are structural and unchanged. Test hardened with waitUntil(5000) in `ed4690b`; all assertions kept verbatim.
+- Run 44856847608 (21 Nov, on `ed4690b`): build job GREEN — 61/61 unit tests (verified from downloaded XMLs), strict screenshot gate passed, APKs assembled. Emulator job FAILED WITHOUT RUNNING ANY TEST: the instrument script's `set -o pipefail` is a bashism and ubuntu-24.04 executes it under dash (exit 2). The emulator itself booted in 35s.
+- Post-run audit before the next dispatch found two MORE latent wiring bugs in the emulator job, both would have failed it: (1) the build uploaded `app-release.apk` but unsigned release output is `app-release-unsigned.apk`, so NO release artifact existed (upload silently warned); (2) CI release APKs are unsigned by design while instrumentation requires app and test APK signatures to match, and the committed debug keystore is not present in the emulator job's VM. Fixes (see git log for the exact commit): glob upload with if-no-files-found:error, re-sign both APKs in-job with a throwaway key, fail-closed gates requiring named CoreRuntimeTest AND PortableBackupInstrumentedTest evidence plus no negative per-test status codes. Sign/verify commands dry-run proven locally on the real artifacts; script passes `sh -n` under dash; gate logic simulated against pass/fail/missing-class cases.
 
 ## Not yet verified
 - Backup export on device (system save-dialog write path).
