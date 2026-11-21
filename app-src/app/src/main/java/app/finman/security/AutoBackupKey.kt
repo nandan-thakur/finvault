@@ -56,17 +56,25 @@ object AutoBackupKey {
         return gen.generateKey()
     }
 
-    /** True once a recovery key has been generated and wrapped on this device. */
+    /** True once a recovery key has been confirmed and wrapped on this device. */
     fun exists(context: Context): Boolean =
         prefs(context).getString(PREF_CT, null) != null
 
     /**
-     * Generates a new recovery key, wraps it on-device, and returns the
-     * plaintext key ONCE so the UI can show it to the user. The returned
-     * value must never be logged or sent anywhere.
+     * Generates a recovery key WITHOUT storing anything, so the setup flow can
+     * show it to the user first. Only [store] persists it, after the user
+     * confirms they have saved it - an interrupted setup leaves no half-ready
+     * credential behind. The returned value must never be logged or sent
+     * anywhere.
      */
-    fun generateAndStore(context: Context): String {
-        val key = newRecoveryKey()
+    fun generate(): String = newRecoveryKey()
+
+    /**
+     * Wraps [key] on-device after the user confirms they saved it. The
+     * plaintext key itself is what restores backups on a fresh device (the
+     * wrapped copy is only for unattended backups on THIS device).
+     */
+    fun store(context: Context, key: String) {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateWrapKey())
         val ct = cipher.doFinal(key.toByteArray(Charsets.UTF_8))
@@ -74,7 +82,6 @@ object AutoBackupKey {
             .putString(PREF_CT, Base64.encodeToString(ct, Base64.NO_WRAP))
             .putString(PREF_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
             .apply()
-        return key
     }
 
     /** Unwraps the recovery key for the background worker. Throws if unset. */

@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import app.finman.security.AutoBackupKey
 import java.io.BufferedOutputStream
 import java.io.File
+import java.io.OutputStream
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
@@ -18,15 +19,48 @@ import kotlinx.coroutines.withContext
 
 /**
  * Periodic automatic backup: exports the full vault as an encrypted FMB2
- * container into the user-picked folder, prunes old backups, and records the
- * outcome for the Security screen. Encrypted with the in-app recovery key so
- * no user presence is needed. Inexact by platform design (Doze, OEM battery
- * managers) — the configured time is a target.
+ * container into the user-picked folder and records the outcome for the
+ * Security screen. Encrypted with the in-app recovery key so no user
+ * presence is needed. Inexact by platform design (Doze, OEM battery
+ * managers) - the configured time is a target.
+ *
+ * Safety rules: the container is built in a temp file and only copied out
+ * once complete; a failed copy deletes its own partial target file; a
+ * failed run never replaces or removes any existing backup. This feature
+ * never deletes complete backups - no automatic retention.
  */
 class AutoBackupWorker(
     private val context: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(context, params) {
+
+    /** Folder abstraction so the backup core is unit-testable without SAF. */
+    interface BackupTarget {
+        fun writable(): Boolean
+        /** Opens a new file for writing; null when creation failed. */
+        fun create(name: String): OutputStream?
+        fun names(): List<String>
+        fun delete(name: String): Boolean
+    }
+
+    /** Production target: a user-picked SAF folder. */
+    class SafBackupTarget(context: Context, treeUri: Uri) : BackupTarget {
+        private val resolver = context.contentResolver
+        private val folder = DocumentFile.fromTreeUri(context, treeUri)
+
+        override fun writable(): Boolean = folder != null && folder.canWrite()
+
+        override fun create(name: String): OutputStream? {
+            val file = folder?.createFile("application/octet-stream", name) ?: return null
+            return resolver.openOutputStream(file.uri, "wt")
+        }
+
+        override fun names(): List<String> =
+            folder?.listFiles()?.mapNotNull { it.name } ?: emptyList()
+
+        override fun delete(name: String): Boolean =
+            folder?.listFiles()?.firstOrNull { it.name == name }?.delete() ?: false
+    }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val config = AutoBackupConfig.get(context)
@@ -53,12 +87,12 @@ class AutoBackupWorker(
                 cancel(context)
                 return
             }
-            val (periodDays, delay) = when (config.frequency) {
-                AutoBackupConfig.Frequency.DAILY -> 1L to initialDelay(context, config)
-                AutoBackupConfig.Frequency.WEEKLY -> 7L to initialDelay(context, config)
+            val periodDays = when (config.frequency) {
+                AutoBackupConfig.Frequency.DAILY -> 1L
+                AutoBackupConfig.Frequency.WEEKLY -> 7L
             }
             val request = PeriodicWorkRequestBuilder<AutoBackupWorker>(periodDays, TimeUnit.DAYS)
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+                .setInitialDelay(initialDelay(config), TimeUnit.MILLISECONDS)
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 WORK_NAME,
@@ -71,7 +105,7 @@ class AutoBackupWorker(
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
 
-        private fun initialDelay(context: Context, config: AutoBackupConfig.Config): Long =
+        private fun initialDelay(config: AutoBackupConfig.Config): Long =
             AutoBackupSchedule.initialDelayMillis(
                 Calendar.getInstance(), config.hour, config.minute,
             )
@@ -88,17 +122,26 @@ class AutoBackupWorker(
             message
         }
 
-        private fun runBackup(context: Context, config: AutoBackupConfig.Config): String {
-            val folderUri = Uri.parse(config.folderUri)
-            val folder = DocumentFile.fromTreeUri(context, folderUri)
-                ?: throw IllegalStateException("Backup folder is no longer accessible.")
-            require(folder.canWrite()) { "Backup folder is no longer writable." }
+        /**
+         * Full backup into the configured folder. Exported via [rekeyer] /
+         * [docCipher] (production defaults are the device SQLCipher +
+         * FileVault; tests inject fakes). Never leaves a partial target
+         * file, and never deletes or replaces any existing backup.
+         */
+        internal fun runBackup(
+            context: Context,
+            config: AutoBackupConfig.Config,
+            rekeyer: BackupContainer.DbRekeyer = SqlCipherRekeyer(),
+            docCipher: BackupContainer.DocCipher = BackupFiles.FileVaultDocCipher(context),
+            target: BackupTarget = SafBackupTarget(context, Uri.parse(config.folderUri)),
+        ): String {
+            require(target.writable()) { "Backup folder is no longer accessible or writable." }
 
             val passphrase = AutoBackupKey.requireKey(context)
             val name = AutoBackupSchedule.fileName(System.currentTimeMillis())
 
             // Export to a temp file first so a failure never leaves a partial
-            // container in the user's folder.
+            // container in the user's folder or replaces the last good backup.
             val tmp = File(context.cacheDir, "autobackup-tmp.fmb2")
             val bytes: Long
             try {
@@ -107,27 +150,25 @@ class AutoBackupWorker(
                         context,
                         BufferedOutputStream(it),
                         passphrase,
-                        SqlCipherRekeyer(),
-                        BackupFiles.FileVaultDocCipher(context),
+                        rekeyer,
+                        docCipher,
                         context.packageManager
                             .getPackageInfo(context.packageName, 0).longVersionCode.toInt(),
                     )
                 }
                 bytes = result.bytesWritten
 
-                val target = folder.createFile("application/octet-stream", name)
+                val out = target.create(name)
                     ?: throw IllegalStateException("Couldn't create the backup file.")
-                context.contentResolver.openOutputStream(target.uri, "wt")?.use { out ->
-                    tmp.inputStream().use { it.copyTo(out) }
-                } ?: throw IllegalStateException("Couldn't write the backup file.")
+                var copied = false
+                try {
+                    out.use { tmp.inputStream().use { input -> input.copyTo(it) } }
+                    copied = true
+                } finally {
+                    if (!copied) target.delete(name)
+                }
             } finally {
                 tmp.delete()
-            }
-
-            // Prune to the newest keepCount backups; only our naming scheme.
-            val existing = folder.listFiles().mapNotNull { it.name }
-            AutoBackupSchedule.prune(existing, config.keepCount).forEach { stale ->
-                folder.listFiles().firstOrNull { it.name == stale }?.delete()
             }
 
             return "Automatic backup saved ($name, ${bytes / 1024} KB)."

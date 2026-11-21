@@ -22,8 +22,16 @@ class AutoBackupScheduleTest {
         assertTrue(name.startsWith("finvault-backup-"))
         assertTrue(name.endsWith(".fmb2"))
         assertTrue(AutoBackupSchedule.isBackupFile(name))
-        // Epoch 0 in this JVM's zone formats consistently.
         assertEquals(name, AutoBackupSchedule.fileName(0L))
+    }
+
+    @Test
+    fun `name matching is strict`() {
+        assertTrue(AutoBackupSchedule.isBackupFile("finvault-backup-20261121-0230.fmb2"))
+        assertFalse(AutoBackupSchedule.isBackupFile("finvault-backup-x.fmb2"))
+        assertFalse(AutoBackupSchedule.isBackupFile("finvault-backup-manual-copy.fmb2.bak"))
+        assertFalse(AutoBackupSchedule.isBackupFile("finvault-backup-20261121.fmb2"))
+        assertFalse(AutoBackupSchedule.isBackupFile("my-own-notes.txt"))
     }
 
     @Test
@@ -38,29 +46,5 @@ class AutoBackupScheduleTest {
         val now = at(23, 0)
         val delay = AutoBackupSchedule.initialDelayMillis(now, 2, 0)
         assertEquals(3L * 60 * 60 * 1000, delay)
-    }
-
-    @Test
-    fun `prune keeps the newest backups and never touches other files`() {
-        val names = listOf(
-            "finvault-backup-20261101-0200.fmb2",
-            "finvault-backup-20261103-0200.fmb2",
-            "finvault-backup-20261102-0200.fmb2",
-            "finvault-backup-20261104-0200.fmb2",
-            "my-own-notes.txt",
-            "finvault-backup-manual-copy.fmb2.bak",
-        )
-        val stale = AutoBackupSchedule.prune(names, 2)
-        assertEquals(
-            listOf("finvault-backup-20261102-0200.fmb2", "finvault-backup-20261101-0200.fmb2"),
-            stale,
-        )
-        assertFalse(stale.any { it.contains("my-own") || it.endsWith(".bak") })
-    }
-
-    @Test
-    fun `prune never deletes everything`() {
-        val names = listOf("finvault-backup-20261101-0200.fmb2")
-        assertEquals(emptyList<String>(), AutoBackupSchedule.prune(names, 0))
     }
 }

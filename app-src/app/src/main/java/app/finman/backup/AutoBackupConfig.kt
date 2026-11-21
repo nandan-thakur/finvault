@@ -9,19 +9,24 @@ import android.content.Context
  *
  * Everything is disabled until the user completes the Security-settings
  * setup (recovery key + folder + schedule). WorkManager scheduling is
- * inexact under Doze and OEM battery managers; the chosen time is a target.
+ * inexact under Doze and OEM battery managers; the configured time is a
+ * target.
+ *
+ * This feature only ever CREATES backups. It never deletes files: no
+ * automatic retention, so old recovery copies stay until the user removes
+ * them in their own file manager.
  */
 object AutoBackupConfig {
     private const val PREFS = "finman_autobackup"
     private const val KEY_ENABLED = "enabled"
     private const val KEY_FOLDER_URI = "folder_uri"
     private const val KEY_FREQUENCY = "frequency"
-    private const val KEY_KEEP_COUNT = "keep_count"
     private const val KEY_HOUR = "hour"
     private const val KEY_MINUTE = "minute"
-    private const val KEY_LAST_RUN_AT = "last_run_at"
-    private const val KEY_LAST_OK = "last_ok"
-    private const val KEY_LAST_MESSAGE = "last_message"
+    private const val KEY_SUCCESS_AT = "last_success_at"
+    private const val KEY_SUCCESS_MESSAGE = "last_success_message"
+    private const val KEY_FAILURE_AT = "last_failure_at"
+    private const val KEY_FAILURE_MESSAGE = "last_failure_message"
 
     enum class Frequency { DAILY, WEEKLY }
 
@@ -31,18 +36,16 @@ object AutoBackupConfig {
         val frequency: Frequency = Frequency.DAILY,
         val hour: Int = 2,
         val minute: Int = 0,
-        val keepCount: Int = 7,
     )
 
-    /** Outcome of the most recent automatic run, for the Security screen. */
-    data class LastRun(
+    /** One side of the run history; success and failure are kept separately. */
+    data class RunRecord(
         val at: Long,
-        val ok: Boolean,
         val message: String?,
     )
 
     fun get(context: Context): Config {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val p = prefs(context)
         return Config(
             enabled = p.getBoolean(KEY_ENABLED, false),
             folderUri = p.getString(KEY_FOLDER_URI, null),
@@ -51,19 +54,19 @@ object AutoBackupConfig {
             }.getOrDefault(Frequency.DAILY),
             hour = p.getInt(KEY_HOUR, 2).coerceIn(0, 23),
             minute = p.getInt(KEY_MINUTE, 0).coerceIn(0, 59),
-            keepCount = p.getInt(KEY_KEEP_COUNT, 7).coerceIn(1, 30),
         )
     }
 
-    fun lastRun(context: Context): LastRun? {
-        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val at = p.getLong(KEY_LAST_RUN_AT, 0)
+    fun lastSuccess(context: Context): RunRecord? {
+        val at = prefs(context).getLong(KEY_SUCCESS_AT, 0)
         if (at == 0L) return null
-        return LastRun(
-            at = at,
-            ok = p.getBoolean(KEY_LAST_OK, false),
-            message = p.getString(KEY_LAST_MESSAGE, null),
-        )
+        return RunRecord(at, prefs(context).getString(KEY_SUCCESS_MESSAGE, null))
+    }
+
+    fun lastFailure(context: Context): RunRecord? {
+        val at = prefs(context).getLong(KEY_FAILURE_AT, 0)
+        if (at == 0L) return null
+        return RunRecord(at, prefs(context).getString(KEY_FAILURE_MESSAGE, null))
     }
 
     private fun prefs(context: Context) =
@@ -88,25 +91,20 @@ object AutoBackupConfig {
             .apply()
     }
 
-    fun setKeepCount(context: Context, keepCount: Int) {
-        prefs(context).edit()
-            .putInt(KEY_KEEP_COUNT, keepCount.coerceIn(1, 30)).apply()
-    }
-
+    /** Records a success WITHOUT disturbing the last-failure record. */
     fun recordSuccess(context: Context, message: String) {
         prefs(context).edit()
-            .putLong(KEY_LAST_RUN_AT, System.currentTimeMillis())
-            .putBoolean(KEY_LAST_OK, true)
-            .putString(KEY_LAST_MESSAGE, message)
+            .putLong(KEY_SUCCESS_AT, System.currentTimeMillis())
+            .putString(KEY_SUCCESS_MESSAGE, message)
             .apply()
         BackupStatus.recordBackup(context, "Auto")
     }
 
+    /** Records a failure WITHOUT disturbing the last-success record. */
     fun recordFailure(context: Context, message: String) {
         prefs(context).edit()
-            .putLong(KEY_LAST_RUN_AT, System.currentTimeMillis())
-            .putBoolean(KEY_LAST_OK, false)
-            .putString(KEY_LAST_MESSAGE, message)
+            .putLong(KEY_FAILURE_AT, System.currentTimeMillis())
+            .putString(KEY_FAILURE_MESSAGE, message)
             .apply()
     }
 }

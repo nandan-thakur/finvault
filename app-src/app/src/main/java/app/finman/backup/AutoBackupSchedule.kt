@@ -17,15 +17,17 @@ object AutoBackupSchedule {
     const val FILE_PREFIX = "finvault-backup-"
     const val FILE_SUFFIX = ".fmb2"
 
+    // Strict shape of the files this feature writes: prefix + yyyyMMdd-HHmm + suffix.
+    private val BACKUP_NAME = Regex("^finvault-backup-\\d{8}-\\d{4}\\.fmb2$")
+
     /** finvault-backup-20261121-2230.fmb2 — sorts lexicographically by time. */
     fun fileName(epochMillis: Long): String {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(epochMillis))
         return "$FILE_PREFIX$stamp$FILE_SUFFIX"
     }
 
-    /** True for names this feature writes (used when pruning). */
-    fun isBackupFile(name: String): Boolean =
-        name.startsWith(FILE_PREFIX) && name.endsWith(FILE_SUFFIX)
+    /** True only for the exact timestamped naming scheme this feature writes. */
+    fun isBackupFile(name: String): Boolean = BACKUP_NAME.matches(name)
 
     /**
      * Milliseconds from [now] until the next local [hour]:[minute]
@@ -42,15 +44,5 @@ object AutoBackupSchedule {
             next.add(Calendar.DAY_OF_YEAR, 1)
         }
         return next.timeInMillis - now.timeInMillis
-    }
-
-    /**
-     * Names to delete so at most [keepCount] newest backups remain. Names sort
-     * chronologically because the timestamp is embedded; anything not matching
-     * the backup naming scheme is never touched.
-     */
-    fun prune(names: List<String>, keepCount: Int): List<String> {
-        val backups = names.filter { isBackupFile(it) }.sortedDescending()
-        return backups.drop(keepCount.coerceAtLeast(1))
     }
 }
