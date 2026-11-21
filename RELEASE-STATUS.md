@@ -165,3 +165,10 @@ Fresh 2GB sandbox, clean toolchain (Temurin 17.0.21, cmdline-tools, platform 35,
 - Also after the run: 225b276 masks the net-banking password by default in the bank edit form (review found it rendered plaintext; FreshField secret=true, the card-PIN convention), local suite re-green.
 - Candidate SHA for any next run: 0d5de62 (contains bank masking + test-APK dontshrink). A next dispatch needs a FRESH user approval; none is outstanding.
 - On-device verification still pending: NFC tap-fill with a physical card, bank item flows, CSV import into the real target apps.
+
+## 2026-11-21 ~11:20 IST — run 44871557422 (second approved run, HEAD c3217eb)
+
+- Build job GREEN: 78/78 unit tests (XML-verified), screenshot gate, artifacts.
+- Emulator job FAILED with the IDENTICAL crash: NoClassDefFoundError Lkotlin/LazyKt; at runner startup, zero tests executed. Root cause of the failed fix: R8 FULL MODE (default since AGP 8) IGNORES -dontshrink/-dontoptimize, so proguard-test.pro v1 changed nothing (test APK still ~689KB, LazyKt absent - dexdump-verified on the run's actual artifact).
+- Corrected fix committed after the run: proguard-test.pro now uses the universal keep (-keep class ** { *; }) which full mode honors - the full-mode-safe equivalent of no-shrink for the never-shipped test APK. NOT build-validated locally (test-APK R8 depends on the app R8, which OOMs the 2GB sandbox). Next run is the check.
+- Remote HEAD after this record: see git log. A third run needs a FRESH user approval; none outstanding.
