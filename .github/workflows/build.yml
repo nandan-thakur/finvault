@@ -201,15 +201,19 @@ jobs:
           # Every phase bounded: installs 2 min each, instrumentation
           # 5 min (per-test @Test timeouts bound inside at 3 min each);
           # the job cap of 15 min wins over all of these.
+          # NOTE: this script runs under /usr/bin/sh (dash on ubuntu-24.04),
+          # not bash - no pipefail/PIPESTATUS. Run 44856847608 died on
+          # `set -o pipefail` BEFORE any test executed. Redirect-then-cat
+          # keeps adb's real exit code and still prints the output.
           script: |
-            set -o pipefail
             ls -la apk/
             timeout 120 adb install -r apk/app-release.apk
             timeout 120 adb install -r apk/app-release-androidTest.apk
             adb logcat -c
             (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
-            timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner | tee instrument.out
+            timeout 300 adb shell am instrument -w -r app.finman.test/androidx.test.runner.AndroidJUnitRunner > instrument.out 2>&1
             code=$?
+            cat instrument.out
             pkill -f "adb logcat" || true
             if [ $code -ne 0 ]; then exit $code; fi
             # am instrument exit status alone is not proof: require a
