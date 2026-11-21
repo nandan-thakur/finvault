@@ -24,7 +24,13 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         val dbFile = context.getDatabasePath("finman.db")
         require(dbFile.exists()) { "No vault database found." }
         destPlain.delete()
-        val db = SQLiteDatabase.openDatabase(dbFile.path, passphrase, null, SQLiteDatabase.OPEN_READWRITE, null, null)
+        // CREATE_IF_NECESSARY is load-bearing here even though dbFile always
+        // exists: an attached database inherits the main connection's open
+        // flags, and without SQLITE_OPEN_CREATE the ATTACH of the not-yet-
+        // existing plaintext file fails with "unable to open database"
+        // (run 44878369357, PortableBackupInstrumentedTest, first real
+        // execution of this path - unit tests use FakeRekeyer).
+        val db = SQLiteDatabase.openDatabase(dbFile.path, passphrase, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY, null, null)
         try {
             db.rawExecSQL("ATTACH DATABASE '${sqlPath(destPlain)}' AS plain KEY ''")
             db.rawExecSQL("SELECT sqlcipher_export('plain')")

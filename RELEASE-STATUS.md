@@ -225,3 +225,21 @@ Observed (artifacts downloaded, dexdump-verified):
 Fix in this commit (final run 2 of 2): -keep,allowobfuscation class app.finman.** { *; } app-side. Audited surface: both androidTest files import only app.finman.** plus already-kept kotlin/kotlinx/androidx.test/junit classes, so this closes the entire cross-dex reference surface; names stay obfuscated consistently via applymapping; shrinking/shape-changing optimizations are pinned off for app classes (recorded size trade-off). Rule syntax validated in the local AGP 8.6.0 repro (R8 accepted, build green).
 
 Consumed allowance: 2 of 2 after the next dispatch. No further runs exist beyond it without a new explicit user approval.
+
+## 2026-11-21 ~13:00 IST — run 44878369357 (final allowance run 2 of 2, HEAD eb8fec6): 3 of 4 named instrumented tests PASS; the gate caught a REAL app defect
+
+Run record: https://github.com/nandan-thakur/finvault/actions/runs/44878369357 (bound SHA eb8fec6, API-verified; allowance 2 of 2 consumed, ZERO runs remain).
+
+Per-test outcomes, verbatim from the run log (the parent-set gate: INSTRUMENTATION_STATUS_CODE:0 each):
+- CoreRuntimeTest.backupCrypto_roundTrip_and_wrongPassphraseRejected: STATUS_CODE 0 (PASS) - BouncyCastle Argon2id + AES-GCM roundtrip + wrong-passphrase rejection work under full minification.
+- CoreRuntimeTest.database_insertAndReadBack_syntheticRow: STATUS_CODE 0 (PASS) - Room + SQLCipher work under minification.
+- CoreRuntimeTest.fileVault_encryptDecryptRoundTrip: STATUS_CODE 0 (PASS).
+- PortableBackupInstrumentedTest.freshKeyRestore_recoversCardAndDocumentContent: STATUS_CODE -2 (FAIL) - SQLiteException "unable to open database: /data/user/0/app.finman/cache/fmb2_export/vault-plain.db" at the ATTACH in SqlCipherRekeyer.exportPlain.
+
+Also observed: build job green (CI unit XMLs 78/0/0/0), LazyKt still defined in the app dex, aapt on the run's real APK: versionCode 6 / versionName 0.3.3 (upgrade-compatible with shipped code 5), all artifacts uploaded.
+
+Diagnosis: NOT an R8/packaging issue - a genuine app defect the gate exists to catch. exportPlain opens the source DB with OPEN_READWRITE only; the ATTACHed plaintext target inherits the connection's open flags, and without SQLITE_OPEN_CREATE the ATTACH of a not-yet-existing file fails. This path NEVER executed before anywhere: unit tests (BackupContainerTest) inject FakeRekeyer, so the real SQLCipher rekey ran for the first time on this emulator. The sibling import path (importPlainToLocalKey) already passes CREATE_IF_NECESSARY.
+
+Fix in this commit: exportPlain now opens with OPEN_READWRITE or CREATE_IF_NECESSARY. Honest status: UNVERIFIED - SQLCipher native is unavailable to local JVM tests and this sandbox has no emulator, so only another CI emulator run can prove it. The other three named tests plus the LazyKt/staticization packaging layer are now all artifact/runtime-proven; this single ATTACH-flags defect is the only known blocker between the candidate and a fully green gate.
+
+No runs remain in the user's 11:59:15 allowance. A verification run for this fix needs a fresh explicit user approval.
