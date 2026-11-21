@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -36,6 +37,18 @@ class PortableBackupInstrumentedTest {
 
     private val context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
+
+    /**
+     * Every test starts from an empty vault so test order cannot leak rows or
+     * blobs between tests (a previous test's restored document blob once made
+     * the manifest doc count 2).
+     */
+    @Before
+    fun resetVault() {
+        FinManDatabase.close()
+        context.getDatabasePath("finman.db").delete()
+        FileVault.vaultDocsDir(context).deleteRecursively()
+    }
 
     @Test(timeout = 300_000)
     fun freshKeyRestore_recoversCardAndDocumentContent() = runBlocking {
