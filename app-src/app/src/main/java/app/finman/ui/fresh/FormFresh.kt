@@ -750,11 +750,11 @@ fun NoteEditScreenFresh(
 private val BANK_ACCOUNT_TYPES = listOf("Savings", "Current", "Salary", "NRE", "NRO", "Other")
 
 /** Formats epoch ms as DD/MM/YYYY for the password-last-updated field. */
-private fun formatBankDate(epochMillis: Long): String =
+internal fun formatBankDate(epochMillis: Long): String =
     java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date(epochMillis))
 
 /** Strict DD/MM/YYYY parse; null when invalid. */
-private fun parseBankDate(text: String): Long? {
+internal fun parseBankDate(text: String): Long? {
     val fmt = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US)
     fmt.isLenient = false
     return runCatching { fmt.parse(text.trim())?.time }.getOrNull()
