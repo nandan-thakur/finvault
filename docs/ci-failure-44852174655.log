@@ -1,0 +1,1223 @@
+﻿2026-11-21T01:46:58.6454480Z Current runner version: '2.338.2'
+2026-11-21T01:46:58.6509504Z ##[group]Runner Image Provisioner
+2026-11-21T01:46:58.6510948Z Hosted Compute Agent
+2026-11-21T01:46:58.6511849Z Version: 20261111.635
+2026-11-21T01:46:58.6512799Z Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed
+2026-11-21T01:46:58.6539045Z Build Date: 2026-11-11T01:49:01Z
+2026-11-21T01:46:58.6540106Z Worker ID: {2f4c476a-0f7f-4d8a-8ab5-50145c821c09}
+2026-11-21T01:46:58.6541288Z Region: northcentralus
+2026-11-21T01:46:58.6542178Z Cloud: Azure
+2026-11-21T01:46:58.6543641Z ##[endgroup]
+2026-11-21T01:46:58.6546326Z ##[group]Operating System
+2026-11-21T01:46:58.6547330Z Ubuntu
+2026-11-21T01:46:58.6548670Z 26.04.1
+2026-11-21T01:46:58.6549579Z LTS
+2026-11-21T01:46:58.6550388Z ##[endgroup]
+2026-11-21T01:46:58.6551394Z ##[group]Runner Image
+2026-11-21T01:46:58.6552316Z Image: ubuntu-26.04
+2026-11-21T01:46:58.6553256Z Version: 20261116.202.1
+2026-11-21T01:46:58.6555315Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261116.202/images/ubuntu/Ubuntu2604-Readme.md
+2026-11-21T01:46:58.6557961Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261116.202
+2026-11-21T01:46:58.6570447Z ##[endgroup]
+2026-11-21T01:46:58.6572556Z ##[group]GITHUB_TOKEN Permissions
+2026-11-21T01:46:58.6576090Z Contents: read
+2026-11-21T01:46:58.6577323Z Metadata: read
+2026-11-21T01:46:58.6578470Z Packages: read
+2026-11-21T01:46:58.6579308Z ##[endgroup]
+2026-11-21T01:46:58.6600086Z Secret source: Actions
+2026-11-21T01:46:58.6601560Z Cache mode: write
+2026-11-21T01:46:58.6603073Z Prepare workflow directory
+2026-11-21T01:46:58.7755254Z Prepare all required actions
+2026-11-21T01:46:58.7836488Z Getting action download info
+2026-11-21T01:46:59.0349906Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-11-21T01:46:59.1344215Z Download action repository 'actions/setup-java@v4' (SHA:cf277c60eb25467037889841efdb72551f06f6c3)
+2026-11-21T01:46:59.5301966Z Download action repository 'gradle/actions@v4' (SHA:ed408507eac070d1f99cc633dbcf757c94c7933a)
+2026-11-21T01:47:00.2737353Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-11-21T01:47:00.5542199Z Complete job name: build
+2026-11-21T01:47:00.6775515Z ##[group]Run actions/checkout@v4
+2026-11-21T01:47:00.6777893Z with:
+2026-11-21T01:47:00.6779556Z   repository: nandan-thakur/finvault
+2026-11-21T01:47:00.6796216Z   token: ***
+2026-11-21T01:47:00.6797648Z   ssh-strict: true
+2026-11-21T01:47:00.6799290Z   ssh-user: git
+2026-11-21T01:47:00.6800760Z   persist-credentials: true
+2026-11-21T01:47:00.6802444Z   clean: true
+2026-11-21T01:47:00.6803936Z   sparse-checkout-cone-mode: true
+2026-11-21T01:47:00.6805680Z   fetch-depth: 1
+2026-11-21T01:47:00.6807071Z   fetch-tags: false
+2026-11-21T01:47:00.6808842Z   show-progress: true
+2026-11-21T01:47:00.6810384Z   lfs: false
+2026-11-21T01:47:00.6811778Z   submodules: false
+2026-11-21T01:47:00.6813272Z   set-safe-directory: true
+2026-11-21T01:47:00.6814942Z   allow-unsafe-pr-checkout: false
+2026-11-21T01:47:00.6816879Z ##[endgroup]
+2026-11-21T01:47:00.9108385Z Syncing repository: nandan-thakur/finvault
+2026-11-21T01:47:00.9111971Z ##[group]Getting Git version info
+2026-11-21T01:47:00.9113938Z Working directory is '/home/runner/work/finvault/finvault'
+2026-11-21T01:47:00.9162565Z [command]/usr/bin/git version
+2026-11-21T01:47:00.9228784Z git version 2.56.1
+2026-11-21T01:47:00.9310059Z ##[endgroup]
+2026-11-21T01:47:00.9331570Z Temporarily overriding HOME='/home/runner/work/_temp/dc79d3c8-b753-4c69-a369-2a10d04196c0' before making global git config changes
+2026-11-21T01:47:00.9336821Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-21T01:47:00.9341450Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/finvault/finvault
+2026-11-21T01:47:00.9404824Z Deleting the contents of '/home/runner/work/finvault/finvault'
+2026-11-21T01:47:00.9421471Z ##[group]Initializing the repository
+2026-11-21T01:47:00.9436672Z [command]/usr/bin/git init /home/runner/work/finvault/finvault
+2026-11-21T01:47:00.9496545Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-11-21T01:47:00.9506588Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-11-21T01:47:00.9510645Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-11-21T01:47:00.9513970Z hint: call:
+2026-11-21T01:47:00.9534228Z hint:
+2026-11-21T01:47:00.9548395Z hint: 	git config --global init.defaultBranch <name>
+2026-11-21T01:47:00.9550523Z hint:
+2026-11-21T01:47:00.9552347Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-11-21T01:47:00.9555438Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-11-21T01:47:00.9558196Z hint:
+2026-11-21T01:47:00.9559703Z hint: 	git branch -m <name>
+2026-11-21T01:47:00.9561311Z hint:
+2026-11-21T01:47:00.9563375Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-11-21T01:47:00.9566774Z Initialized empty Git repository in /home/runner/work/finvault/finvault/.git/
+2026-11-21T01:47:00.9572398Z [command]/usr/bin/git remote add origin https://github.com/nandan-thakur/finvault
+2026-11-21T01:47:00.9636457Z ##[endgroup]
+2026-11-21T01:47:00.9641172Z ##[group]Disabling automatic garbage collection
+2026-11-21T01:47:00.9643909Z [command]/usr/bin/git config --local gc.auto 0
+2026-11-21T01:47:00.9706322Z ##[endgroup]
+2026-11-21T01:47:00.9721579Z ##[group]Setting up auth
+2026-11-21T01:47:00.9723795Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-21T01:47:00.9783540Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-21T01:47:01.0485721Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-21T01:47:01.0497815Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-21T01:47:01.0784539Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-21T01:47:01.0826495Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-21T01:47:01.1131872Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-11-21T01:47:01.1176988Z ##[endgroup]
+2026-11-21T01:47:01.1180465Z ##[group]Fetching the repository
+2026-11-21T01:47:01.1192491Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +5805a061ca03c5fcffac0261657b49b5f13cf4f0:refs/remotes/origin/wip-backup-v2
+2026-11-21T01:47:01.5600798Z From https://github.com/nandan-thakur/finvault
+2026-11-21T01:47:01.5601886Z  * [new ref]         5805a061ca03c5fcffac0261657b49b5f13cf4f0 -> origin/wip-backup-v2
+2026-11-21T01:47:01.5611885Z ##[endgroup]
+2026-11-21T01:47:01.5612874Z ##[group]Determining the checkout info
+2026-11-21T01:47:01.5614337Z ##[endgroup]
+2026-11-21T01:47:01.5615377Z [command]/usr/bin/git sparse-checkout disable
+2026-11-21T01:47:01.5625050Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-11-21T01:47:01.5660354Z ##[group]Checking out the ref
+2026-11-21T01:47:01.5664883Z [command]/usr/bin/git checkout --progress --force -B wip-backup-v2 refs/remotes/origin/wip-backup-v2
+2026-11-21T01:47:01.5892194Z Switched to a new branch 'wip-backup-v2'
+2026-11-21T01:47:01.5892936Z branch 'wip-backup-v2' set up to track 'origin/wip-backup-v2'.
+2026-11-21T01:47:01.6017335Z ##[endgroup]
+2026-11-21T01:47:01.6018986Z [command]/usr/bin/git log -1 --format=%H
+2026-11-21T01:47:01.6019648Z 5805a061ca03c5fcffac0261657b49b5f13cf4f0
+2026-11-21T01:47:01.6355200Z ##[group]Run actions/setup-java@v4
+2026-11-21T01:47:01.6356030Z with:
+2026-11-21T01:47:01.6356442Z   distribution: temurin
+2026-11-21T01:47:01.6356887Z   java-version: 17
+2026-11-21T01:47:01.6357304Z   java-package: jdk
+2026-11-21T01:47:01.6357728Z   check-latest: false
+2026-11-21T01:47:01.6358448Z   server-id: github
+2026-11-21T01:47:01.6358880Z   server-username: GITHUB_ACTOR
+2026-11-21T01:47:01.6359389Z   server-password: GITHUB_TOKEN
+2026-11-21T01:47:01.6359894Z   overwrite-settings: true
+2026-11-21T01:47:01.6360366Z   job-status: success
+2026-11-21T01:47:01.6365281Z   token: ***
+2026-11-21T01:47:01.6365742Z ##[endgroup]
+2026-11-21T01:47:01.8410315Z ##[warning]setup-java v4 is deprecated and will no longer receive updates. Please migrate to actions/setup-java@v5.
+2026-11-21T01:47:01.8421572Z ##[group]Installed distributions
+2026-11-21T01:47:01.8431023Z Resolved Java 17.0.21+9 from tool-cache
+2026-11-21T01:47:01.8431829Z Setting Java 17.0.21+9 as the default
+2026-11-21T01:47:01.8442672Z (node:2175) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T01:47:01.8444311Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T01:47:01.8449225Z Creating toolchains.xml for JDK version 17 from temurin
+2026-11-21T01:47:01.8520733Z Writing to /home/runner/.m2/toolchains.xml
+2026-11-21T01:47:01.8521597Z 
+2026-11-21T01:47:01.8522277Z Java configuration:
+2026-11-21T01:47:01.8523130Z   Distribution: temurin
+2026-11-21T01:47:01.8523838Z   Version: 17.0.21+9
+2026-11-21T01:47:01.8524728Z   Path: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:01.8525622Z 
+2026-11-21T01:47:01.8526611Z ##[endgroup]
+2026-11-21T01:47:01.8565196Z Creating settings.xml with server-id: github
+2026-11-21T01:47:01.8591588Z Writing to /home/runner/.m2/settings.xml
+2026-11-21T01:47:01.9244307Z ##[group]Run yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;34.0.0" "platform-tools" > /dev/null
+2026-11-21T01:47:01.9246201Z [36;1myes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;34.0.0" "platform-tools" > /dev/null[0m
+2026-11-21T01:47:01.9305145Z shell: /usr/bin/bash -e {0}
+2026-11-21T01:47:01.9305667Z env:
+2026-11-21T01:47:01.9306239Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:01.9307096Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:01.9307767Z ##[endgroup]
+2026-11-21T01:47:10.8885057Z yes: standard output: Broken pipe
+2026-11-21T01:47:10.9121489Z ##[group]Run gradle/actions/setup-gradle@v4
+2026-11-21T01:47:10.9121822Z with:
+2026-11-21T01:47:10.9122045Z   gradle-version: 8.10.2
+2026-11-21T01:47:10.9122290Z   cache-disabled: false
+2026-11-21T01:47:10.9122518Z   cache-read-only: true
+2026-11-21T01:47:10.9122743Z   cache-write-only: false
+2026-11-21T01:47:10.9122992Z   cache-overwrite-existing: false
+2026-11-21T01:47:10.9123261Z   cache-cleanup: on-success
+2026-11-21T01:47:10.9123574Z   gradle-home-cache-includes: caches
+notifications
+
+2026-11-21T01:47:10.9123892Z   add-job-summary: always
+2026-11-21T01:47:10.9124149Z   add-job-summary-as-pr-comment: never
+2026-11-21T01:47:10.9124434Z   dependency-graph: disabled
+2026-11-21T01:47:10.9124745Z   dependency-graph-report-dir: dependency-graph-reports
+2026-11-21T01:47:10.9125131Z   dependency-graph-continue-on-failure: true
+2026-11-21T01:47:10.9125466Z   build-scan-publish: false
+2026-11-21T01:47:10.9125731Z   validate-wrappers: true
+2026-11-21T01:47:10.9126016Z   allow-snapshot-wrappers: false
+2026-11-21T01:47:10.9126304Z   gradle-home-cache-strict-match: false
+2026-11-21T01:47:10.9126600Z   workflow-job-context: null
+2026-11-21T01:47:10.9129359Z   github-token: ***
+2026-11-21T01:47:10.9129587Z env:
+2026-11-21T01:47:10.9129889Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:10.9130377Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:10.9130970Z ##[endgroup]
+2026-11-21T01:47:11.3118620Z Merged default JDK locations into /home/runner/.m2/toolchains.xml
+2026-11-21T01:47:11.3139147Z ##[group]Restore Gradle state from cache
+2026-11-21T01:47:11.4501040Z Cache hit for restore-key: gradle-home-v1|Linux-X64|build[4717747e95b292cacc1fac0f3bb92510]-a49ea68bc9c49c60d1457f1b6d5fe3f6f273bc97
+2026-11-21T01:47:11.9863618Z Received 24432320 of 24432320 (100.0%), 53.4 MBs/sec
+2026-11-21T01:47:11.9888601Z Cache Size: ~23 MB (24432320 B)
+2026-11-21T01:47:11.9929439Z [command]/usr/bin/tar -xf /home/runner/work/_temp/29d6119b-7499-4c3f-b290-1854fb4e1c35/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:12.2067651Z Cache restored successfully
+2026-11-21T01:47:12.2084755Z Restored cache entry with key gradle-home-v1|Linux-X64|build[e2f8ebb197aace6e8252a8a2e434b7f5]-5805a061ca03c5fcffac0261657b49b5f13cf4f0 to /home/runner/.gradle/caches,/home/runner/.gradle/notifications,/home/runner/.gradle/.setup-gradle in 896ms
+2026-11-21T01:47:12.3317142Z Cache hit for: gradle-kotlin-dsl-v1-85921183d21874f43cbc0375cedb58c8
+2026-11-21T01:47:12.3397921Z Cache hit for: gradle-instrumented-jars-v1-fcc09fae6a2bfd3a0248ce2630283176
+2026-11-21T01:47:12.3403161Z Cache hit for: gradle-groovy-dsl-v1-8b293064130af0dd7fde74e240450497
+2026-11-21T01:47:12.3473855Z Cache hit for: gradle-transforms-v1-60e027a464c9050800a1e40167e47863
+2026-11-21T01:47:12.3502980Z Cache hit for: gradle-dependencies-v1-f716d85ac3795b25264a978a9a69485f
+2026-11-21T01:47:12.3525043Z Cache hit for: gradle-generated-gradle-jars-v1-2745217bed79d67c9856a7ed393e27bf
+2026-11-21T01:47:12.3931145Z Received 76814 of 76814 (100.0%), 2.5 MBs/sec
+2026-11-21T01:47:12.3934227Z Cache Size: ~0 MB (76814 B)
+2026-11-21T01:47:12.3974272Z [command]/usr/bin/tar -xf /home/runner/work/_temp/55b087e5-274f-40ee-9e8e-070d120af981/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:12.4135527Z Cache restored successfully
+2026-11-21T01:47:12.4137676Z Restored cache entry with key gradle-instrumented-jars-v1-fcc09fae6a2bfd3a0248ce2630283176 to /home/runner/.gradle/caches/jars-*/*/ in 203ms
+2026-11-21T01:47:12.6779105Z Received 129654 of 129654 (100.0%), 0.6 MBs/sec
+2026-11-21T01:47:12.6779974Z Cache Size: ~0 MB (129654 B)
+2026-11-21T01:47:12.6802759Z [command]/usr/bin/tar -xf /home/runner/work/_temp/b84735d1-e8d6-49ac-b3c0-fa18983e5393/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:12.6908890Z Received 259251 of 259251 (100.0%), 1.0 MBs/sec
+2026-11-21T01:47:12.6909822Z Cache Size: ~0 MB (259251 B)
+2026-11-21T01:47:12.7107807Z [command]/usr/bin/tar -xf /home/runner/work/_temp/64d1201f-e87f-4e25-967e-fc4c20ab2870/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:12.7579204Z Cache restored successfully
+2026-11-21T01:47:12.7954836Z Restored cache entry with key gradle-groovy-dsl-v1-8b293064130af0dd7fde74e240450497 to /home/runner/.gradle/caches/*/groovy-dsl/*/ in 583ms
+2026-11-21T01:47:12.8642573Z Cache restored successfully
+2026-11-21T01:47:12.8662816Z Restored cache entry with key gradle-kotlin-dsl-v1-85921183d21874f43cbc0375cedb58c8 to /home/runner/.gradle/caches/*/kotlin-dsl/accessors/*/,/home/runner/.gradle/caches/*/kotlin-dsl/scripts/*/ in 655ms
+2026-11-21T01:47:13.2625573Z Received 39709004 of 39709004 (100.0%), 47.9 MBs/sec
+2026-11-21T01:47:13.2626424Z Cache Size: ~38 MB (39709004 B)
+2026-11-21T01:47:13.2856014Z [command]/usr/bin/tar -xf /home/runner/work/_temp/e75d9a7c-2da2-4fc4-9d52-721274baf34e/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:13.4965930Z Received 62914560 of 231611133 (27.2%), 56.8 MBs/sec
+2026-11-21T01:47:13.4988854Z Received 46137344 of 397935255 (11.6%), 42.4 MBs/sec
+2026-11-21T01:47:14.0213818Z Cache restored successfully
+2026-11-21T01:47:14.0970997Z Restored cache entry with key gradle-generated-gradle-jars-v1-2745217bed79d67c9856a7ed393e27bf to /home/runner/.gradle/caches/8.10.2/generated-gradle-jars/gradle-api-8.10.2.jar in 1887ms
+2026-11-21T01:47:14.4989551Z Received 192937984 of 231611133 (83.3%), 89.4 MBs/sec
+2026-11-21T01:47:14.4999311Z Received 167772160 of 397935255 (42.2%), 78.5 MBs/sec
+2026-11-21T01:47:14.7094336Z Received 231611133 of 231611133 (100.0%), 97.3 MBs/sec
+2026-11-21T01:47:14.7096126Z Cache Size: ~221 MB (231611133 B)
+2026-11-21T01:47:14.7163718Z [command]/usr/bin/tar -xf /home/runner/work/_temp/2e40c2d6-a492-43e8-ba7d-89118c081240/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:15.5015578Z Received 318767104 of 397935255 (80.1%), 100.0 MBs/sec
+2026-11-21T01:47:15.9080509Z Received 397935255 of 397935255 (100.0%), 110.1 MBs/sec
+2026-11-21T01:47:15.9116696Z Cache Size: ~380 MB (397935255 B)
+2026-11-21T01:47:15.9265895Z [command]/usr/bin/tar -xf /home/runner/work/_temp/d2d7874f-48d9-466e-817c-a5f5016b181a/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:19.0493727Z Cache restored successfully
+2026-11-21T01:47:19.0798207Z Restored cache entry with key gradle-dependencies-v1-f716d85ac3795b25264a978a9a69485f to /home/runner/.gradle/caches/modules-*/files-*/*/*/*/* in 6870ms
+2026-11-21T01:47:22.4065179Z Cache restored successfully
+2026-11-21T01:47:22.6177073Z Restored cache entry with key gradle-transforms-v1-60e027a464c9050800a1e40167e47863 to /home/runner/.gradle/caches/transforms-4/*/,/home/runner/.gradle/caches/*/transforms/*/ in 10405ms
+2026-11-21T01:47:22.6791315Z ##[endgroup]
+2026-11-21T01:47:22.6915615Z ##[group]All Gradle Wrapper jars are valid
+2026-11-21T01:47:22.6917643Z ✓ Found known Gradle Wrapper JAR files:
+2026-11-21T01:47:22.6919627Z   2db75c40782f5e8ba1fc278a5574bab070adccb2d21ca5a6e5ed840888448046 app-src/gradle/wrapper/gradle-wrapper.jar
+2026-11-21T01:47:22.6921319Z ##[endgroup]
+2026-11-21T01:47:22.7756939Z ##[group]Provision Gradle 8.10.2
+2026-11-21T01:47:30.1284881Z Cache hit for: gradle-8.10.2
+2026-11-21T01:47:31.2615127Z Received 134217728 of 136494016 (98.3%), 128.0 MBs/sec
+2026-11-21T01:47:31.3329267Z Received 136494016 of 136494016 (100.0%), 121.5 MBs/sec
+2026-11-21T01:47:31.3330571Z Cache Size: ~130 MB (136494016 B)
+2026-11-21T01:47:31.3353565Z [command]/usr/bin/tar -xf /home/runner/work/_temp/f1a1e451-1e07-45ed-83f4-558fbc53f42a/cache.tzst -P -C /home/runner/work/finvault/finvault --use-compress-program unzstd
+2026-11-21T01:47:31.5679302Z Cache restored successfully
+2026-11-21T01:47:31.5748757Z Restored Gradle distribution gradle-8.10.2 from cache to /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.10.2-bin.zip
+2026-11-21T01:47:31.5776808Z [command]/usr/bin/unzip -o -q /home/runner/work/_temp/.gradle-actions/gradle-installations/downloads/gradle-8.10.2-bin.zip
+2026-11-21T01:47:32.6610564Z Extracted Gradle 8.10.2 to /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.10.2
+2026-11-21T01:47:32.6612058Z Provisioned Gradle executable /home/runner/work/_temp/.gradle-actions/gradle-installations/installs/gradle-8.10.2/bin/gradle
+2026-11-21T01:47:32.6613140Z ##[endgroup]
+2026-11-21T01:47:32.6941421Z ##[group]Run sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
+2026-11-21T01:47:32.6942424Z [36;1msed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties[0m
+2026-11-21T01:47:32.6979176Z shell: /usr/bin/bash -e {0}
+2026-11-21T01:47:32.6979492Z env:
+2026-11-21T01:47:32.6979876Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:32.6980474Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:32.6980956Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T01:47:32.6981316Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T01:47:32.6981658Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T01:47:32.6982026Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T01:47:32.6982576Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T01:47:32.6983309Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T01:47:32.6983691Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T01:47:32.6984022Z ##[endgroup]
+2026-11-21T01:47:32.7103377Z ##[group]Run gradle assembleDebug assembleRelease :app:assembleReleaseAndroidTest :benchmark:assembleRelease --no-daemon
+2026-11-21T01:47:32.7104299Z [36;1mgradle assembleDebug assembleRelease :app:assembleReleaseAndroidTest :benchmark:assembleRelease --no-daemon[0m
+2026-11-21T01:47:32.7138492Z shell: /usr/bin/bash -e {0}
+2026-11-21T01:47:32.7138838Z env:
+2026-11-21T01:47:32.7139220Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:32.7139787Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:47:32.7140277Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T01:47:32.7140656Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T01:47:32.7141029Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T01:47:32.7141383Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T01:47:32.7141887Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T01:47:32.7142455Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T01:47:32.7142834Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T01:47:32.7143166Z ##[endgroup]
+2026-11-21T01:47:33.7570551Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-11-21T01:47:35.5569939Z Daemon will be stopped at the end of the build 
+2026-11-21T01:47:58.0579288Z > Task :app:ensureDebugKeystore
+2026-11-21T01:47:58.0611511Z > Task :app:preBuild
+2026-11-21T01:47:58.0612022Z > Task :app:preDebugBuild
+2026-11-21T01:47:58.0629027Z > Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+2026-11-21T01:47:58.0659773Z > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+2026-11-21T01:47:58.0688741Z > Task :designsystem:preBuild UP-TO-DATE
+2026-11-21T01:47:58.0711090Z > Task :designsystem:preDebugBuild UP-TO-DATE
+2026-11-21T01:47:58.1557336Z > Task :designsystem:writeDebugAarMetadata
+2026-11-21T01:47:58.1578798Z > Task :app:generateDebugResValues FROM-CACHE
+2026-11-21T01:48:01.5560325Z > Task :designsystem:generateDebugResValues FROM-CACHE
+2026-11-21T01:48:01.6563895Z > Task :designsystem:generateDebugResources
+2026-11-21T01:48:01.6564670Z > Task :app:checkDebugAarMetadata
+2026-11-21T01:48:01.7549022Z > Task :designsystem:packageDebugResources
+2026-11-21T01:48:01.9561821Z > Task :app:mapDebugSourceSetPaths
+2026-11-21T01:48:01.9598851Z > Task :app:generateDebugResources
+2026-11-21T01:48:03.8574939Z > Task :app:packageDebugResources
+2026-11-21T01:48:05.0564269Z > Task :app:parseDebugLocalResources FROM-CACHE
+2026-11-21T01:48:05.0582521Z > Task :app:createDebugCompatibleScreenManifests
+2026-11-21T01:48:05.1569150Z > Task :app:extractDeepLinksDebug FROM-CACHE
+2026-11-21T01:48:05.1588787Z > Task :designsystem:extractDeepLinksDebug FROM-CACHE
+2026-11-21T01:48:05.1589665Z > Task :designsystem:processDebugManifest FROM-CACHE
+2026-11-21T01:48:05.9549371Z > Task :app:mergeDebugResources
+2026-11-21T01:48:05.9588580Z > Task :app:processDebugMainManifest
+2026-11-21T01:48:06.1571625Z > Task :app:processDebugManifest
+2026-11-21T01:48:06.1614328Z > Task :app:processDebugManifestForPackage
+2026-11-21T01:48:06.1648845Z > Task :designsystem:parseDebugLocalResources FROM-CACHE
+2026-11-21T01:48:06.2569204Z > Task :designsystem:generateDebugRFile FROM-CACHE
+2026-11-21T01:48:06.2588915Z > Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+2026-11-21T01:48:06.2608692Z > Task :designsystem:compileDebugLibraryResources
+2026-11-21T01:48:11.4559555Z > Task :app:processDebugResources
+2026-11-21T01:48:11.4560592Z > Task :designsystem:javaPreCompileDebug FROM-CACHE
+2026-11-21T01:48:11.5573185Z > Task :app:javaPreCompileDebug FROM-CACHE
+2026-11-21T01:48:11.5608806Z > Task :app:mergeDebugShaders
+2026-11-21T01:48:11.5643585Z > Task :app:compileDebugShaders NO-SOURCE
+2026-11-21T01:48:11.5688623Z > Task :app:generateDebugAssets UP-TO-DATE
+2026-11-21T01:48:11.6566050Z > Task :designsystem:mergeDebugShaders
+2026-11-21T01:48:11.6594694Z > Task :designsystem:compileDebugShaders NO-SOURCE
+2026-11-21T01:48:11.6608666Z > Task :designsystem:generateDebugAssets UP-TO-DATE
+2026-11-21T01:48:11.6636779Z > Task :designsystem:packageDebugAssets
+2026-11-21T01:48:11.8595639Z > Task :app:mergeDebugAssets
+2026-11-21T01:48:11.8633845Z > Task :app:compressDebugAssets
+2026-11-21T01:48:11.9572676Z > Task :app:desugarDebugFileDependencies
+2026-11-21T01:48:12.7589272Z > Task :app:checkDebugDuplicateClasses
+2026-11-21T01:48:36.2556719Z > Task :designsystem:compileDebugKotlin
+2026-11-21T01:48:42.6569116Z > Task :app:mergeExtDexDebug
+2026-11-21T01:50:49.3544182Z > Task :designsystem:compileDebugJavaWithJavac NO-SOURCE
+2026-11-21T01:50:49.4553490Z > Task :designsystem:bundleLibCompileToJarDebug
+2026-11-21T01:51:11.0549210Z > Task :designsystem:bundleLibRuntimeToJarDebug
+2026-11-21T01:51:11.3543309Z > Task :designsystem:processDebugJavaRes
+2026-11-21T01:51:11.3558913Z > Task :designsystem:bundleLibRuntimeToDirDebug
+2026-11-21T01:51:11.7575105Z > Task :app:mergeLibDexDebug
+2026-11-21T01:51:11.7598952Z > Task :app:mergeDebugJniLibFolders
+2026-11-21T01:51:11.8563182Z > Task :designsystem:mergeDebugJniLibFolders
+2026-11-21T01:51:11.8609700Z > Task :designsystem:mergeDebugNativeLibs NO-SOURCE
+2026-11-21T01:51:11.8617873Z > Task :designsystem:copyDebugJniLibsProjectOnly
+2026-11-21T01:51:12.3547817Z > Task :app:mergeDebugNativeLibs
+2026-11-21T01:51:12.4618675Z 
+2026-11-21T01:51:12.4619605Z > Task :app:stripDebugDebugSymbols
+2026-11-21T01:51:12.4640338Z Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libimage_processing_util_jni.so, libsqlcipher.so.
+2026-11-21T01:51:12.4668556Z 
+2026-11-21T01:51:12.4698738Z > Task :app:validateSigningDebug
+2026-11-21T01:51:12.4738742Z > Task :app:writeDebugAppMetadata
+2026-11-21T01:51:12.5557360Z > Task :app:writeDebugSigningConfigVersions
+2026-11-21T01:51:12.5589068Z > Task :benchmark:preBuild UP-TO-DATE
+2026-11-21T01:51:12.5598767Z > Task :benchmark:preDebugBuild UP-TO-DATE
+2026-11-21T01:51:16.7543110Z > Task :benchmark:checkTestedAppObfuscationDebug
+2026-11-21T01:51:16.7590431Z > Task :benchmark:checkKotlinGradlePluginConfigurationErrors SKIPPED
+2026-11-21T01:51:16.8544185Z 
+2026-11-21T01:51:16.8553585Z > Task :app:kspDebugKotlin
+2026-11-21T01:51:16.8580742Z w: [ksp] /home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/data/FinManDatabase.kt:25: Schema export directory was not provided to the annotation processor so Room cannot export the schema. You can either provide `room.schemaLocation` annotation processor argument by applying the Room Gradle plugin (id 'androidx.room') OR set exportSchema to false.
+2026-11-21T01:51:20.1543400Z 
+2026-11-21T01:51:20.1578982Z > Task :benchmark:checkDebugAarMetadata
+2026-11-21T01:51:20.2544340Z > Task :benchmark:generateDebugResValues FROM-CACHE
+2026-11-21T01:51:20.3554076Z > Task :benchmark:mapDebugSourceSetPaths
+2026-11-21T01:51:20.3560963Z > Task :benchmark:generateDebugResources
+2026-11-21T01:51:20.8549948Z > Task :benchmark:mergeDebugResources
+2026-11-21T01:51:21.1570615Z > Task :benchmark:processDebugManifest
+2026-11-21T01:51:21.8548853Z > Task :benchmark:processDebugResources
+2026-11-21T01:51:35.6554820Z > Task :benchmark:compileDebugKotlin
+2026-11-21T01:51:35.6575012Z > Task :benchmark:javaPreCompileDebug FROM-CACHE
+2026-11-21T01:51:35.7589261Z > Task :benchmark:compileDebugJavaWithJavac NO-SOURCE
+2026-11-21T01:51:35.7601586Z > Task :benchmark:mergeDebugShaders
+2026-11-21T01:51:35.7660743Z > Task :benchmark:compileDebugShaders NO-SOURCE
+2026-11-21T01:51:35.7700045Z > Task :benchmark:generateDebugAssets UP-TO-DATE
+2026-11-21T01:51:36.2559214Z > Task :benchmark:mergeDebugAssets
+2026-11-21T01:51:40.2552050Z > Task :benchmark:compressDebugAssets
+2026-11-21T01:51:40.3559221Z > Task :benchmark:desugarDebugFileDependencies FROM-CACHE
+2026-11-21T01:51:40.5569164Z > Task :benchmark:dexBuilderDebug
+2026-11-21T01:51:50.1542985Z > Task :app:compileDebugKotlin
+2026-11-21T01:52:10.5554643Z > Task :benchmark:mergeDebugGlobalSynthetics
+2026-11-21T01:52:14.5559357Z > Task :benchmark:processDebugJavaRes
+2026-11-21T01:52:16.0542506Z > Task :benchmark:mergeDebugJavaResource
+2026-11-21T01:52:16.3547594Z > Task :benchmark:checkDebugDuplicateClasses
+2026-11-21T01:52:20.3549388Z > Task :benchmark:mergeExtDexDebug
+2026-11-21T01:52:20.4543143Z > Task :benchmark:mergeLibDexDebug
+2026-11-21T01:52:20.4548683Z > Task :benchmark:mergeProjectDexDebug
+2026-11-21T01:52:20.4568687Z > Task :benchmark:mergeDebugJniLibFolders
+2026-11-21T01:52:20.7549126Z > Task :benchmark:mergeDebugNativeLibs
+2026-11-21T01:52:20.9561753Z 
+2026-11-21T01:52:20.9599462Z > Task :benchmark:stripDebugDebugSymbols
+2026-11-21T01:52:20.9619254Z Unable to strip the following libraries, packaging them as they are: libbenchmarkNative.so, libtracing_perfetto.so.
+2026-11-21T01:52:23.0542578Z 
+2026-11-21T01:52:23.0543536Z > Task :benchmark:validateSigningDebug
+2026-11-21T01:52:23.0581531Z > Task :benchmark:writeDebugSigningConfigVersions
+2026-11-21T01:52:23.7545729Z > Task :benchmark:packageDebug
+2026-11-21T01:52:23.8569423Z > Task :benchmark:createDebugApkListingFileRedirect
+2026-11-21T01:52:23.8608959Z > Task :benchmark:assembleDebug
+2026-11-21T01:52:23.8668856Z > Task :designsystem:stripDebugDebugSymbols NO-SOURCE
+2026-11-21T01:52:23.8722178Z > Task :designsystem:copyDebugJniLibsProjectAndLocalJars
+2026-11-21T01:52:25.6590344Z > Task :designsystem:extractDebugAnnotations
+2026-11-21T01:52:25.6594783Z > Task :designsystem:extractDeepLinksForAarDebug FROM-CACHE
+2026-11-21T01:52:25.6659092Z > Task :designsystem:mergeDebugGeneratedProguardFiles
+2026-11-21T01:52:25.6685741Z > Task :designsystem:mergeDebugConsumerProguardFiles
+2026-11-21T01:52:25.6749073Z > Task :designsystem:prepareDebugArtProfile
+2026-11-21T01:52:25.6749985Z > Task :designsystem:prepareLintJarForPublish
+2026-11-21T01:52:25.7549045Z > Task :designsystem:mergeDebugJavaResource
+2026-11-21T01:52:25.7574763Z > Task :designsystem:syncDebugLibJars
+2026-11-21T01:52:25.9563111Z > Task :designsystem:bundleDebugAar
+2026-11-21T01:52:25.9618923Z > Task :designsystem:assembleDebug
+2026-11-21T01:52:25.9619759Z > Task :app:preReleaseBuild
+2026-11-21T01:52:25.9638788Z > Task :designsystem:preReleaseBuild UP-TO-DATE
+2026-11-21T01:52:25.9658674Z > Task :designsystem:writeReleaseAarMetadata
+2026-11-21T01:52:26.1549581Z > Task :app:checkReleaseAarMetadata
+2026-11-21T01:52:26.1569117Z > Task :app:generateReleaseResValues FROM-CACHE
+2026-11-21T01:52:26.1600489Z > Task :designsystem:generateReleaseResValues FROM-CACHE
+2026-11-21T01:52:26.1609615Z > Task :designsystem:generateReleaseResources FROM-CACHE
+2026-11-21T01:52:26.2592479Z > Task :designsystem:packageReleaseResources FROM-CACHE
+2026-11-21T01:52:26.2628807Z > Task :app:mapReleaseSourceSetPaths
+2026-11-21T01:52:26.2644171Z > Task :app:generateReleaseResources FROM-CACHE
+2026-11-21T01:52:27.0547880Z > Task :app:mergeReleaseResources FROM-CACHE
+2026-11-21T01:52:27.1599363Z > Task :app:packageReleaseResources FROM-CACHE
+2026-11-21T01:52:27.1669197Z > Task :app:parseReleaseLocalResources FROM-CACHE
+2026-11-21T01:52:27.1699615Z > Task :app:createReleaseCompatibleScreenManifests
+2026-11-21T01:52:27.1789070Z > Task :app:extractDeepLinksRelease FROM-CACHE
+2026-11-21T01:52:27.1811729Z > Task :designsystem:extractDeepLinksRelease FROM-CACHE
+2026-11-21T01:52:27.1868552Z > Task :designsystem:processReleaseManifest FROM-CACHE
+2026-11-21T01:52:27.3544197Z > Task :app:processReleaseMainManifest
+2026-11-21T01:52:27.4552731Z > Task :app:processReleaseManifest
+2026-11-21T01:52:27.4602827Z > Task :app:processReleaseManifestForPackage
+2026-11-21T01:52:27.4630952Z > Task :designsystem:parseReleaseLocalResources FROM-CACHE
+2026-11-21T01:52:27.4662407Z > Task :designsystem:generateReleaseRFile FROM-CACHE
+2026-11-21T01:52:28.4569482Z > Task :app:processReleaseResources
+2026-11-21T01:52:28.5566766Z > Task :designsystem:compileReleaseKotlin FROM-CACHE
+2026-11-21T01:52:28.5579135Z > Task :designsystem:javaPreCompileRelease FROM-CACHE
+2026-11-21T01:52:28.5611248Z > Task :designsystem:compileReleaseJavaWithJavac NO-SOURCE
+2026-11-21T01:52:28.6579308Z > Task :designsystem:bundleLibCompileToJarRelease
+2026-11-21T01:52:36.8566889Z 
+2026-11-21T01:52:36.8579460Z > Task :app:compileDebugKotlin
+2026-11-21T01:52:36.8599198Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:344:31 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8620114Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:345:45 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8648201Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:366:24 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8664401Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:367:14 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8683902Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:410:21 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8706047Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:411:18 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8724117Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:533:45 'fun setInlinePresentation(p0: InlinePresentation): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8746431Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:4:8 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8762386Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:5:8 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8781047Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:6:8 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8796621Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:7:8 'class AndroidHttp : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8812634Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:27:26 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8836524Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:28:9 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8862983Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:28:37 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8878154Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:33:40 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8899415Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:34:9 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8919633Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:36:50 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8939027Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:41:30 'class AndroidHttp : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8957659Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:62:43 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8973569Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:85:44 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.8994944Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:101:47 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.9020908Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/PinPad.kt:118:48 'val Icons.Filled.Backspace: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Backspace.
+2026-11-21T01:52:36.9033413Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:33:8 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.9052269Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:92:61 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.9072112Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:122:27 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.9089668Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:142:26 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:52:36.9110026Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:315:55 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:52:36.9129616Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:511:47 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+2026-11-21T01:52:36.9155608Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:821:48 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+2026-11-21T01:52:36.9174264Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:188:31 'val Icons.Filled.KeyboardArrowLeft: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowLeft.
+2026-11-21T01:52:36.9199829Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:413:22 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:52:36.9210078Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:454:26 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:52:36.9229995Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:508:34 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:52:36.9239915Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:882:27 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:52:36.9270114Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/SettingsFresh.kt:112:21 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:52:36.9273551Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/scan/CardScanScreen.kt:72:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:52:36.9290026Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/scan/IdScanScreen.kt:70:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:52:43.6548631Z 
+2026-11-21T01:52:43.6578830Z > Task :app:kspReleaseKotlin
+2026-11-21T01:52:43.6600532Z w: [ksp] /home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/data/FinManDatabase.kt:25: Schema export directory was not provided to the annotation processor so Room cannot export the schema. You can either provide `room.schemaLocation` annotation processor argument by applying the Room Gradle plugin (id 'androidx.room') OR set exportSchema to false.
+2026-11-21T01:52:43.7541652Z 
+2026-11-21T01:52:43.7542292Z > Task :app:compileDebugJavaWithJavac
+2026-11-21T01:52:48.6551119Z > Task :app:dexBuilderDebug
+2026-11-21T01:52:48.9555885Z > Task :app:mergeDebugGlobalSynthetics FROM-CACHE
+2026-11-21T01:52:49.0550542Z > Task :app:processDebugJavaRes
+2026-11-21T01:52:50.0542656Z > Task :app:mergeProjectDexDebug
+2026-11-21T01:52:52.2542197Z > Task :app:mergeDebugJavaResource
+2026-11-21T01:52:53.1549244Z > Task :app:packageDebug
+2026-11-21T01:52:53.1588599Z > Task :app:createDebugApkListingFileRedirect
+2026-11-21T01:52:53.1589162Z > Task :app:assembleDebug
+2026-11-21T01:52:53.3552441Z > Task :app:buildKotlinToolingMetadata
+2026-11-21T01:52:53.3599422Z > Task :app:javaPreCompileRelease FROM-CACHE
+2026-11-21T01:52:53.3628535Z > Task :app:extractProguardFiles
+2026-11-21T01:52:53.3659063Z > Task :designsystem:bundleLibRuntimeToJarRelease
+2026-11-21T01:52:53.3667642Z > Task :designsystem:processReleaseJavaRes
+2026-11-21T01:52:53.3704169Z > Task :designsystem:createFullJarRelease
+2026-11-21T01:52:53.4548532Z > Task :designsystem:extractProguardFiles
+2026-11-21T01:52:54.1567094Z > Task :designsystem:generateReleaseLintModel
+2026-11-21T01:52:54.1581924Z > Task :designsystem:mergeReleaseJniLibFolders
+2026-11-21T01:52:54.1599538Z > Task :designsystem:mergeReleaseNativeLibs NO-SOURCE
+2026-11-21T01:52:54.1628914Z > Task :designsystem:stripReleaseDebugSymbols NO-SOURCE
+2026-11-21T01:52:54.1629930Z > Task :designsystem:copyReleaseJniLibsProjectAndLocalJars
+2026-11-21T01:52:54.1649798Z > Task :designsystem:extractDeepLinksForAarRelease FROM-CACHE
+2026-11-21T01:52:54.2580424Z > Task :designsystem:extractReleaseAnnotations FROM-CACHE
+2026-11-21T01:52:54.2595770Z > Task :designsystem:mergeReleaseGeneratedProguardFiles
+2026-11-21T01:52:54.2601769Z > Task :designsystem:mergeReleaseConsumerProguardFiles
+2026-11-21T01:52:54.2606380Z > Task :designsystem:mergeReleaseShaders
+2026-11-21T01:52:54.2607125Z > Task :designsystem:compileReleaseShaders NO-SOURCE
+2026-11-21T01:52:54.2608893Z > Task :designsystem:generateReleaseAssets UP-TO-DATE
+2026-11-21T01:52:54.2609685Z > Task :designsystem:packageReleaseAssets
+2026-11-21T01:52:54.2610440Z > Task :designsystem:prepareReleaseArtProfile
+2026-11-21T01:52:54.3557745Z > Task :designsystem:mergeReleaseJavaResource
+2026-11-21T01:52:54.3589230Z > Task :designsystem:syncReleaseLibJars FROM-CACHE
+2026-11-21T01:52:54.3608822Z > Task :designsystem:bundleReleaseLocalLintAar
+2026-11-21T01:52:54.4549109Z > Task :designsystem:lintVitalAnalyzeRelease FROM-CACHE
+2026-11-21T01:52:54.4581850Z > Task :designsystem:writeReleaseLintModelMetadata
+2026-11-21T01:52:54.4598611Z > Task :designsystem:generateReleaseLintVitalModel
+2026-11-21T01:52:54.4638097Z > Task :app:mergeReleaseJniLibFolders
+2026-11-21T01:52:54.4649147Z > Task :designsystem:copyReleaseJniLibsProjectOnly
+2026-11-21T01:52:54.6558343Z > Task :app:mergeReleaseNativeLibs
+2026-11-21T01:52:54.7549874Z 
+2026-11-21T01:52:54.7578874Z > Task :app:stripReleaseDebugSymbols
+2026-11-21T01:52:54.7580390Z Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so, libimage_processing_util_jni.so, libsqlcipher.so.
+2026-11-21T01:52:54.7598314Z 
+2026-11-21T01:52:54.7618723Z > Task :app:extractReleaseNativeSymbolTables FROM-CACHE
+2026-11-21T01:52:54.7638647Z > Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+2026-11-21T01:52:54.7639558Z > Task :designsystem:exportReleaseConsumerProguardFiles
+2026-11-21T01:52:54.8559437Z > Task :app:checkReleaseDuplicateClasses
+2026-11-21T01:52:55.0544187Z > Task :app:mergeReleaseArtProfile
+2026-11-21T01:52:55.0564663Z > Task :app:mergeReleaseStartupProfile
+2026-11-21T01:52:55.0583959Z > Task :app:mergeReleaseShaders
+2026-11-21T01:52:55.0598823Z > Task :app:compileReleaseShaders NO-SOURCE
+2026-11-21T01:52:55.0608574Z > Task :app:generateReleaseAssets UP-TO-DATE
+2026-11-21T01:52:55.1542216Z > Task :app:mergeReleaseAssets
+2026-11-21T01:52:55.1558744Z > Task :app:compressReleaseAssets FROM-CACHE
+2026-11-21T01:52:55.2549322Z > Task :app:extractReleaseVersionControlInfo
+2026-11-21T01:52:55.2550449Z > Task :app:processApplicationManifestReleaseForBundle
+2026-11-21T01:52:56.4560151Z > Task :app:bundleReleaseResources
+2026-11-21T01:52:56.8542453Z > Task :app:collectReleaseDependencies
+2026-11-21T01:52:57.0569483Z > Task :app:sdkReleaseDependencyData
+2026-11-21T01:52:57.0570501Z > Task :app:writeReleaseAppMetadata
+2026-11-21T01:52:57.0588895Z > Task :app:writeReleaseSigningConfigVersions
+2026-11-21T01:52:57.0608631Z > Task :benchmark:preReleaseBuild UP-TO-DATE
+2026-11-21T01:52:57.1549433Z > Task :benchmark:checkTestedAppObfuscationRelease
+2026-11-21T01:52:57.1568388Z > Task :benchmark:checkReleaseAarMetadata
+2026-11-21T01:52:57.1569075Z > Task :benchmark:generateReleaseResValues FROM-CACHE
+2026-11-21T01:52:57.1597469Z > Task :benchmark:mapReleaseSourceSetPaths
+2026-11-21T01:52:57.2552355Z > Task :benchmark:generateReleaseResources
+2026-11-21T01:52:57.6543025Z > Task :benchmark:mergeReleaseResources
+2026-11-21T01:52:57.6544170Z > Task :benchmark:processReleaseManifest
+2026-11-21T01:52:58.0589391Z > Task :benchmark:processReleaseResources
+2026-11-21T01:53:05.6829925Z > Task :benchmark:compileReleaseKotlin
+2026-11-21T01:53:05.6831137Z > Task :benchmark:javaPreCompileRelease FROM-CACHE
+2026-11-21T01:53:05.7031914Z > Task :benchmark:compileReleaseJavaWithJavac NO-SOURCE
+2026-11-21T01:53:05.7809497Z > Task :benchmark:mergeReleaseShaders
+2026-11-21T01:53:05.7810280Z > Task :benchmark:compileReleaseShaders NO-SOURCE
+2026-11-21T01:53:05.8029126Z > Task :benchmark:generateReleaseAssets UP-TO-DATE
+2026-11-21T01:53:05.9643527Z > Task :benchmark:mergeReleaseAssets
+2026-11-21T01:53:11.8542750Z > Task :benchmark:compressReleaseAssets
+2026-11-21T01:53:11.8544208Z > Task :benchmark:checkReleaseDuplicateClasses
+2026-11-21T01:53:12.0548881Z > Task :benchmark:dexBuilderRelease
+2026-11-21T01:53:12.0549636Z > Task :benchmark:desugarReleaseFileDependencies
+2026-11-21T01:53:20.0542226Z > Task :app:compileReleaseKotlin
+2026-11-21T01:53:42.0549555Z > Task :benchmark:mergeExtDexRelease
+2026-11-21T01:53:57.0543182Z > Task :benchmark:mergeDexRelease
+2026-11-21T01:53:57.1559372Z > Task :benchmark:mergeReleaseGlobalSynthetics
+2026-11-21T01:53:57.1578555Z > Task :benchmark:processReleaseJavaRes
+2026-11-21T01:53:57.3541505Z > Task :benchmark:mergeReleaseJavaResource
+2026-11-21T01:53:57.3558737Z > Task :benchmark:mergeReleaseJniLibFolders
+2026-11-21T01:53:57.4545331Z > Task :benchmark:mergeReleaseNativeLibs
+2026-11-21T01:53:57.4570102Z 
+2026-11-21T01:53:57.4589762Z > Task :benchmark:stripReleaseDebugSymbols
+2026-11-21T01:53:57.4629201Z Unable to strip the following libraries, packaging them as they are: libbenchmarkNative.so, libtracing_perfetto.so.
+2026-11-21T01:53:57.4658369Z 
+2026-11-21T01:53:57.4668868Z > Task :benchmark:validateSigningRelease
+2026-11-21T01:53:57.4729506Z > Task :benchmark:writeReleaseSigningConfigVersions
+2026-11-21T01:53:57.8542298Z > Task :benchmark:packageRelease
+2026-11-21T01:53:57.8578818Z > Task :benchmark:createReleaseApkListingFileRedirect
+2026-11-21T01:53:57.8598644Z > Task :benchmark:assembleRelease
+2026-11-21T01:53:57.9542203Z > Task :designsystem:bundleReleaseAar
+2026-11-21T01:53:57.9548642Z > Task :designsystem:mapReleaseSourceSetPaths
+2026-11-21T01:53:59.3579299Z > Task :designsystem:mergeReleaseResources
+2026-11-21T01:54:01.1585480Z > Task :designsystem:verifyReleaseResources
+2026-11-21T01:54:01.1631678Z > Task :designsystem:assembleRelease
+2026-11-21T01:54:01.1689001Z > Task :app:preReleaseAndroidTestBuild SKIPPED
+2026-11-21T01:54:01.8549242Z > Task :app:checkReleaseAndroidTestAarMetadata
+2026-11-21T01:54:01.8550977Z > Task :app:generateReleaseAndroidTestResValues FROM-CACHE
+2026-11-21T01:54:01.8588696Z > Task :app:mapReleaseAndroidTestSourceSetPaths
+2026-11-21T01:54:01.8609275Z > Task :app:generateReleaseAndroidTestResources
+2026-11-21T01:54:01.9542163Z > Task :app:mergeReleaseAndroidTestResources
+2026-11-21T01:54:01.9589589Z > Task :app:processReleaseAndroidTestManifest
+2026-11-21T01:54:02.2551857Z > Task :app:processReleaseAndroidTestResources
+2026-11-21T01:54:02.2578970Z > Task :app:javaPreCompileReleaseAndroidTest FROM-CACHE
+2026-11-21T01:54:02.2598660Z > Task :app:mergeReleaseAndroidTestShaders
+2026-11-21T01:54:02.2628904Z > Task :app:compileReleaseAndroidTestShaders NO-SOURCE
+2026-11-21T01:54:02.2659018Z > Task :app:generateReleaseAndroidTestAssets UP-TO-DATE
+2026-11-21T01:54:02.3595959Z > Task :app:mergeReleaseAndroidTestAssets
+2026-11-21T01:54:02.4559251Z > Task :app:compressReleaseAndroidTestAssets FROM-CACHE
+2026-11-21T01:54:02.4575389Z > Task :app:checkReleaseAndroidTestDuplicateClasses
+2026-11-21T01:54:02.4598578Z > Task :app:mergeReleaseAndroidTestJniLibFolders
+2026-11-21T01:54:02.4618676Z > Task :app:mergeReleaseAndroidTestNativeLibs NO-SOURCE
+2026-11-21T01:54:02.4638702Z > Task :app:stripReleaseAndroidTestDebugSymbols NO-SOURCE
+2026-11-21T01:54:02.5566064Z > Task :app:writeReleaseAndroidTestSigningConfigVersions
+2026-11-21T01:54:27.9555399Z 
+2026-11-21T01:54:27.9569041Z > Task :app:compileReleaseKotlin
+2026-11-21T01:54:27.9572548Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:344:31 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:27.9599742Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:345:45 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:27.9608524Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:366:24 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:27.9620676Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:367:14 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:27.9639908Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:410:21 'constructor(p0: RemoteViews): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0570100Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:411:18 'fun setValue(p0: AutofillId, p1: AutofillValue?): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0573219Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/autofill/FinManAutofillService.kt:533:45 'fun setInlinePresentation(p0: InlinePresentation): Dataset.Builder' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0575907Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:4:8 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0599776Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:5:8 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0620057Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:6:8 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0622827Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:7:8 'class AndroidHttp : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0639896Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:27:26 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0660040Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:28:9 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0680070Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:28:37 'class GoogleSignInOptions : AbstractSafeParcelable, Api.ApiOptions.Optional, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0699949Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:33:40 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0719951Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:34:9 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0740111Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:36:50 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0758462Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:41:30 'class AndroidHttp : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0940025Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:62:43 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0949802Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:85:44 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0963538Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/backup/DriveBackupManager.kt:101:47 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.0969749Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/PinPad.kt:118:48 'val Icons.Filled.Backspace: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.Backspace.
+2026-11-21T01:54:28.0991176Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:33:8 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.1009864Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:92:61 'class GoogleSignInAccount : AbstractSafeParcelable, ReflectedParcelable' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.1019300Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:122:27 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.1039256Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/backup/BackupSection.kt:142:26 'class GoogleSignIn : Any' is deprecated. Deprecated in Java.
+2026-11-21T01:54:28.1050077Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:315:55 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:54:28.1069848Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:511:47 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+2026-11-21T01:54:28.1090134Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/DetailFresh.kt:821:48 'val Icons.Filled.OpenInNew: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.OpenInNew.
+2026-11-21T01:54:28.1099978Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:188:31 'val Icons.Filled.KeyboardArrowLeft: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowLeft.
+2026-11-21T01:54:28.1112494Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:413:22 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:54:28.1149794Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:454:26 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:54:28.1153067Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:508:34 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:54:28.1156171Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/FreshKit.kt:882:27 'val Icons.Filled.KeyboardArrowRight: ImageVector' is deprecated. Use the AutoMirrored version at Icons.AutoMirrored.Filled.KeyboardArrowRight.
+2026-11-21T01:54:28.1159612Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/fresh/SettingsFresh.kt:112:21 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:54:28.1163149Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/scan/CardScanScreen.kt:72:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:54:28.1167069Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/main/java/app/finman/ui/scan/IdScanScreen.kt:70:26 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T01:54:29.7541280Z 
+2026-11-21T01:54:29.7544083Z > Task :app:compileReleaseJavaWithJavac
+2026-11-21T01:54:29.9553153Z > Task :app:generateReleaseLintVitalReportModel
+2026-11-21T01:54:33.0559555Z > Task :app:expandReleaseArtProfileWildcards
+2026-11-21T01:54:33.1549971Z > Task :app:mergeReleaseGeneratedProguardFiles
+2026-11-21T01:54:33.1558650Z > Task :app:processReleaseJavaRes
+2026-11-21T01:54:35.9900056Z > Task :app:mergeReleaseJavaResource
+2026-11-21T01:54:59.9583062Z > Task :app:lintVitalAnalyzeRelease
+2026-11-21T01:55:06.0580113Z > Task :app:minifyReleaseWithR8
+2026-11-21T01:55:52.3549092Z > Task :app:lintVitalReportRelease
+2026-11-21T01:55:52.3550041Z > Task :app:lintVitalRelease
+2026-11-21T01:55:52.6566579Z > Task :app:bundleReleaseClassesToCompileJar
+2026-11-21T01:56:02.6559124Z > Task :app:kspReleaseAndroidTestKotlin
+2026-11-21T01:56:18.4579348Z > Task :app:compileReleaseAndroidTestKotlin
+2026-11-21T01:56:18.4618778Z > Task :app:compileReleaseAndroidTestJavaWithJavac NO-SOURCE
+2026-11-21T01:56:18.4619483Z > Task :app:processReleaseAndroidTestJavaRes
+2026-11-21T01:56:18.5559237Z > Task :app:mergeReleaseAndroidTestJavaResource
+2026-11-21T01:59:34.8541909Z > Task :app:compileReleaseArtProfile
+2026-11-21T01:59:38.9549075Z > Task :app:shrinkReleaseRes
+2026-11-21T01:59:39.5549244Z > Task :app:convertReleaseProtoResources
+2026-11-21T01:59:40.1619266Z > Task :app:optimizeReleaseResources
+2026-11-21T01:59:40.3542621Z > Task :app:packageRelease
+2026-11-21T01:59:40.3554143Z > Task :app:createReleaseApkListingFileRedirect
+2026-11-21T01:59:40.3563825Z > Task :app:assembleRelease
+2026-11-21T01:59:54.1543080Z > Task :app:minifyReleaseAndroidTestWithR8
+2026-11-21T01:59:54.1554578Z > Task :app:packageReleaseAndroidTest
+2026-11-21T01:59:54.2552599Z > Task :app:createReleaseAndroidTestApkListingFileRedirect
+2026-11-21T01:59:54.2578629Z > Task :app:assembleReleaseAndroidTest
+2026-11-21T01:59:54.2580139Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1795225658673.json
+2026-11-21T01:59:54.2598343Z 
+2026-11-21T01:59:54.2618710Z BUILD SUCCESSFUL in 12m 21s
+2026-11-21T01:59:54.2638566Z 234 actionable tasks: 192 executed, 42 from cache
+2026-11-21T01:59:54.7358252Z ##[group]Run gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
+2026-11-21T01:59:54.7359468Z [36;1mgradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon[0m
+2026-11-21T01:59:54.7474080Z shell: /usr/bin/bash -e {0}
+2026-11-21T01:59:54.7474567Z env:
+2026-11-21T01:59:54.7475129Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:59:54.7476021Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T01:59:54.7476785Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T01:59:54.7477351Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T01:59:54.7477891Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T01:59:54.7478759Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T01:59:54.7479566Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T01:59:54.7480467Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T01:59:54.7481056Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T01:59:54.7481558Z ##[endgroup]
+2026-11-21T01:59:56.0740394Z To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.10.2/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+2026-11-21T01:59:57.8699336Z Daemon will be stopped at the end of the build 
+2026-11-21T02:00:11.6807436Z > Task :app:buildKotlinToolingMetadata UP-TO-DATE
+2026-11-21T02:00:11.6859070Z > Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+2026-11-21T02:00:11.6917886Z > Task :app:ensureDebugKeystore UP-TO-DATE
+2026-11-21T02:00:11.6941432Z > Task :app:preBuild UP-TO-DATE
+2026-11-21T02:00:11.6984616Z > Task :app:preReleaseBuild UP-TO-DATE
+2026-11-21T02:00:11.7035574Z > Task :designsystem:preBuild UP-TO-DATE
+2026-11-21T02:00:11.7061092Z > Task :designsystem:preReleaseBuild UP-TO-DATE
+2026-11-21T02:00:11.7098834Z > Task :designsystem:writeReleaseAarMetadata UP-TO-DATE
+2026-11-21T02:00:12.5699573Z > Task :app:checkReleaseAarMetadata UP-TO-DATE
+2026-11-21T02:00:12.5714958Z > Task :app:generateReleaseResValues UP-TO-DATE
+2026-11-21T02:00:12.5720424Z > Task :designsystem:generateReleaseResValues UP-TO-DATE
+2026-11-21T02:00:12.5750427Z > Task :designsystem:generateReleaseResources UP-TO-DATE
+2026-11-21T02:00:12.5775884Z > Task :designsystem:packageReleaseResources UP-TO-DATE
+2026-11-21T02:00:12.6701015Z > Task :app:mapReleaseSourceSetPaths UP-TO-DATE
+2026-11-21T02:00:12.6722294Z > Task :app:generateReleaseResources UP-TO-DATE
+2026-11-21T02:00:13.2709953Z > Task :app:mergeReleaseResources UP-TO-DATE
+2026-11-21T02:00:13.2735598Z > Task :app:packageReleaseResources UP-TO-DATE
+2026-11-21T02:00:13.2740599Z > Task :app:parseReleaseLocalResources UP-TO-DATE
+2026-11-21T02:00:13.2780504Z > Task :app:createReleaseCompatibleScreenManifests UP-TO-DATE
+2026-11-21T02:00:13.2812595Z > Task :app:extractDeepLinksRelease UP-TO-DATE
+2026-11-21T02:00:13.2816286Z > Task :designsystem:extractDeepLinksRelease UP-TO-DATE
+2026-11-21T02:00:13.2817211Z > Task :designsystem:processReleaseManifest UP-TO-DATE
+2026-11-21T02:00:13.4721471Z > Task :app:processReleaseMainManifest UP-TO-DATE
+2026-11-21T02:00:13.4740856Z > Task :app:processReleaseManifest UP-TO-DATE
+2026-11-21T02:00:13.4757500Z > Task :app:processReleaseManifestForPackage UP-TO-DATE
+2026-11-21T02:00:13.5709405Z > Task :designsystem:parseReleaseLocalResources UP-TO-DATE
+2026-11-21T02:00:13.5729550Z > Task :designsystem:generateReleaseRFile UP-TO-DATE
+2026-11-21T02:00:13.7704369Z > Task :app:processReleaseResources UP-TO-DATE
+2026-11-21T02:00:13.7707025Z > Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+2026-11-21T02:00:14.0751271Z > Task :designsystem:compileReleaseKotlin UP-TO-DATE
+2026-11-21T02:00:14.0752139Z > Task :designsystem:javaPreCompileRelease UP-TO-DATE
+2026-11-21T02:00:14.0809641Z > Task :designsystem:compileReleaseJavaWithJavac NO-SOURCE
+2026-11-21T02:00:14.0823506Z > Task :designsystem:bundleLibCompileToJarRelease UP-TO-DATE
+2026-11-21T02:00:14.3891968Z > Task :app:kspReleaseKotlin UP-TO-DATE
+2026-11-21T02:00:14.4903593Z > Task :app:compileReleaseKotlin UP-TO-DATE
+2026-11-21T02:00:14.5116820Z > Task :app:javaPreCompileRelease UP-TO-DATE
+2026-11-21T02:00:14.5715865Z > Task :app:compileReleaseJavaWithJavac UP-TO-DATE
+2026-11-21T02:00:14.6699258Z > Task :app:bundleReleaseClassesToCompileJar UP-TO-DATE
+2026-11-21T02:00:15.7709225Z > Task :app:bundleReleaseClassesToRuntimeJar
+2026-11-21T02:00:26.4729219Z > Task :app:preReleaseUnitTestBuild UP-TO-DATE
+2026-11-21T02:00:26.5743580Z > Task :app:javaPreCompileReleaseUnitTest FROM-CACHE
+2026-11-21T02:00:26.5785122Z > Task :app:mergeReleaseShaders UP-TO-DATE
+2026-11-21T02:00:26.5824626Z > Task :app:compileReleaseShaders NO-SOURCE
+2026-11-21T02:00:26.5863059Z > Task :app:generateReleaseAssets UP-TO-DATE
+2026-11-21T02:00:26.5893728Z > Task :designsystem:mergeReleaseShaders UP-TO-DATE
+2026-11-21T02:00:26.5921006Z > Task :designsystem:compileReleaseShaders NO-SOURCE
+2026-11-21T02:00:26.5962829Z > Task :designsystem:generateReleaseAssets UP-TO-DATE
+2026-11-21T02:00:26.6007894Z > Task :designsystem:packageReleaseAssets UP-TO-DATE
+2026-11-21T02:00:26.8699233Z > Task :app:mergeReleaseAssets UP-TO-DATE
+2026-11-21T02:00:27.0710827Z > Task :app:packageReleaseUnitTestForUnitTest
+2026-11-21T02:00:27.0748649Z > Task :app:generateReleaseUnitTestConfig
+2026-11-21T02:00:27.0768632Z > Task :app:processReleaseJavaRes UP-TO-DATE
+2026-11-21T02:00:27.0769548Z > Task :designsystem:bundleLibRuntimeToJarRelease UP-TO-DATE
+2026-11-21T02:00:27.1702612Z > Task :designsystem:processReleaseJavaRes UP-TO-DATE
+2026-11-21T02:00:30.6692198Z > Task :app:kspReleaseUnitTestKotlin
+2026-11-21T02:00:48.9706539Z 
+2026-11-21T02:00:48.9719086Z > Task :app:compileReleaseUnitTestKotlin
+2026-11-21T02:00:48.9730995Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/test/java/app/finman/backup/BackupContainerTest.kt:155:16 'fun createTempDir(prefix: String = ..., suffix: String? = ..., directory: File? = ...): File' is deprecated. Avoid creating temporary directories in the default temp location with this function due to too wide permissions on the newly created directory. Use kotlin.io.path.createTempDirectory instead.
+2026-11-21T02:00:48.9750144Z w: file:///home/runner/work/finvault/finvault/app-src/app/src/test/java/app/finman/ui/fresh/CompletionValidationTest.kt:162:72 'val LocalLifecycleOwner: ProvidableCompositionLocal<LifecycleOwner>' is deprecated. Moved to lifecycle-runtime-compose library in androidx.lifecycle.compose package.
+2026-11-21T02:00:49.0693468Z 
+2026-11-21T02:00:49.0755757Z > Task :app:compileReleaseUnitTestJavaWithJavac NO-SOURCE
+2026-11-21T02:00:49.0756498Z > Task :app:processReleaseUnitTestJavaRes
+2026-11-21T02:01:19.0709929Z > Task :app:testReleaseUnitTest
+2026-11-21T02:01:29.3738998Z 
+2026-11-21T02:01:29.3759118Z CompletionValidationTest > revealIsCombinedAndPageScoped FAILED
+2026-11-21T02:01:29.3760118Z     java.lang.AssertionError at CompletionValidationTest.kt:96
+2026-11-21T02:01:51.9719887Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:51.9720880Z 
+2026-11-21T02:01:51.9788824Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:51.9842086Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:51.9922137Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0000091Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0058991Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0079338Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0111591Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0150582Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0178799Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0189088Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0209352Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0229048Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0249135Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0268788Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0270363Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0289001Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0309229Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0328886Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0352775Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0372875Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0379291Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0399024Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0419133Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0439173Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0441093Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0459208Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0478766Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0498911Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0518658Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0519790Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0538973Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0559086Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0574413Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0598993Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0600541Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0613503Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0614734Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0615364Z 
+2026-11-21T02:01:52.0616314Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0617758Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0619170Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0620659Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0621791Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0622967Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0624366Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0625626Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0626745Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0627946Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0629150Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0633598Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0635385Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0636886Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0638459Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0640487Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0642103Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0643633Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0645189Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0646789Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0648591Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0651017Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0652768Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0654529Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0656488Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0658805Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0660904Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0662485Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0663629Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0664970Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0666037Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0667191Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0668739Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0670020Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0671211Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0672565Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0674602Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0675930Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0676572Z 
+2026-11-21T02:01:52.0677540Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0679333Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0680561Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0681827Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0682972Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0684220Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0685906Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0692914Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0694251Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0695586Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0696899Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0698384Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0699933Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0701380Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0702803Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0704236Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0705731Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0723995Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0726196Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0727788Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0729702Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0731376Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0733044Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0734805Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0736702Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0738728Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0740553Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0742060Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0743236Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0744325Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0745284Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0746658Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0748206Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0749466Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0750771Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0752336Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0753821Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0754958Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0755571Z 
+2026-11-21T02:01:52.0756519Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0757954Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0759296Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0760485Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0761618Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0777234Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0778904Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0780323Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0781609Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0782997Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0784072Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0785443Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0787025Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0788756Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0790254Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0791737Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0793251Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0794756Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0796261Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0797849Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0799666Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0801341Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0803039Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0804756Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0806806Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0808832Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0810970Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0812549Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0813737Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0814821Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0815794Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0816882Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0818408Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0819660Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0820875Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0822270Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0823700Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0824844Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0825449Z 
+2026-11-21T02:01:52.0826673Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0828308Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0829573Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0830805Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0832120Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0833440Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0841884Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0843570Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0844958Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0846464Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0847516Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0848967Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0850471Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0851916Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0853345Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0854789Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0856286Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0857714Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0859349Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0860936Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0862532Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0864122Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0865944Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0867669Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0869768Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0871626Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0873452Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0874970Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0876480Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0877551Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0878683Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0879789Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0881172Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0882652Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0883820Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0885180Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0886569Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0887686Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0888433Z 
+2026-11-21T02:01:52.0889404Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0890877Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0892089Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0893309Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0894444Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0895698Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0897112Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0898600Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0899818Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0901173Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0902150Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0903435Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0904912Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0906357Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0907873Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0909460Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0910989Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0912490Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0919198Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0920823Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0922451Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0924088Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0925726Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0927411Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0929461Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0931270Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0933041Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0934496Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0935895Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0936926Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0937888Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0939162Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0940501Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0941855Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0943055Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.0944428Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.0945792Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.0946875Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.0947460Z 
+2026-11-21T02:01:52.0948447Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.0949676Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.0950718Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.0951804Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.0954214Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.0955377Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.0956758Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.0958407Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.0959655Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.0960962Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.0961997Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.0963295Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.0964748Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.0966363Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.0967659Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.0969875Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.0971300Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.0972687Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.0974046Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.0975593Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.0977416Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0979236Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.0980805Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.0982499Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.0984631Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.0986425Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.0988528Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.0990058Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.0991252Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.0992336Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.0993354Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.0994525Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.0995931Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.0997197Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.0998556Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.1000039Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.1001402Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.1002481Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.1003058Z 
+2026-11-21T02:01:52.1003932Z System.logW: A resource was acquired at attached stack trace but never released. See java.io.Closeable for information on avoiding resource leaks.
+2026-11-21T02:01:52.1005413Z java.lang.Throwable: Explicit termination method 'close' not called
+2026-11-21T02:01:52.1006613Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$openWithCallSite(CloseGuard.java:288)
+2026-11-21T02:01:52.1007835Z 	at dalvik.system.CloseGuard.openWithCallSite(CloseGuard.java)
+2026-11-21T02:01:52.1009385Z 	at dalvik.system.CloseGuard.$$robo$$dalvik_system_CloseGuard$open(CloseGuard.java:257)
+2026-11-21T02:01:52.1010586Z 	at jdk.internal.reflect.GeneratedMethodAccessor26.invoke(Unknown Source)
+2026-11-21T02:01:52.1011983Z 	at java.base/jdk.internal.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43)
+2026-11-21T02:01:52.1013286Z 	at java.base/java.lang.reflect.Method.invoke(Method.java:569)
+2026-11-21T02:01:52.1014694Z 	at org.robolectric.shadows.ShadowCloseGuard$CloseGuardReflector$$Reflector72.open(Unknown Source)
+2026-11-21T02:01:52.1016007Z 	at org.robolectric.shadows.ShadowCloseGuard.open(ShadowCloseGuard.java:38)
+2026-11-21T02:01:52.1017018Z 	at dalvik.system.CloseGuard.open(CloseGuard.java)
+2026-11-21T02:01:52.1018427Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openInner(SQLiteDatabase.java:1088)
+2026-11-21T02:01:52.1019936Z 	at android.database.sqlite.SQLiteDatabase.openInner(SQLiteDatabase.java)
+2026-11-21T02:01:52.1021350Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$open(SQLiteDatabase.java:1067)
+2026-11-21T02:01:52.1022725Z 	at android.database.sqlite.SQLiteDatabase.open(SQLiteDatabase.java)
+2026-11-21T02:01:52.1024123Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$openDatabase(SQLiteDatabase.java:931)
+2026-11-21T02:01:52.1025589Z 	at android.database.sqlite.SQLiteDatabase.openDatabase(SQLiteDatabase.java)
+2026-11-21T02:01:52.1027087Z 	at android.database.sqlite.SQLiteDatabase.$$robo$$android_database_sqlite_SQLiteDatabase$createInMemory(SQLiteDatabase.java:1127)
+2026-11-21T02:01:52.1028751Z 	at android.database.sqlite.SQLiteDatabase.createInMemory(SQLiteDatabase.java)
+2026-11-21T02:01:52.1030309Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getDatabaseLocked(SQLiteOpenHelper.java:368)
+2026-11-21T02:01:52.1032240Z 	at android.database.sqlite.SQLiteOpenHelper.getDatabaseLocked(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.1034030Z 	at android.database.sqlite.SQLiteOpenHelper.$$robo$$android_database_sqlite_SQLiteOpenHelper$getWritableDatabase(SQLiteOpenHelper.java:316)
+2026-11-21T02:01:52.1035660Z 	at android.database.sqlite.SQLiteOpenHelper.getWritableDatabase(SQLiteOpenHelper.java)
+2026-11-21T02:01:52.1037338Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getWritableOrReadableDatabase(FrameworkSQLiteOpenHelper.kt:232)
+2026-11-21T02:01:52.1039449Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.innerGetDatabase(FrameworkSQLiteOpenHelper.kt:177)
+2026-11-21T02:01:52.1041255Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper$OpenHelper.getSupportDatabase(FrameworkSQLiteOpenHelper.kt:151)
+2026-11-21T02:01:52.1043055Z 	at androidx.sqlite.db.framework.FrameworkSQLiteOpenHelper.getWritableDatabase(FrameworkSQLiteOpenHelper.kt:104)
+2026-11-21T02:01:52.1044534Z 	at androidx.room.RoomDatabase.internalBeginTransaction(RoomDatabase.kt:522)
+2026-11-21T02:01:52.1045673Z 	at androidx.room.RoomDatabase.beginTransaction(RoomDatabase.kt:511)
+2026-11-21T02:01:52.1046703Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:279)
+2026-11-21T02:01:52.1047674Z 	at app.finman.data.VaultDao_Impl$13.call(VaultDao_Impl.java:275)
+2026-11-21T02:01:52.1048837Z 	at androidx.room.CoroutinesRoom$Companion$execute$2.invokeSuspend(CoroutinesRoom.kt:64)
+2026-11-21T02:01:52.1050135Z 	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
+2026-11-21T02:01:52.1051352Z 	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:101)
+2026-11-21T02:01:52.1052520Z 	at androidx.room.TransactionExecutor.execute$lambda$1$lambda$0(TransactionExecutor.kt:36)
+2026-11-21T02:01:52.1053904Z 	at java.base/java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1136)
+2026-11-21T02:01:52.1055317Z 	at java.base/java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:635)
+2026-11-21T02:01:52.1056439Z 	at java.base/java.lang.Thread.run(Thread.java:840)
+2026-11-21T02:01:52.1057039Z 
+2026-11-21T02:01:52.6694124Z 
+2026-11-21T02:01:52.6694877Z > Task :app:testReleaseUnitTest
+2026-11-21T02:01:52.6695514Z 
+2026-11-21T02:01:52.6695809Z 61 tests completed, 1 failed
+2026-11-21T02:01:52.7701167Z 
+2026-11-21T02:01:52.7718807Z > Task :app:testReleaseUnitTest FAILED
+2026-11-21T02:01:52.7738666Z > Task :app:finalizeTestRoborazziRelease SKIPPED
+2026-11-21T02:01:52.7759427Z gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_4-1795226400371.json
+2026-11-21T02:01:52.8717606Z 46 actionable tasks: 7 executed, 1 from cache, 38 up-to-date
+2026-11-21T02:01:52.8718621Z 
+2026-11-21T02:01:52.8738615Z FAILURE: Build failed with an exception.
+2026-11-21T02:01:52.8754977Z 
+2026-11-21T02:01:52.8755322Z * What went wrong:
+2026-11-21T02:01:52.8755983Z Execution failed for task ':app:testReleaseUnitTest'.
+2026-11-21T02:01:52.8757321Z > There were failing tests. See the report at: file:///home/runner/work/finvault/finvault/app-src/app/build/reports/tests/testReleaseUnitTest/index.html
+2026-11-21T02:01:52.8758560Z 
+2026-11-21T02:01:52.8758824Z * Try:
+2026-11-21T02:01:52.8759322Z > Run with --scan to get full insights.
+2026-11-21T02:01:52.8759770Z 
+2026-11-21T02:01:52.8760031Z BUILD FAILED in 1m 57s
+2026-11-21T02:01:53.2820475Z ##[error]Process completed with exit code 1.
+2026-11-21T02:01:53.2891144Z ##[group]Run actions/upload-artifact@v4
+2026-11-21T02:01:53.2891514Z with:
+2026-11-21T02:01:53.2891797Z   name: finvault-unit-test-reports
+2026-11-21T02:01:53.2892212Z   path: app-src/app/build/test-results/testReleaseUnitTest/
+2026-11-21T02:01:53.2892634Z   if-no-files-found: ignore
+2026-11-21T02:01:53.2892941Z   compression-level: 6
+2026-11-21T02:01:53.2893238Z   overwrite: false
+2026-11-21T02:01:53.2893529Z   include-hidden-files: false
+2026-11-21T02:01:53.2894022Z env:
+2026-11-21T02:01:53.2894396Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:53.2894963Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:53.2895450Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T02:01:53.2895823Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T02:01:53.2896183Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T02:01:53.2896552Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T02:01:53.2897094Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T02:01:53.2897641Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T02:01:53.2898271Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T02:01:53.2898615Z ##[endgroup]
+2026-11-21T02:01:53.4705540Z (node:3203) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T02:01:53.4707005Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T02:01:53.5198724Z With the provided path, there will be 13 files uploaded
+2026-11-21T02:01:53.5218794Z Artifact name is valid!
+2026-11-21T02:01:53.5238528Z Root directory input is valid!
+2026-11-21T02:01:53.7616520Z Beginning upload of artifact content to blob storage
+2026-11-21T02:01:53.8069704Z (node:3203) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-11-21T02:01:53.9603416Z Uploaded bytes 13998
+2026-11-21T02:01:53.9960705Z Finished uploading artifact content to blob storage!
+2026-11-21T02:01:53.9962165Z SHA256 digest of uploaded artifact zip is 4a87424c4a030ec6b456b93a80d81dff38eb013131225f03dc0b40d813d6df7a
+2026-11-21T02:01:53.9963368Z Finalizing artifact upload
+2026-11-21T02:01:54.3269255Z Artifact finvault-unit-test-reports.zip successfully finalized. Artifact ID 14686177687
+2026-11-21T02:01:54.3289231Z Artifact finvault-unit-test-reports has been successfully uploaded! Final size is 13998 bytes. Artifact ID is 14686177687
+2026-11-21T02:01:54.3294195Z Artifact download URL: https://github.com/nandan-thakur/finvault/actions/runs/44852174655/artifacts/14686177687
+2026-11-21T02:01:54.3442462Z ##[group]Run mkdir -p ../shot-discovery
+2026-11-21T02:01:54.3443115Z [36;1mmkdir -p ../shot-discovery[0m
+2026-11-21T02:01:54.3443931Z [36;1mfind . -name '*.png' -mmin -60 -exec cp --parents {} ../shot-discovery/ \; 2>/dev/null || true[0m
+2026-11-21T02:01:54.3444824Z [36;1mfind ../shot-discovery -name '*.png' | head -50[0m
+2026-11-21T02:01:54.3495460Z shell: /usr/bin/bash -e {0}
+2026-11-21T02:01:54.3495936Z env:
+2026-11-21T02:01:54.3496532Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:54.3497435Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:54.3498473Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T02:01:54.3499054Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T02:01:54.3499631Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T02:01:54.3500203Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T02:01:54.3501049Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T02:01:54.3501923Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T02:01:54.3502534Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T02:01:54.3503079Z ##[endgroup]
+2026-11-21T02:01:55.0110642Z ../shot-discovery/app/build/outputs/roborazzi/completion_black_card.png
+2026-11-21T02:01:55.0111790Z ../shot-discovery/app/build/outputs/roborazzi/fresh_documents.png
+2026-11-21T02:01:55.0112765Z ../shot-discovery/app/build/outputs/roborazzi/fresh_settings_landing.png
+2026-11-21T02:01:55.0116728Z ../shot-discovery/app/build/outputs/roborazzi/document_context_card.png
+2026-11-21T02:01:55.0117657Z ../shot-discovery/app/build/outputs/roborazzi/document_context_note.png
+2026-11-21T02:01:55.0119276Z ../shot-discovery/app/build/outputs/roborazzi/completion_vault_cards.png
+2026-11-21T02:01:55.0120323Z ../shot-discovery/app/build/outputs/roborazzi/completion_card_accent_blue.png
+2026-11-21T02:01:55.0121212Z ../shot-discovery/app/build/outputs/roborazzi/fresh_card_detail.png
+2026-11-21T02:01:55.0122048Z ../shot-discovery/app/build/outputs/roborazzi/completion_dark_card.png
+2026-11-21T02:01:55.0122885Z ../shot-discovery/app/build/outputs/roborazzi/completion_large_text.png
+2026-11-21T02:01:55.0123663Z ../shot-discovery/app/build/outputs/roborazzi/fresh_home.png
+2026-11-21T02:01:55.0124424Z ../shot-discovery/app/build/outputs/roborazzi/fresh_customize_home.png
+2026-11-21T02:01:55.0125012Z ../shot-discovery/app/build/outputs/roborazzi/completion_back_to_card_list.png
+2026-11-21T02:01:55.0125570Z ../shot-discovery/app/build/outputs/roborazzi/fresh_add_card.png
+2026-11-21T02:01:55.0126113Z ../shot-discovery/app/build/outputs/roborazzi/fresh_settings_vault_data.png
+2026-11-21T02:01:55.0126705Z ../shot-discovery/app/build/outputs/roborazzi/completion_adaptive_icon.png
+2026-11-21T02:01:55.0127246Z ../shot-discovery/app/build/outputs/roborazzi/fresh_shell_home.png
+2026-11-21T02:01:55.0127775Z ../shot-discovery/app/build/outputs/roborazzi/fresh_settings_security.png
+2026-11-21T02:01:55.0128682Z ../shot-discovery/app/build/outputs/roborazzi/completion_edit_pin.png
+2026-11-21T02:01:55.0129246Z ../shot-discovery/app/build/outputs/roborazzi/fresh_shell_settings.png
+2026-11-21T02:01:55.0129770Z ../shot-discovery/app/build/outputs/roborazzi/fresh_profile.png
+2026-11-21T02:01:55.0130276Z ../shot-discovery/app/build/outputs/roborazzi/fresh_lock_biometric.png
+2026-11-21T02:01:55.0130819Z ../shot-discovery/app/build/outputs/roborazzi/backnav_cards_before_back.png
+2026-11-21T02:01:55.0131402Z ../shot-discovery/app/build/outputs/roborazzi/completion_pin_unlock_brand.png
+2026-11-21T02:01:55.0131986Z ../shot-discovery/app/build/outputs/roborazzi/completion_card_accent_plum.png
+2026-11-21T02:01:55.0132581Z ../shot-discovery/app/build/outputs/roborazzi/fresh_card_detail_fontscale.png
+2026-11-21T02:01:55.0133129Z ../shot-discovery/app/build/outputs/roborazzi/document_root_menu.png
+2026-11-21T02:01:55.0133655Z ../shot-discovery/app/build/outputs/roborazzi/document_context_id.png
+2026-11-21T02:01:55.0134467Z ../shot-discovery/app/build/outputs/roborazzi/document_roomier_home.png
+2026-11-21T02:01:55.0135041Z ../shot-discovery/app/build/outputs/roborazzi/completion_brand_header.png
+2026-11-21T02:01:55.0135632Z ../shot-discovery/app/build/outputs/roborazzi/completion_card_accent_teal_dark.png
+2026-11-21T02:01:55.0136235Z ../shot-discovery/app/build/outputs/roborazzi/fresh_settings_appearance.png
+2026-11-21T02:01:55.0136823Z ../shot-discovery/app/build/outputs/roborazzi/completion_detail_before_back.png
+2026-11-21T02:01:55.0137374Z ../shot-discovery/app/build/outputs/roborazzi/fresh_lock_pin.png
+2026-11-21T02:01:55.0137933Z ../shot-discovery/app/build/outputs/roborazzi/backnav_landing_after_system_back.png
+2026-11-21T02:01:55.0138858Z ../shot-discovery/app/build/outputs/roborazzi/fresh_search_results.png
+2026-11-21T02:01:55.0139406Z ../shot-discovery/app/build/outputs/roborazzi/completion_home_menu.png
+2026-11-21T02:01:55.0139952Z ../shot-discovery/app/build/outputs/roborazzi/document_context_login.png
+2026-11-21T02:01:55.0140496Z ../shot-discovery/app/build/outputs/roborazzi/completion_vault_shell.png
+2026-11-21T02:01:55.0141017Z ../shot-discovery/app/build/outputs/roborazzi/completion_card_hidden.png
+2026-11-21T02:01:55.0141554Z ../shot-discovery/app/build/outputs/roborazzi/fresh_form_card_errors.png
+2026-11-21T02:01:55.0142096Z ../shot-discovery/app/build/outputs/roborazzi/fresh_vault_landing.png
+2026-11-21T02:01:55.0142640Z ../shot-discovery/app/build/outputs/roborazzi/completion_card_revealed.png
+2026-11-21T02:01:55.0143186Z ../shot-discovery/app/build/outputs/roborazzi/fresh_vault_cards.png
+2026-11-21T02:01:55.0143687Z ../shot-discovery/app/build/outputs/roborazzi/fresh_shell_vault.png
+2026-11-21T02:01:55.0144354Z ../shot-discovery/app/build/outputs/roborazzi/fresh_card_filters.png
+2026-11-21T02:01:55.0144896Z ../shot-discovery/app/build/outputs/roborazzi/document_documents_list.png
+2026-11-21T02:01:55.0145710Z ../shot-discovery/app/build/intermediates/merged-not-compiled-resources/release/drawable-hdpi-v4/abc_textfield_activated_mtrl_alpha.9.png
+2026-11-21T02:01:55.0146730Z ../shot-discovery/app/build/intermediates/merged-not-compiled-resources/release/drawable-hdpi-v4/notification_oversize_large_icon_bg.png
+2026-11-21T02:01:55.0147743Z ../shot-discovery/app/build/intermediates/merged-not-compiled-resources/release/drawable-hdpi-v4/abc_scrubber_control_to_pressed_mtrl_005.png
+2026-11-21T02:01:55.0198330Z ##[group]Run actions/upload-artifact@v4
+2026-11-21T02:01:55.0198700Z with:
+2026-11-21T02:01:55.0198989Z   name: finvault-png-discovery
+2026-11-21T02:01:55.0199313Z   path: shot-discovery/
+2026-11-21T02:01:55.0199619Z   if-no-files-found: ignore
+2026-11-21T02:01:55.0199945Z   compression-level: 6
+2026-11-21T02:01:55.0200235Z   overwrite: false
+2026-11-21T02:01:55.0200532Z   include-hidden-files: false
+2026-11-21T02:01:55.0200837Z env:
+2026-11-21T02:01:55.0201204Z   JAVA_HOME: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:55.0201783Z   JAVA_HOME_17_X64: /opt/hostedtoolcache/Java_Temurin-Hotspot_jdk/17.0.21-9/x64
+2026-11-21T02:01:55.0202268Z   GRADLE_ACTION_ID: gradle/actions/setup-gradle
+2026-11-21T02:01:55.0202641Z   GRADLE_USER_HOME: /home/runner/.gradle
+2026-11-21T02:01:55.0203010Z   GRADLE_BUILD_ACTION_SETUP_COMPLETED: true
+2026-11-21T02:01:55.0203379Z   GRADLE_BUILD_ACTION_CACHE_RESTORED: true
+2026-11-21T02:01:55.0203917Z   DEVELOCITY_INJECTION_INIT_SCRIPT_NAME: gradle-actions.inject-develocity.init.gradle
+2026-11-21T02:01:55.0204460Z   DEVELOCITY_INJECTION_CUSTOM_VALUE: gradle-actions
+2026-11-21T02:01:55.0204840Z   GITHUB_DEPENDENCY_GRAPH_ENABLED: false
+2026-11-21T02:01:55.0205170Z ##[endgroup]
+2026-11-21T02:01:55.2129558Z (node:3592) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T02:01:55.2131245Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T02:01:55.3350318Z With the provided path, there will be 365 files uploaded
+2026-11-21T02:01:55.3351229Z Artifact name is valid!
+2026-11-21T02:01:55.3351689Z Root directory input is valid!
+2026-11-21T02:01:55.5561544Z Beginning upload of artifact content to blob storage
+2026-11-21T02:01:55.9200630Z (node:3592) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-11-21T02:01:56.1847853Z Uploaded bytes 2109628
+2026-11-21T02:01:56.2164210Z Finished uploading artifact content to blob storage!
+2026-11-21T02:01:56.2165766Z SHA256 digest of uploaded artifact zip is bc9a04c603e660dd08ba1549df4c273e94f03dcafb94d214383d9b605e22c7d6
+2026-11-21T02:01:56.2167293Z Finalizing artifact upload
+2026-11-21T02:01:56.5832355Z Artifact finvault-png-discovery.zip successfully finalized. Artifact ID 14686282328
+2026-11-21T02:01:56.5833879Z Artifact finvault-png-discovery has been successfully uploaded! Final size is 2109628 bytes. Artifact ID is 14686282328
+2026-11-21T02:01:56.5840905Z Artifact download URL: https://github.com/nandan-thakur/finvault/actions/runs/44852174655/artifacts/14686282328
+2026-11-21T02:01:56.6186154Z Post job cleanup.
+2026-11-21T02:01:56.9119966Z In post-action step
+2026-11-21T02:01:56.9129192Z Cache is read-only: will not save state for use in subsequent builds.
+2026-11-21T02:01:56.9151488Z Generating Job Summary
+2026-11-21T02:01:56.9178894Z Completed post-action step
+2026-11-21T02:01:56.9386665Z Post job cleanup.
+2026-11-21T02:01:57.1089801Z (node:3616) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-11-21T02:01:57.1108694Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-11-21T02:01:57.1478845Z Post job cleanup.
+2026-11-21T02:01:57.2969126Z [command]/usr/bin/git version
+2026-11-21T02:01:57.3059239Z git version 2.56.1
+2026-11-21T02:01:57.3198480Z Temporarily overriding HOME='/home/runner/work/_temp/962c4338-f36d-4869-acbf-10347d7ee9cf' before making global git config changes
+2026-11-21T02:01:57.3201037Z Adding repository directory to the temporary git global config as a safe directory
+2026-11-21T02:01:57.3222063Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/finvault/finvault
+2026-11-21T02:01:57.3349089Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-11-21T02:01:57.3452870Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-11-21T02:01:57.4409426Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-11-21T02:01:57.4444853Z http.https://github.com/.extraheader
+2026-11-21T02:01:57.4486689Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-11-21T02:01:57.4559670Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-11-21T02:01:57.4935479Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-11-21T02:01:57.4977804Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-11-21T02:01:57.5448999Z Cleaning up orphan processes
+2026-11-21T02:01:57.5865447Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/setup-java@v4, actions/upload-artifact@v4, gradle/actions/setup-gradle@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/
