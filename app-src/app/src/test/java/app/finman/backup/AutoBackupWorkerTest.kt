@@ -265,6 +265,27 @@ class AutoBackupWorkerTest {
     }
 
     @Test
+    fun `same-minute collision gets a unique name and never overwrites`() {
+        val (rekeyerA, cipherA, _) = seedDeviceA()
+        AutoBackupKey.store(context, AutoBackupKey.generate())
+        val folder = File(root, "folder6").apply { mkdirs() }
+        // Occupy the names for this minute and the next so a minute rollover
+        // during the test cannot make it pass vacuously.
+        val now = System.currentTimeMillis()
+        val taken = listOf(now, now + 60_000).map { AutoBackupSchedule.fileName(it) }
+        taken.forEach { File(folder, it).writeBytes(byteArrayOf(9)) }
+        val target = FileBackupTarget(folder)
+
+        AutoBackupWorker.runBackup(context, config(), rekeyerA, cipherA, target)
+
+        taken.forEach { assertEquals(listOf<Byte>(9), File(folder, it).readBytes().toList()) }
+        assertEquals(3, target.names().size)
+        val added = target.names().first { it !in taken }
+        assertTrue(added.endsWith("-2.fmb2"))
+        assertTrue(File(folder, added).length() > 1)
+    }
+
+    @Test
     fun `failure record does not overwrite last success`() {
         AutoBackupConfig.recordSuccess(context, "ok at noon")
         AutoBackupConfig.recordFailure(context, "disk full")
