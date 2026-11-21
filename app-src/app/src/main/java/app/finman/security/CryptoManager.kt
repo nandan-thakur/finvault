@@ -39,6 +39,12 @@ object CryptoManager {
     private fun prefs(context: Context) =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    private fun existingKey(alias: String): SecretKey {
+        val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return (ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.secretKey
+            ?: throw IllegalStateException("The original device encryption key is missing. Existing data has been kept.")
+    }
+
     private fun getOrCreateKey(alias: String = KEY_ALIAS): SecretKey {
         val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val existing = ks.getEntry(alias, null) as? KeyStore.SecretKeyEntry
@@ -67,15 +73,21 @@ object CryptoManager {
         val p = prefs(context)
         val ctB64 = p.getString(ctPref, null)
         val ivB64 = p.getString(ivPref, null)
+        check((ctB64 == null) == (ivB64 == null)) {
+            "Vault key information is incomplete. Existing data has been kept; restore a backup or recover the original key information."
+        }
         if (ctB64 != null && ivB64 != null) {
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(
                 Cipher.DECRYPT_MODE,
-                getOrCreateKey(keyAlias),
+                existingKey(keyAlias),
                 GCMParameterSpec(GCM_TAG_BITS, Base64.decode(ivB64, Base64.DEFAULT)),
             )
             return cipher.doFinal(Base64.decode(ctB64, Base64.DEFAULT))
         }
+        val hasData = if (ctPref == PREF_CIPHERTEXT) context.getDatabasePath("finman.db").exists()
+            else java.io.File(context.filesDir, "vault_docs").listFiles()?.any { it.isFile } == true
+        check(!hasData) { "Vault keys are missing for existing data. No replacement key was created." }
         val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(keyAlias))
@@ -83,7 +95,7 @@ object CryptoManager {
         p.edit()
             .putString(ctPref, Base64.encodeToString(ct, Base64.NO_WRAP))
             .putString(ivPref, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .apply()
+            .commit().also { check(it) { "Could not save the vault encryption key." } }
         return raw
     }
 

@@ -34,6 +34,7 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         try {
             db.rawExecSQL("ATTACH DATABASE '${sqlPath(destPlain)}' AS plain KEY ''")
             db.rawExecSQL("SELECT sqlcipher_export('plain')")
+            db.rawExecSQL("PRAGMA plain.user_version = ${db.version}")
             db.rawExecSQL("DETACH DATABASE plain")
         } finally {
             db.close()
@@ -54,6 +55,8 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         try {
             db.rawExecSQL("ATTACH DATABASE '${sqlPath(plain)}' AS plain KEY ''")
             db.rawExecSQL("SELECT sqlcipher_export('main', 'plain')")
+            val version = db.rawQuery("PRAGMA plain.user_version", emptyArray<String>()).use { it.moveToFirst(); it.getInt(0) }
+            db.rawExecSQL("PRAGMA main.user_version = $version")
             db.rawExecSQL("DETACH DATABASE plain")
         } finally {
             db.close()
@@ -128,6 +131,8 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         } finally {
             db.close()
         }
+        // Integrity alone does not establish that Room can open this schema.
+        app.finman.data.FinManDatabase.validateRestore(context, encrypted)
     }
 
     private fun sqlPath(file: File): String = file.absolutePath.replace("'", "''")

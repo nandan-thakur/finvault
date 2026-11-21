@@ -577,31 +577,20 @@ private fun collectFields(
     for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out, webDomains)
 }
 
-/** Host part of a URL, e.g. "https://www.facebook.com/x" -> "facebook.com". */
-private fun domainOfUrl(url: String): String {
-    var host = url.trim().lowercase()
-        .removePrefix("https://").removePrefix("http://")
-        .substringBefore('/').substringBefore('?').substringBefore('#')
-    if (host.startsWith("www.")) host = host.removePrefix("www.")
-    return host
-}
+/** Fail-closed web matching. Native app matching remains a separate policy. */
+internal fun canonicalWebHost(value: String): String? = try {
+    val input = value.trim()
+    val uri = java.net.URI(if ("://" in input) input else "https://$input")
+    if (uri.scheme.lowercase() !in setOf("http", "https") || uri.rawUserInfo != null) null
+    else uri.host?.let { java.net.IDN.toASCII(it.trimEnd('.'), java.net.IDN.USE_STD3_ASCII_RULES).lowercase(java.util.Locale.ROOT) }
+        ?.takeIf { it.isNotEmpty() && ('.' in it || it == "localhost") }
+} catch (_: Exception) { null }
 
-private val DOMAIN_STOPWORDS = setOf("www", "com", "in", "co", "app", "mail", "login", "auth")
+private fun domainOfUrl(url: String): String = canonicalWebHost(url).orEmpty()
 
-/**
- * True when the login belongs to [domain]: its stored URL's host matches
- * the domain (or a parent of it), or its title shares a token with the
- * domain ("Facebook" matches "facebook.com").
- */
-private fun matchesDomain(e: PasswordEntry, domain: String): Boolean {
-    val host = domainOfUrl(e.url)
-    if (host.isNotEmpty()) {
-        if (host == domain || host.endsWith(".$domain") || domain.endsWith(".$host")) return true
-    }
-    val domainTokens = domain.split('.', '-', '_').filter { it.length >= 3 && it !in DOMAIN_STOPWORDS }
-    if (domainTokens.isEmpty()) return false
-    val titleTokens = e.title.lowercase().split(' ', '/', '.', '-', '_').filter { it.length >= 3 }
-    return titleTokens.any { it in domainTokens } || domainTokens.any { it in e.title.lowercase() }
+internal fun matchesDomain(e: PasswordEntry, domain: String): Boolean {
+    val saved = canonicalWebHost(e.url) ?: return false
+    return saved == canonicalWebHost(domain)
 }
 
 /** Domain-match quality, for ranking: exact host match first. */

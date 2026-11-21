@@ -12,6 +12,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -30,8 +34,7 @@ internal enum class PinFlow { SETUP, CHANGE, REMOVE }
 /**
  * Set / change / remove the FinVault unlock PIN. This is the app's own PIN
  * (used on the lock screen), distinct from the Android device credential
- * that guards secret reveal/copy. Extracted unchanged from the previous
- * settings implementation; the flow logic is identical.
+ * used for device-level authentication. Reveal/copy inside an unlocked vault does not request it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,6 +44,8 @@ internal fun PinSheet(
     onChanged: () -> Unit,
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var working by remember { mutableStateOf(false) }
     var step by remember { mutableStateOf(0) }
     var entered by remember { mutableStateOf("") }
     var firstPin by remember { mutableStateOf("") }
@@ -78,7 +83,7 @@ internal fun PinSheet(
         (flow == PinFlow.CHANGE && step == 0)
     val dotsTotal = if (verifyingCurrent) PinManager.pinLength(context) else 8
 
-    fun onContinue() {
+    suspend fun processContinue() {
         when (flow) {
             PinFlow.SETUP -> {
                 if (step == 0) {
@@ -87,7 +92,7 @@ internal fun PinSheet(
                     error = null
                     step = 1
                 } else if (entered == firstPin) {
-                    PinManager.setPin(context, entered)
+                    withContext(Dispatchers.Default) { PinManager.setPin(context, entered) }
                     done = true
                     onChanged()
                 } else {
@@ -99,7 +104,7 @@ internal fun PinSheet(
             PinFlow.CHANGE -> {
                 when (step) {
                     0 -> {
-                        if (PinManager.verifyPin(context, entered)) {
+                        if (withContext(Dispatchers.Default) { PinManager.verifyPin(context, entered) }) {
                             entered = ""
                             error = null
                             step = 1
@@ -116,7 +121,7 @@ internal fun PinSheet(
                     }
                     else -> {
                         if (entered == firstPin) {
-                            PinManager.setPin(context, entered)
+                            withContext(Dispatchers.Default) { PinManager.setPin(context, entered) }
                             done = true
                             onChanged()
                         } else {
@@ -128,7 +133,7 @@ internal fun PinSheet(
                 }
             }
             PinFlow.REMOVE -> {
-                if (PinManager.verifyPin(context, entered)) {
+                if (withContext(Dispatchers.Default) { PinManager.verifyPin(context, entered) }) {
                     PinManager.clearPin(context)
                     done = true
                     onChanged()
@@ -178,18 +183,27 @@ internal fun PinSheet(
                 Spacer(Modifier.height(16.dp))
                 PinPad(
                     onDigit = { digit ->
-                        if (entered.length < 8) {
+                        if (!working && entered.length < 8) {
                             entered += digit
                             error = null
                         }
                     },
-                    onBackspace = { entered = entered.dropLast(1) },
+                    onBackspace = { if (!working) entered = entered.dropLast(1) },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(16.dp))
                 OutlinedButton(
-                    onClick = ::onContinue,
-                    enabled = entered.length in 4..8,
+                    onClick = {
+                        if (!working) {
+                            working = true
+                            scope.launch {
+                                try { processContinue() }
+                                catch (_: Exception) { error = "Could not save PIN changes. Please retry." }
+                                finally { working = false }
+                            }
+                        }
+                    },
+                    enabled = !working && entered.length in 4..8,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(

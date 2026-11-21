@@ -1,3 +1,38 @@
+# Current status: 21 November 2026, widgets iteration
+
+Accepted baseline: v0.3.5 / code 8, main e83e263. Existing APK and signing identity
+are unchanged. Work below is v0.3.6 / code 9 on a private feature branch, NOT an
+accepted release. No CI dispatch, main merge, signing change or publication.
+
+Implemented in source:
+- Horizontal three-slot home-screen widget, per-instance customization, light/dark.
+- Allowlisted shortcuts route through the existing vault lock; no vault values in widgets.
+- Journaled restore DB/document swap with caught-failure and next-launch recovery.
+- Staged SQLCipher restore opens through actual Room schema/migration validation;
+  SQLCipher export/import preserves user_version.
+- Incomplete/missing wrapped keys fail closed without replacing data keys.
+- Exact canonical website-host matching, no title/suffix fallback for web logins.
+- Room transactions for both import row batches; new document blobs cleaned on caught errors.
+- PBKDF2-HMAC-SHA256 (600,000) PIN hashes, legacy upgrade only after correct PIN,
+  persisted failed attempts/cooldown, checks off the UI thread.
+- Existing already-unlocked-session reveal/copy behaviour preserved, stale comment fixed.
+
+Local evidence so far:
+- Debug source and test compilation succeeded.
+- All 23 JVM test classes passed in serial batches: 125 tests, 0 failures/errors/skips.
+- Actual widget light/dark/compact and configuration renders inspected for readability.
+- Synthetic tests inject each restore move failure and a crash-recovery journal;
+  old DB/documents remain paired. Import constraint-failure tests prove row rollback.
+- Real Android widget unlock/lifecycle and SQLCipher/Room tests are added but NOT run.
+  A Robolectric attempt at full Activity routing stalled at ActivityScenario teardown;
+  it is not counted as runtime routing evidence. Real lifecycle tests replace it.
+
+Limitations are listed in PLAN.md. No claim of phone/emulator success for this iteration.
+
+---
+
+## Historical release notes (superseded by the status above)
+
 # FinVault release status
 
 Last updated: 21 November 2026 (IST). Documentation only; no code, build or release change.

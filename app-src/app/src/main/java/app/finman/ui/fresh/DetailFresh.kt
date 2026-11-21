@@ -160,7 +160,7 @@ private fun CopyRow(label: String, value: String, mono: Boolean = false, copyLab
     )
 }
 
-/** Detail row for a secret: masked by default, eye reveals after auth, copy copies after auth. */
+/** Detail row for a secret: masked by default, reveal/copy use the already-unlocked vault session. */
 @Composable
 private fun SecretRow(
     label: String,

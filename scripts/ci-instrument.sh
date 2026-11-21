@@ -67,6 +67,12 @@ if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
   echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
   exit 1
 fi
+for cls in RestoreSchemaInstrumentedTest WidgetRoutingInstrumentedTest; do
+  if ! grep -q "$cls" instrument.out; then
+    echo "::error::$cls did not execute"
+    exit 1
+  fi
+done
 if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
   echo "::error::failing/errored instrumented test present"
   exit 1

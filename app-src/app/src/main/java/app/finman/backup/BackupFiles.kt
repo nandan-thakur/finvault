@@ -131,7 +131,7 @@ object BackupFiles {
         restoreDbFromPlainBytes(context, plain)
         BackupStatus.recordBackup(context, "File")
         return RestoreOutcome(
-            "Vault restored from backup file. (Older backup format: valid only on this phone. Export a fresh backup for portability.)",
+            "Vault restored from backup file. (Older backup format: valid only in the original installation. Export a fresh backup for portability.)",
             restartRequired = true,
         )
     }
@@ -143,6 +143,7 @@ object BackupFiles {
      * .pre-restore safety copies are deliberately kept.
      */
     fun cleanupStaleStaging(context: Context) {
+        RestoreSwap.recover(context.getDatabasePath("finman.db"), File(context.filesDir, "vault_docs"))
         runCatching { File(context.cacheDir, "fmb2_export").deleteRecursively() }
         runCatching { File(context.filesDir, ".restore_stage").deleteRecursively() }
     }

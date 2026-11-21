@@ -310,14 +310,30 @@ abstract class FinManDatabase : RoomDatabase() {
                 instance ?: build(context).also { instance = it }
             }
 
-        private fun build(context: Context): FinManDatabase {
+        private fun build(context: Context, name: String = DB_NAME): FinManDatabase {
             // NOTE: do NOT wipe this array — SupportFactory keeps the reference (no copy).
             val passphrase = CryptoManager.getDbPassphrase(context.applicationContext)
             val factory = SupportFactory(passphrase)
-            return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
+            return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, name)
                 .openHelperFactory(factory)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
+        }
+
+        fun validateRestore(context: Context, file: java.io.File) {
+            val candidate = build(context, file.absolutePath)
+            try {
+                // Opening exercises migration availability, Room schema identity and
+                // column validation. No destructive fallback is configured.
+                candidate.openHelper.writableDatabase.query("PRAGMA quick_check").use {
+                    check(it.moveToFirst() && it.getString(0) == "ok") { "Backup database failed its integrity check." }
+                }
+                candidate.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+            } catch (e: Exception) {
+                throw IllegalStateException("This backup database is not compatible with this app. Your current vault has not changed.", e)
+            } finally {
+                candidate.close()
+            }
         }
 
         fun close() {

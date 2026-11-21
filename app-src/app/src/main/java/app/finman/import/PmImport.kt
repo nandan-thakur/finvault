@@ -1,5 +1,6 @@
 package app.finman.import
 
+import androidx.room.withTransaction
 import android.content.Context
 import android.net.Uri
 import app.finman.data.CardEntry
@@ -551,7 +552,9 @@ private fun parseDashlaneZip(displayName: String, entries: Map<String, ByteArray
  * Returns Triple(insertedLogins, insertedCards, insertedIds).
  */
 suspend fun commitPmImport(context: Context, draft: PmImportDraft): Triple<Int, Int, Int> {
-    val dao = FinManDatabase.get(context).vaultDao()
+    val db = FinManDatabase.get(context)
+    return db.withTransaction {
+    val dao = db.vaultDao()
     val existingLogins = dao.getAllPasswords().map { it.title to it.username }.toSet()
     val existingCards = dao.getAllCards().map { it.number }.toSet()
     val existingIds = dao.getAllIds().map { it.label to it.idNumber }.toSet()
@@ -576,7 +579,8 @@ suspend fun commitPmImport(context: Context, draft: PmImportDraft): Triple<Int, 
             dao.insertId(e); ii++
         }
     }
-    return Triple(li, ci, ii)
+    Triple(li, ci, ii)
+    }
 }
 
 /** Reads the picked file fully (exports are small plaintext files). */

@@ -346,44 +346,20 @@ object BackupContainer {
     }
 
     /**
-     * Atomically swaps a verified staged restore into place, keeping
-     * .pre-restore safety copies exactly like the legacy path. On any failure
-     * mid-swap the previous vault is moved back.
+     * Recoverable DB + document swap. A synced journal allows rollback after
+     * caught failures or process interruption; safety copies are retained.
+     * Cosmetic preferences apply separately, after the vault pair commits.
      */
     fun commitRestore(context: Context, staged: StagedImport, docDir: File, dbFile: File) {
         FinManDatabase.close()
-        val preDb = File(dbFile.path + ".pre-restore")
-        val preDocs = File(docDir.path + ".pre-restore")
-        var dbSwapped = false
-        var docsSwapped = false
         try {
-            if (dbFile.exists()) {
-                preDb.delete()
-                if (!dbFile.renameTo(preDb)) fail("Could not stage the safety copy.")
-                dbSwapped = true
-            }
-            if (docDir.exists()) {
-                preDocs.deleteRecursively()
-                if (!docDir.renameTo(preDocs)) fail("Could not stage the safety copy.")
-                docsSwapped = true
-            }
-            if (!staged.stagedEncryptedDb.renameTo(dbFile)) fail("Could not install the restored vault.")
-            if (staged.stagedDocsDir.exists() && !staged.stagedDocsDir.renameTo(docDir)) {
-                fail("Could not install restored documents.")
-            }
-            for (suffix in listOf("-wal", "-shm", "-journal")) {
-                File(dbFile.path + suffix).delete()
-            }
-            staged.settings?.let { applySettings(context, it) }
-        } catch (e: Exception) {
-            // Best-effort rollback: put the pre-restore copies back.
-            if (dbSwapped && !dbFile.exists()) runCatching { preDb.renameTo(dbFile) }
-            if (docsSwapped && !docDir.exists()) runCatching { preDocs.renameTo(docDir) }
+            RestoreSwap.install(dbFile, docDir, staged.stagedEncryptedDb, staged.stagedDocsDir)
+        } finally {
             stagingCleanup(staged)
-            if (e is IllegalStateException) throw e
-            throw IllegalStateException("Restore failed while installing; previous vault kept.")
         }
-        stagingCleanup(staged)
+        // Cosmetic preferences are not part of the vault file transaction.
+        // A prefs failure must not report that the vault itself rolled back.
+        staged.settings?.let { runCatching { applySettings(context, it) } }
     }
 
     private fun stagingCleanup(staged: StagedImport) {

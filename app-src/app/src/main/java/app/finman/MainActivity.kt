@@ -11,6 +11,8 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -75,6 +77,14 @@ import app.finman.ui.theme.isEffectivelyDark
  * FLAG_SECURE blocks screenshots / recent-apps previews everywhere.
  */
 class MainActivity : FragmentActivity() {
+
+    private val widgetActionState = mutableStateOf<app.finman.widget.QuickAction?>(null)
+    private fun handleWidgetIntent(intent: Intent?) {
+        app.finman.widget.QuickAction.parse(intent?.getStringExtra(app.finman.widget.WidgetActions.EXTRA_ACTION))?.let {
+            widgetActionState.value = it
+            intent?.removeExtra(app.finman.widget.WidgetActions.EXTRA_ACTION)
+        }
+    }
 
     private val lockedState = mutableStateOf(true)
     private val lockErrorState = mutableStateOf<String?>(null)
@@ -144,7 +154,21 @@ class MainActivity : FragmentActivity() {
         // Drop staging left by an interrupted backup export/restore (process
         // death, power loss) so transient plaintext never lingers in private
         // storage across launches.
-        app.finman.backup.BackupFiles.cleanupStaleStaging(this)
+        val recoveryFailure = runCatching { app.finman.backup.BackupFiles.cleanupStaleStaging(this) }.exceptionOrNull()
+        if (recoveryFailure != null) {
+            ScreenshotPolicy.applyTo(this)
+            setContent {
+                FinManTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) {
+                            Text("Vault recovery needs attention", style = MaterialTheme.typography.headlineSmall)
+                            Text("An interrupted restore could not be recovered. Your safety copies were kept. Do not clear app data or uninstall FinVault. Close the app and retry after checking available storage.")
+                        }
+                    }
+                }
+            }
+            return
+        }
         // Diagnostic (debug builds only): record an uncaught crash to a file so
         // the next launch can show the trace for copy-out. Release builds keep
         // the system default handler only.
@@ -160,6 +184,7 @@ class MainActivity : FragmentActivity() {
             }
         }
         handleAutofillIntent(intent)
+        handleWidgetIntent(intent)
         // Edge-to-edge: the app draws behind the system bars (transparent
         // bars, no white strip) and the Scaffold's insets handle the rest.
         enableEdgeToEdge()
@@ -261,6 +286,19 @@ class MainActivity : FragmentActivity() {
                         )
                     } else {
                         val nav = rememberNavController()
+                        val widgetAction = widgetActionState.value
+                        androidx.compose.runtime.LaunchedEffect(widgetAction) {
+                            widgetAction?.let { action ->
+                                nav.popBackStack("home", false)
+                                if (action == app.finman.widget.QuickAction.ADD_NOTE) {
+                                    nav.navigate("noteEdit") { launchSingleTop = true }
+                                } else {
+                                    pendingTabState.value = HomeRoutes.VAULT
+                                    pendingVaultSectionState.value = action.section
+                                }
+                                widgetActionState.value = null
+                            }
+                        }
                         val scanResult by scanResultState
                         val idScanResult by idScanResultState
                         // SharedTransitionLayout wraps the NavHost (see
@@ -649,6 +687,7 @@ class MainActivity : FragmentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAutofillIntent(intent)
+        handleWidgetIntent(intent)
     }
 
     /** Shared unlock success path: biometric prompt and PIN pad both land here. */

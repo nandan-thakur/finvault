@@ -43,6 +43,7 @@ object FileVault {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key(context), GCMParameterSpec(GCM_TAG_BITS, iv))
         var total = 0L
+        try {
         out.outputStream().use { fos ->
             fos.write(iv)
             CipherOutputStream(fos, cipher).use { cos ->
@@ -54,6 +55,10 @@ object FileVault {
                     total += n
                 }
             }
+        }
+        } catch (failure: Throwable) {
+            out.delete()
+            throw failure
         }
         return storedName to total
     }

@@ -1,0 +1,33 @@
+package app.finman
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import app.finman.backup.SqlCipherRekeyer
+import app.finman.data.FinManDatabase
+import app.finman.security.CryptoManager
+import java.io.File
+import net.sqlcipher.database.SQLiteDatabase
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class RestoreSchemaInstrumentedTest {
+    @Test fun futureSchemaRejectedWithoutTouchingLiveVault() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val live = FinManDatabase.get(context)
+        live.openHelper.writableDatabase
+        val original = context.getDatabasePath("finman.db")
+        val probe = File(context.cacheDir, "future-schema.db")
+        probe.delete()
+        SQLiteDatabase.openDatabase(probe.path, CryptoManager.getDbPassphrase(context), null, SQLiteDatabase.CREATE_IF_NECESSARY, null, null).use { db ->
+            db.execSQL("CREATE TABLE future_data (id INTEGER PRIMARY KEY)")
+            db.version = 999
+        }
+        try { FinManDatabase.validateRestore(context, probe); fail("newer schema must be rejected") }
+        catch (_: IllegalStateException) { }
+        assertTrue(original.exists())
+        assertEquals(14, live.openHelper.writableDatabase.version)
+        probe.delete()
+    }
+}

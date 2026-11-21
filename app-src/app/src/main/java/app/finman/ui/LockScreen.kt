@@ -42,9 +42,11 @@ import app.finman.security.BiometricHelper
 import app.finman.security.PinManager
 import app.finman.ui.theme.FinSpacing
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 
-private const val MAX_PIN_FAILURES = 5
-private const val PIN_COOLDOWN_MS = 30_000L
 
 /**
  * Shown whenever the vault is locked.
@@ -122,9 +124,11 @@ private fun PinLockScreen(
     val context = LocalContext.current
     val total = PinManager.pinLength(context).coerceAtLeast(4)
     var entered by remember { mutableStateOf("") }
-    var failures by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var verifying by remember { mutableStateOf(false) }
     var pinError by remember { mutableStateOf<String?>(null) }
-    var cooldownUntil by remember { mutableLongStateOf(0L) }
+    var cooldownUntil by remember { mutableLongStateOf(PinManager.cooldownUntil(context)) }
     var cooldownSeconds by remember { mutableIntStateOf(0) }
 
     // Tick the cooldown countdown once a second until it elapses.
@@ -136,7 +140,6 @@ private fun PinLockScreen(
         if (cooldownUntil != 0L) {
             cooldownUntil = 0L
             cooldownSeconds = 0
-            failures = 0
         }
     }
     val coolingDown = cooldownUntil > System.currentTimeMillis()
@@ -176,27 +179,27 @@ private fun PinLockScreen(
         }
         PinPad(
             onDigit = { digit ->
-                if (coolingDown || entered.length >= total) return@PinPad
+                if (verifying || coolingDown || entered.length >= total) return@PinPad
                 val next = entered + digit
                 entered = next
                 if (next.length == total) {
-                    if (PinManager.verifyPin(context, next)) {
+                    verifying = true
+                    scope.launch {
+                        val result = runCatching { withContext(Dispatchers.Default) { PinManager.verifyPin(context, next) } }
+                        verifying = false
                         entered = ""
-                        failures = 0
-                        pinError = null
-                        onPinUnlock()
-                    } else {
-                        entered = ""
-                        pinError = "Wrong PIN — try again"
-                        failures += 1
-                        if (failures >= MAX_PIN_FAILURES) {
-                            cooldownUntil = System.currentTimeMillis() + PIN_COOLDOWN_MS
+                        if (result.getOrDefault(false)) {
+                            pinError = null
+                            if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) onPinUnlock()
+                        } else {
+                            pinError = if (result.isFailure) "Could not verify PIN. Try fingerprint or retry." else "Wrong PIN, try again"
+                            cooldownUntil = PinManager.cooldownUntil(context)
                         }
                     }
                 }
             },
             onBackspace = {
-                if (!coolingDown && entered.isNotEmpty()) {
+                if (!verifying && !coolingDown && entered.isNotEmpty()) {
                     entered = entered.dropLast(1)
                 }
             },

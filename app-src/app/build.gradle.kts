@@ -16,8 +16,8 @@ android {
         applicationId = "app.finman"
         minSdk = 29
         targetSdk = 34
-        versionCode = 8
-        versionName = "0.3.5"
+        versionCode = 9
+        versionName = "0.3.6"
         // Instrumented tests run against the minified release build, so R8
         // keep-rule gaps in crypto/DB paths fail on CI's emulator instead
         // of in a user's vault.
@@ -196,6 +196,7 @@ dependencies {
 
     // On-device runtime regression tests (CoreRuntimeTest), run by CI's
     // emulator job against the minified release build.
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

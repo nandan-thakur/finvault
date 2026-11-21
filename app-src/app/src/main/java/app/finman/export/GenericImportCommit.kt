@@ -1,5 +1,6 @@
 package app.finman.export
 
+import androidx.room.withTransaction
 import android.content.Context
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
@@ -48,27 +49,31 @@ object GenericImportCommit {
      */
     suspend fun apply(context: Context, plan: ImportPlan) {
         val db = FinManDatabase.get(context)
-        val dao = db.vaultDao()
-        plan.logins.forEach { dao.insertPassword(it) }
-        plan.notes.forEach { dao.insertNote(it) }
-        plan.cards.forEach { dao.insertCard(it) }
-        plan.banks.forEach { dao.insertBankAccount(it) }
-        plan.ids.forEach { dao.insertId(it) }
-        plan.documents.forEach { doc ->
-            val (storedName, size) = FileVault.encryptToVault(context, ByteArrayInputStream(doc.blob))
-            db.documentDao().insert(
-                DocumentEntry(
-                    name = doc.name,
-                    category = doc.category,
-                    personName = doc.personName,
-                    mimeType = doc.mimeType,
-                    sizeBytes = size,
-                    storedName = storedName,
-                    ownerType = null,
-                    ownerId = null,
-                    createdAt = doc.createdAt,
-                ),
-            )
+        val encrypted = mutableListOf<Pair<DocumentImport, Pair<String, Long>>>()
+        try {
+            // Encrypt all files first. Rows become visible only when the single
+            // Room transaction commits. A failed batch removes its new blobs.
+            plan.documents.forEach { doc ->
+                encrypted += doc to FileVault.encryptToVault(context, ByteArrayInputStream(doc.blob))
+            }
+            db.withTransaction {
+                val dao = db.vaultDao()
+                plan.logins.forEach { dao.insertPassword(it) }
+                plan.notes.forEach { dao.insertNote(it) }
+                plan.cards.forEach { dao.insertCard(it) }
+                plan.banks.forEach { dao.insertBankAccount(it) }
+                plan.ids.forEach { dao.insertId(it) }
+                encrypted.forEach { (doc, file) ->
+                    db.documentDao().insert(DocumentEntry(
+                        name = doc.name, category = doc.category, personName = doc.personName,
+                        mimeType = doc.mimeType, sizeBytes = file.second, storedName = file.first,
+                        ownerType = null, ownerId = null, createdAt = doc.createdAt,
+                    ))
+                }
+            }
+        } catch (failure: Throwable) {
+            encrypted.forEach { (_, file) -> FileVault.deleteBlob(context, file.first) }
+            throw failure
         }
     }
 
