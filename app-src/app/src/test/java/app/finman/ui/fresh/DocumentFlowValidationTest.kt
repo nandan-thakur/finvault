@@ -47,7 +47,15 @@ class DocumentFlowValidationTest {
         }
     }
     @Before fun setup() = runBlocking {
-        db=Room.inMemoryDatabaseBuilder(ctx, FinManDatabase::class.java).allowMainThreadQueries().build()
+        // Keep Room flow queries in the test dispatcher lifecycle. The shared
+        // background query pool can outlive composition disposal and query a
+        // previous test's closed in-memory database. This suite tests picker
+        // routing, not Room's executor scheduling.
+        db=Room.inMemoryDatabaseBuilder(ctx, FinManDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryExecutor { it.run() }
+            .setTransactionExecutor { it.run() }
+            .build()
         FinManDatabase.overrideForTesting(db)
         db.vaultDao().insertCard(CardEntry(label="Sample card", holderName="TEST USER", number="4111111111111111",expiryMonth=7,expiryYear=2030,cvv="123"))
         Unit
