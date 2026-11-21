@@ -22,6 +22,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.finman.export.GenericImportCommit
+import app.finman.export.ImportPlan
+import app.finman.export.planGenericImport
 import app.finman.import.PmImportDraft
 import app.finman.import.PmImportException
 import app.finman.import.commitPmImport
@@ -44,8 +47,37 @@ fun ImportSection() {
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<PmImportDraft?>(null) }
+    var fvDraft by remember { mutableStateOf<ImportPlan?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
+
+    // FinVault's own export (ZIP or bare CSV) round-trips back in.
+    val fvPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        working = true
+        error = null
+        result = null
+        scope.launch(Dispatchers.IO) {
+            try {
+                val (rows, blobs) = GenericImportCommit.parse(context, uri)
+                val plan = planGenericImport(
+                    rows = rows,
+                    blobs = blobs,
+                    existing = GenericImportCommit.existing(context),
+                    now = System.currentTimeMillis(),
+                )
+                withContext(Dispatchers.Main) { fvDraft = plan }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    error = "Couldn't read this file (${e.message ?: "unknown error"})."
+                }
+            } finally {
+                withContext(Dispatchers.Main) { working = false }
+            }
+        }
+    }
 
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.GetContent(),
@@ -73,6 +105,14 @@ fun ImportSection() {
     }
 
     Column {
+        OutlinedButton(
+            onClick = { fvPicker.launch("*/*") },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = !working,
+        ) {
+            Text("Import a FinVault export (.zip or .csv)")
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
             "Bring logins and cards over from Bitwarden (unencrypted JSON), 1Password (1PUX or CSV), Dashlane (CSV export) or NordPass (CSV export).",
             style = MaterialTheme.typography.bodySmall,
@@ -98,6 +138,60 @@ fun ImportSection() {
             Spacer(Modifier.height(8.dp))
             Text(it, style = MaterialTheme.typography.bodySmall)
         }
+    }
+
+    fvDraft?.let { plan ->
+        AlertDialog(
+            onDismissRequest = { if (!working) fvDraft = null },
+            title = { Text("Import FinVault export?") },
+            text = {
+                Column {
+                    Text("${plan.addedCount} new items found:")
+                    Spacer(Modifier.height(4.dp))
+                    if (plan.logins.isNotEmpty()) Text("• ${plan.logins.size} logins")
+                    if (plan.notes.isNotEmpty()) Text("• ${plan.notes.size} notes")
+                    if (plan.cards.isNotEmpty()) Text("• ${plan.cards.size} cards")
+                    if (plan.banks.isNotEmpty()) Text("• ${plan.banks.size} bank accounts")
+                    if (plan.ids.isNotEmpty()) Text("• ${plan.ids.size} IDs")
+                    if (plan.documents.isNotEmpty()) Text("• ${plan.documents.size} documents (with files)")
+                    if (plan.skippedDuplicates > 0) Text("• ${plan.skippedDuplicates} duplicates already in your vault")
+                    if (plan.skippedDocumentsNoFile > 0) Text("• ${plan.skippedDocumentsNoFile} document rows without file data")
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Items are added to your vault; existing items are not changed. Delete the export file from your phone afterwards - it's unencrypted.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        working = true
+                        scope.launch(Dispatchers.IO) {
+                            try {
+                                GenericImportCommit.apply(context, plan)
+                                withContext(Dispatchers.Main) {
+                                    fvDraft = null
+                                    result = GenericImportCommit.summary(plan) +
+                                        " Now delete the export file - it's unencrypted."
+                                }
+                            } catch (e: Exception) {
+                                withContext(Dispatchers.Main) {
+                                    error = "Import failed (${e.message ?: "unknown error"})."
+                                }
+                            } finally {
+                                withContext(Dispatchers.Main) { working = false }
+                            }
+                        }
+                    },
+                    enabled = !working && plan.addedCount > 0,
+                ) { Text("Import") }
+            },
+            dismissButton = {
+                TextButton(onClick = { fvDraft = null }, enabled = !working) { Text("Cancel") }
+            },
+        )
     }
 
     draft?.let { d ->

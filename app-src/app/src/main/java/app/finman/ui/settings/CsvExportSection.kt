@@ -21,12 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.finman.data.FinManDatabase
-import app.finman.export.CsvExportData
-import app.finman.export.CsvTarget
-import app.finman.export.countRows
-import app.finman.export.generateCsv
-import app.finman.export.targetCaveats
-import app.finman.ui.fresh.RowDivider
+import app.finman.export.GenericExportData
+import app.finman.export.PlaintextZip
+import app.finman.export.countGenericRows
+import app.finman.export.generateGenericCsv
+import app.finman.security.FileVault
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -35,37 +34,51 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * "Export for another app" — plaintext CSV for Bitwarden, LastPass,
- * NordPass, Dashlane or 1Password (formats per docs/csv-export-research.md).
- * Flow: pick ONE destination → preview + risk dialog (what the target
- * carries, what it drops, plaintext warning) → file picker. The file never
- * leaves the device through us.
+ * "To another app" — ONE generic plaintext CSV export plus the full
+ * unencrypted ZIP (CSV + document files), user scope 21 Nov 2026: the five
+ * per-vendor writers are gone by user request.
+ *
+ * Flow per export: snapshot the vault → plaintext-risk confirmation →
+ * save-location picker. Files never leave the device through us.
  */
 @Composable
 fun CsvExportSection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    // Set when the user picks a target; holds the vault snapshot being previewed.
-    var pending by remember { mutableStateOf<Pair<CsvTarget, CsvExportData>?>(null) }
+    // Set while the risk dialog is up: the snapshot to write after confirmation.
+    var pendingCsv by remember { mutableStateOf<GenericExportData?>(null) }
+    var pendingZip by remember { mutableStateOf<GenericExportData?>(null) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
 
-    val writePicker = rememberLauncherForActivityResult(
+    suspend fun snapshot(): GenericExportData {
+        val db = FinManDatabase.get(context)
+        val dao = db.vaultDao()
+        return GenericExportData(
+            logins = dao.getAllPasswords(),
+            notes = dao.getAllNotes(),
+            cards = dao.getAllCards(),
+            banks = dao.getAllBankAccounts(),
+            ids = dao.getAllIds(),
+            documents = db.documentDao().getAll(),
+        )
+    }
+
+    val csvPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv"),
     ) { uri: Uri? ->
-        val p = pending
-        pending = null
-        if (uri == null || p == null) return@rememberLauncherForActivityResult
-        val (target, data) = p
+        val data = pendingCsv
+        pendingCsv = null
+        if (uri == null || data == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             val message = try {
-                val csv = generateCsv(target, data)
+                val csv = generateGenericCsv(data)
                 context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                     out.write(csv.toByteArray(Charsets.UTF_8))
                 } ?: throw IllegalStateException("Couldn't open the chosen location.")
-                "Exported ${countRows(data)} items for ${target.label}. " +
-                    "The file is not encrypted - delete it after importing."
+                "Exported ${countGenericRows(data)} items to CSV. " +
+                    "The file is not encrypted - delete it after use."
             } catch (e: Exception) {
                 "Export failed: ${e.message}"
             }
@@ -73,46 +86,71 @@ fun CsvExportSection() {
         }
     }
 
-    fun pick(target: CsvTarget) {
+    val zipPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/zip"),
+    ) { uri: Uri? ->
+        val data = pendingZip
+        pendingZip = null
+        if (uri == null || data == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            val message = try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    PlaintextZip.writeZip(
+                        data = data,
+                        openBlob = { storedName ->
+                            runCatching {
+                                FileVault.openDecryptedStream(context, storedName)
+                            }.getOrNull()
+                        },
+                        out = out,
+                    )
+                } ?: throw IllegalStateException("Couldn't open the chosen location.")
+                "Exported ${countGenericRows(data)} items and ${data.documents.size} file(s) to ZIP. " +
+                    "The file is not encrypted - delete it after use."
+            } catch (e: Exception) {
+                "Export failed: ${e.message}"
+            }
+            withContext(Dispatchers.Main) { status = message }
+        }
+    }
+
+    fun begin(zip: Boolean) {
         loading = true
         status = null
         scope.launch(Dispatchers.IO) {
-            val dao = FinManDatabase.get(context).vaultDao()
-            val data = CsvExportData(
-                logins = dao.getAllPasswords(),
-                notes = dao.getAllNotes(),
-                cards = dao.getAllCards(),
-                banks = dao.getAllBankAccounts(),
-                ids = dao.getAllIds(),
-            )
+            val data = snapshot()
             withContext(Dispatchers.Main) {
                 loading = false
-                pending = target to data
+                if (zip) pendingZip = data else pendingCsv = data
             }
         }
     }
 
     Column {
         Text(
-            "Move your vault to another password manager. Pick the app you're moving to; " +
-                "the file is written in that app's own format.",
+            "One simple export that works everywhere. The file is NOT encrypted: " +
+                "anyone who opens it can read everything in it.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
-        CsvTarget.entries.forEachIndexed { index, target ->
-            if (index > 0) RowDivider()
-            TextButton(
-                onClick = { pick(target) },
-                enabled = !loading,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Export for ${target.label}")
-            }
+        TextButton(
+            onClick = { begin(zip = false) },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Export to CSV")
+        }
+        TextButton(
+            onClick = { begin(zip = true) },
+            enabled = !loading,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Export everything (CSV + files) as ZIP")
         }
         if (loading) {
             Spacer(Modifier.height(8.dp))
-            Text("Preparing preview…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("Preparing…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         status?.let {
             Spacer(Modifier.height(8.dp))
@@ -120,36 +158,50 @@ fun CsvExportSection() {
         }
     }
 
-    pending?.let { (target, data) ->
-        // One dialog = per-target preview + plaintext risk. Nothing is
-        // written until this is confirmed AND a location is chosen.
-        val caveats = targetCaveats(target, data)
+    fun stamp() = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+
+    pendingCsv?.let { data ->
         AlertDialog(
-            onDismissRequest = { pending = null },
-            title = { Text("Export ${countRows(data)} items for ${target.label}?") },
+            onDismissRequest = { pendingCsv = null },
+            title = { Text("Export ${countGenericRows(data)} items to CSV?") },
             text = {
-                Column {
-                    Text(
-                        "The CSV file is NOT encrypted - anyone who opens it can read every " +
-                            "password and card number in it. Delete it after ${target.label} " +
-                            "finishes importing.",
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    caveats.forEach { line ->
-                        Text("• $line", style = MaterialTheme.typography.bodySmall)
-                        Spacer(Modifier.height(4.dp))
-                    }
-                }
+                Text(
+                    "The CSV is NOT encrypted - it lists every password, card number and account " +
+                        "in plain text. Other apps can usually import it after mapping the columns; " +
+                        "that is not guaranteed. Delete the file after use.\n\n" +
+                        "Documents are listed by name only; use the ZIP export to include the files.",
+                )
             },
             confirmButton = {
                 TextButton(onClick = {
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                    writePicker.launch("finvault-export-${target.fileSlug}-$stamp.csv")
-                    // pending stays set until the picker returns.
+                    csvPicker.launch("finvault-export-${stamp()}.csv")
                 }) { Text("I understand, choose location") }
             },
             dismissButton = {
-                TextButton(onClick = { pending = null }) { Text("Cancel") }
+                TextButton(onClick = { pendingCsv = null }) { Text("Cancel") }
+            },
+        )
+    }
+
+    pendingZip?.let { data ->
+        AlertDialog(
+            onDismissRequest = { pendingZip = null },
+            title = { Text("Export everything as ZIP?") },
+            text = {
+                Text(
+                    "The ZIP is NOT encrypted - it contains every password, card number and " +
+                        "account in plain text, plus all ${data.documents.size} document file(s) " +
+                        "as readable files. FinVault can import this ZIP back on any phone. " +
+                        "Delete it after use.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    zipPicker.launch("finvault-export-${stamp()}.zip")
+                }) { Text("I understand, choose location") }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingZip = null }) { Text("Cancel") }
             },
         )
     }
