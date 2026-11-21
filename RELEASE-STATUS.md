@@ -190,3 +190,17 @@ FIX (validated end-to-end in the same repro, committed in this change):
 - The test-side proguard-test.pro (ec29ce6 v2) is left in place; harmless and consistent with AGP's own injected universal keep.
 
 Caveat honestly stated: this proves the mechanism and the fix at packaging level. Only a CI emulator run can prove the 4 gated instrumented tests pass on the exact candidate SHA; residual risk of another app-shared class being referenced only by test code cannot be ruled out to zero, though kotlin.** + kotlinx.coroutines.** cover every kotlin/kotlinx import in the androidTest sources (audit: only kotlinx.coroutines.runBlocking besides androidx.test internals).
+
+## 2026-11-21 ~11:55 IST — run 44873321459 (third approved run, HEAD 42448bf) FAILED at the strict unit-gate; contamination caused by this worker, corrected in this commit
+
+Run record: https://github.com/nandan-thakur/finvault/actions/runs/44873321459, suite=full, bound SHA 42448bf2a288b0a00fab4815e0ec915473e431cf (API-verified). Dispatched under the user's 11:28:03 "Haa" relayed by main. Single run, no retry.
+
+What happened (observed, from the run log):
+- APK assembly SUCCEEDED (assembleDebug, assembleRelease, assembleReleaseAndroidTest, benchmark:assembleRelease all completed 05:59-06:12 UTC).
+- Unit tests executed: 84 cases. The strict gate ("Verify exact screenshots and test counts") FAILED: expected exactly 78, got 84. All 21 fresh_* PNGs present. Job failed closed exactly as designed; instrumented-test job skipped; APK artifacts were never uploaded (no dex evidence from this run).
+
+Root cause, with accountability: commit b06a595 was created with `git add -A` from the repo root and accidentally swept in the two LOCAL-ONLY pixel-validation harness files (ValidationShotsTest.kt, ValidationShotsTallTest.kt — 6 extra test cases) that the gate explicitly pins against (78 tests / 21 PNGs). Those files were never meant to be committed; the failure is this worker's process error, not a defect in the app, the R8 fix, or the gate. The user's third approval was consumed by this mistake.
+
+Correction in this commit: both harness files removed from the tree (local copies preserved outside the repo for pixel work). The app-side kotlin.**/kotlinx.coroutines.** keeps (the b06a595 fix) and all docs corrections (42448bf) are unchanged and remain in the tree.
+
+Validation state, honestly: the LazyKt packaging fix is proven ONLY at the local-repro level (AGP 8.6.0 mini-project: app dex defines LazyKt with the keep, absent without it). No CI run has yet produced an APK containing the fix, and zero instrumented tests have ever executed. Any further CI run requires a fresh per-run user approval; none is outstanding.
