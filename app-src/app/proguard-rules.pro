@@ -41,7 +41,9 @@
 # the chain; the already-kept runner classes need no rule of their own. The
 # shipped app is unaffected: androidx.tracing is only a test-runner
 # dependency, not on the app classpath.
-# NOTE: this rules fix is NOT yet build-validated (repro incomplete).
+# VALIDATED at artifact level by run 44870091237: the class is defined in
+# the app dex (dexdump scan of the run's actual APKs) and the runner cleared
+# tracing resolution on device.
 -keep class androidx.tracing.** { *; }
 # The androidx.test internals reference these CLASS-retention annotations that
 # may be absent from the androidTest R8 input; the real app classpath carries

@@ -48,6 +48,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            // androidTest APK is never shipped: no shrinking/optimization
+            // there at all (see proguard-test.pro for the failure history).
+            testProguardFiles("proguard-test.pro")
             // Release signing: dedicated release keystore committed
             // ENCRYPTED (PKCS12, AES-256); passwords come ONLY from the
             // environment, never from the repo. Without
