@@ -1240,7 +1240,7 @@ private fun AutoBackupSecuritySection() {
             subtitle = {
                 RowSubtitle(
                     if (config.enabled) "On. Encrypted backups saved to your folder."
-                    else "Off. Saves an encrypted backup to a folder you choose.",
+                    else "Off. Encrypted backups to a folder.",
                 )
             },
             trailing = {
