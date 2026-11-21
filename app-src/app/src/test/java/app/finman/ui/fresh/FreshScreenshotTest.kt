@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.room.Room
@@ -540,6 +542,120 @@ class FreshScreenshotTest {
             onSelectTab = {},
         )
     }
+
+    // ---- Expanded-batch states (synthetic data only) ----
+
+    private fun themed(content: @androidx.compose.runtime.Composable () -> Unit) {
+        composeTestRule.setContent {
+            FinManTheme(darkTheme = false) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    content()
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
+    private fun captureDialog(name: String) {
+        val path = "build/outputs/roborazzi/$name.png"
+        composeTestRule.onNode(androidx.compose.ui.test.isDialog()).captureRoboImage(path)
+        assertTrue("screenshot was not recorded: ${File(path).absolutePath}", File(path).isFile)
+    }
+
+    @Test
+    fun autobackup_configured() {
+        assumeRecording()
+        app.finman.security.AutoBackupKey.wrapKeyOverride =
+            javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        try {
+            app.finman.security.AutoBackupKey.store(context, "SYNTH-ETICK-EYONL-YFORT")
+            app.finman.backup.AutoBackupConfig.setFolder(context, "content://com.android.externalstorage.documents/tree/primary%3AFinVaultBackups")
+            app.finman.backup.AutoBackupConfig.setEnabled(context, true)
+            app.finman.backup.AutoBackupConfig.setTime(context, 2, 30)
+            app.finman.backup.AutoBackupConfig.recordSuccess(context, "Automatic backup saved.")
+            app.finman.backup.AutoBackupConfig.recordFailure(context, "Backup folder is no longer accessible or writable.")
+            themed {
+                androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) { AutoBackupSecuritySection() }
+            }
+            captureVerified("fresh_autobackup_configured")
+        } finally {
+            app.finman.security.AutoBackupKey.clear(context)
+            app.finman.security.AutoBackupKey.wrapKeyOverride = null
+            context.getSharedPreferences("finman_autobackup", 0).edit().clear().apply()
+        }
+    }
+
+    @Test
+    fun autobackup_recovery_key_dialog() {
+        assumeRecording()
+        themed {
+            RecoveryKeyDialog(
+                shownKey = "SYNTH-ETICK-EYONL-YFORT",
+                savedConfirmed = false,
+                onConfirmedChange = {},
+                onContinue = {},
+                onCancel = {},
+            )
+        }
+        captureDialog("fresh_autobackup_key_dialog")
+    }
+
+    @Test
+    fun document_meta_fields() {
+        assumeRecording()
+        themed {
+            androidx.compose.foundation.layout.Column(Modifier.padding(16.dp)) {
+                app.finman.ui.fresh.DocumentMetaFields(
+                    name = "Blood test.pdf", onNameChange = {},
+                    category = "Medical report", onCategoryChange = {},
+                    customType = "", onCustomTypeChange = {},
+                    person = "Asha Rao", onPersonChange = {},
+                    knownPersons = listOf("Asha Rao", "Vikram Rao"),
+                )
+            }
+        }
+        captureVerified("fresh_document_meta_fields")
+    }
+
+    @Test
+    fun export_format_chooser() {
+        assumeRecording()
+        themed { app.finman.ui.settings.CsvExportSection() }
+        composeTestRule.onNodeWithText("Export vault data").performClick()
+        composeTestRule.waitForIdle()
+        captureDialog("fresh_export_chooser")
+    }
+
+    @Test
+    fun documents_by_person() {
+        assumeRecording()
+        runBlocking {
+            db.documentDao().insert(
+                DocumentEntry(
+                    name = "Blood test.pdf", category = "Medical report", mimeType = "application/pdf",
+                    sizeBytes = 120_000L, storedName = "synthetic-blob-2", ownerType = null, ownerId = null,
+                    createdAt = 1_795_075_300_000L, personName = "Asha Rao",
+                ),
+            )
+        }
+        shell(FreshTab.VAULT) {
+            VaultTabFresh(
+                requestedSection = 3,
+                onRequestedSectionConsumed = {},
+                resetToken = 0,
+                searchToken = 0,
+                onSectionChange = {},
+                onSearchingChange = {},
+                onOpenItem = { _, _ -> },
+                onAdd = {},
+                onShowMessage = {},
+            )
+        }
+        composeTestRule.onNodeWithText("By name").performClick()
+        composeTestRule.waitForIdle()
+        captureVerified("fresh_documents_by_person")
+    }
+
 
     private fun captureVerified(name: String) {
         val path = "build/outputs/roborazzi/$name.png"

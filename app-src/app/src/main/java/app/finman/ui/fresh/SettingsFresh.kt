@@ -1178,7 +1178,7 @@ fun AboutScreenFresh(onBack: () -> Unit, onLock: () -> Unit) {
 private enum class KeyStep { NONE, SHOW }
 
 @Composable
-private fun AutoBackupSecuritySection() {
+internal fun AutoBackupSecuritySection() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var config by remember { mutableStateOf(AutoBackupConfig.get(context)) }
@@ -1403,58 +1403,71 @@ private fun AutoBackupSecuritySection() {
 
     val shownKey = pendingKey
     if (keyStep == KeyStep.SHOW && shownKey != null) {
-        AlertDialog(
-            onDismissRequest = { },
-            title = { Text("Your recovery key") },
-            text = {
-                Column {
-                    Text(
-                        "This key restores your automatic backups on any phone. It is shown only now. " +
-                            "Write it down or store it in a safe place.",
-                    )
-                    Spacer(Modifier.height(FinSpacing.md))
-                    Text(
-                        shownKey,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontFamily = FinMonoFamily,
-                        color = ink(),
-                    )
-                    Spacer(Modifier.height(FinSpacing.md))
-                    Row(
-                        Modifier.clickable { savedConfirmed = !savedConfirmed },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = savedConfirmed, onCheckedChange = { savedConfirmed = it })
-                        Text("I have saved this key")
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = savedConfirmed,
-                    onClick = {
-                        try {
-                            AutoBackupKey.store(context, shownKey)
-                            pendingKey = null
-                            keyStep = KeyStep.NONE
-                            message = null
-                            if (enableAfterKey && config.folderUri != null) enableNow() else refresh()
-                        } catch (e: Exception) {
-                            message = "Couldn't save the key on this phone. Automatic backup stays off."
-                            pendingKey = null
-                            keyStep = KeyStep.NONE
-                            refresh()
-                        }
-                    },
-                ) { Text("Continue") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
+        RecoveryKeyDialog(
+            shownKey = shownKey,
+            savedConfirmed = savedConfirmed,
+            onConfirmedChange = { savedConfirmed = it },
+            onContinue = {
+                try {
+                    AutoBackupKey.store(context, shownKey)
+                    pendingKey = null
+                    keyStep = KeyStep.NONE
+                    message = null
+                    if (enableAfterKey && config.folderUri != null) enableNow() else refresh()
+                } catch (e: Exception) {
+                    message = "Couldn't save the key on this phone. Automatic backup stays off."
                     pendingKey = null
                     keyStep = KeyStep.NONE
                     refresh()
-                }) { Text("Cancel") }
+                }
+            },
+            onCancel = {
+                pendingKey = null
+                keyStep = KeyStep.NONE
+                refresh()
             },
         )
     }
+}
+
+
+@Composable
+internal fun RecoveryKeyDialog(
+    shownKey: String,
+    savedConfirmed: Boolean,
+    onConfirmedChange: (Boolean) -> Unit,
+    onContinue: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { },
+        title = { Text("Your recovery key") },
+        text = {
+            Column {
+                Text(
+                    "This key restores your automatic backups on any phone. It is shown only now. " +
+                        "Write it down or store it in a safe place.",
+                )
+                Spacer(Modifier.height(FinSpacing.md))
+                Text(
+                    shownKey,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontFamily = FinMonoFamily,
+                    color = ink(),
+                )
+                Spacer(Modifier.height(FinSpacing.md))
+                Row(
+                    Modifier.clickable { onConfirmedChange(!savedConfirmed) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Checkbox(checked = savedConfirmed, onCheckedChange = onConfirmedChange)
+                    Text("I have saved this key")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = savedConfirmed, onClick = onContinue) { Text("Continue") }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text("Cancel") } },
+    )
 }
