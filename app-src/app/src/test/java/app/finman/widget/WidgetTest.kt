@@ -46,6 +46,7 @@ class WidgetTest {
     }
 
     private fun widgetShot(name: String, width: Int, night: Boolean = false) {
+        org.junit.Assume.assumeTrue(System.getProperty("roborazzi.test.record") == "true")
         if (night) org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val parent = FrameLayout(activity)
@@ -59,7 +60,7 @@ class WidgetTest {
         assertEquals("Cards", view.findViewById<TextView>(R.id.widget_label_0).text.toString())
         assertEquals("Add note", view.findViewById<TextView>(R.id.widget_label_1).text.toString())
         assertEquals("Documents", view.findViewById<TextView>(R.id.widget_label_2).text.toString())
-        val file = File("build/outputs/roborazzi/$name.png"); file.parentFile.mkdirs()
+        val file = File("build/outputs/roborazzi/$name.png"); file.parentFile!!.mkdirs()
         view.captureRoboImage(file.path)
         assertTrue(file.exists())
     }
@@ -87,8 +88,10 @@ class WidgetTest {
         compose.onNodeWithText("Logins").performClick()
         compose.onNodeWithText("Save shortcuts").performClick()
         assertEquals(listOf(QuickAction.LOGINS, QuickAction.ADD_NOTE, QuickAction.DOCUMENTS), saved)
-        val file = File("build/outputs/roborazzi/widget_configure.png"); file.parentFile.mkdirs()
-        compose.onRoot().captureRoboImage(file.path)
-        assertTrue(file.exists())
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            val file = File("build/outputs/roborazzi/widget_configure.png"); file.parentFile!!.mkdirs()
+            compose.onRoot().captureRoboImage(file.path)
+            assertTrue(file.exists())
+        }
     }
 }

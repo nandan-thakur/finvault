@@ -23,6 +23,9 @@ Local evidence so far:
 - Actual widget light/dark/compact and configuration renders inspected for readability.
 - Synthetic tests inject each restore move failure and a crash-recovery journal;
   old DB/documents remain paired. Import constraint-failure tests prove row rollback.
+- Local assembleRelease reached minifyReleaseWithR8 and failed with Java heap-space
+  OOM at a 900 MB heap; no minified APK was produced. Release source and Android-test
+  Kotlin compilation succeeded. A full manual CI run needs fresh user approval.
 - Real Android widget unlock/lifecycle and SQLCipher/Room tests are added but NOT run.
   A Robolectric attempt at full Activity routing stalled at ActivityScenario teardown;
   it is not counted as runtime routing evidence. Real lifecycle tests replace it.
