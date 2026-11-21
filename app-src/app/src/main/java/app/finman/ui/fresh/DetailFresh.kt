@@ -938,7 +938,14 @@ fun AttachmentSectionFresh(ownerType: String, ownerId: Long) {
                 },
                 leading = { IconTile(Icons.Filled.Description) },
                 title = { RowTitle(d.name) },
-                subtitle = { RowSubtitle("${d.category} · ${formatDocSize(d.sizeBytes)}") },
+                subtitle = {
+                    val parts = buildList {
+                        add(d.category)
+                        if (d.personName.isNotBlank()) add(d.personName)
+                        add(formatDocSize(d.sizeBytes))
+                    }
+                    RowSubtitle(parts.joinToString(" · "))
+                },
                 trailing = {
                     IconButton(onClick = { pendingDelete = d }) {
                         Icon(Icons.Filled.Delete, contentDescription = "Delete ${d.name}", tint = ink2())

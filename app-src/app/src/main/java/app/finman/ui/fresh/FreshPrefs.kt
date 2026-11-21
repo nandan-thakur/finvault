@@ -12,6 +12,7 @@ object VaultUiPrefs {
     private const val KEY_FAVOURITES = "favourites"
     private const val KEY_RECENT_SEARCHES = "recent_searches"
     private const val KEY_SECURITY_BANNER_DISMISSED = "security_banner_dismissed"
+    private const val KEY_DOC_VIEW = "doc_view"
     private const val MAX_RECENT_SEARCHES = 8
     private const val SEARCH_SEPARATOR = "\u001f"
 
@@ -47,6 +48,14 @@ object VaultUiPrefs {
             .take(MAX_RECENT_SEARCHES)
         prefs(context).edit().putString(KEY_RECENT_SEARCHES, next.joinToString(SEARCH_SEPARATOR))
             .apply()
+    }
+
+    /** Documents home grouping: app.finman.data.DocumentView name; default BY_CATEGORY. */
+    fun docView(context: Context): String =
+        prefs(context).getString(KEY_DOC_VIEW, null) ?: "BY_CATEGORY"
+
+    fun setDocView(context: Context, view: String) {
+        prefs(context).edit().putString(KEY_DOC_VIEW, view).apply()
     }
 
     fun isSecurityBannerDismissed(context: Context): Boolean =

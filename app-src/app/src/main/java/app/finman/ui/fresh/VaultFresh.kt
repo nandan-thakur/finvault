@@ -56,7 +56,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.finman.data.BankAccountEntry
 import app.finman.data.CardEntry
+import app.finman.data.DocumentCategories
 import app.finman.data.DocumentEntry
+import app.finman.data.DocumentView
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
@@ -164,7 +166,8 @@ private fun matchesBank(b: BankAccountEntry, q: String): Boolean {
 }
 
 private fun matchesDoc(d: DocumentEntry, q: String): Boolean =
-    q.isEmpty() || d.name.lowercase().contains(q) || d.category.lowercase().contains(q)
+    q.isEmpty() || d.name.lowercase().contains(q) || d.category.lowercase().contains(q) ||
+        d.personName.lowercase().contains(q)
 
 /* ---------------- Sort ---------------- */
 
@@ -370,6 +373,14 @@ private fun VaultCategoryView(
     var showFilters by remember { mutableStateOf(false) }
     val favourites = VaultUiPrefs.favouriteIds(context)
 
+    // Documents home: grouped view (by category / by person), persisted.
+    var docView by remember {
+        mutableStateOf(
+            runCatching { DocumentView.valueOf(VaultUiPrefs.docView(context)) }
+                .getOrDefault(DocumentView.BY_CATEGORY),
+        )
+    }
+
     // Card filters.
     var ownerFilter by rememberSaveable { mutableStateOf("All") }
     var typeFilter by rememberSaveable { mutableStateOf("All") }
@@ -490,6 +501,23 @@ private fun VaultCategoryView(
             SearchPill("Search ${title.lowercase()}…", onClick = onOpenSearch)
             Spacer(Modifier.height(8.dp))
 
+            // Documents only: switch between category and person grouping.
+            if (kind == VaultKind.DOC && totalCount > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DocumentView.entries.forEach { view ->
+                        SegmentChip(
+                            view.label,
+                            selected = docView == view,
+                            onClick = {
+                                docView = view
+                                VaultUiPrefs.setDocView(context, view.name)
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+            }
+
             if (totalCount == 0) {
                 EmptyState(
                     icon = CATEGORY_ICONS[section],
@@ -544,18 +572,10 @@ private fun VaultCategoryView(
                                 )
                             },
                         )
-                        VaultKind.DOC -> items(visibleDocs, key = { "doc_${it.id}" }) { d ->
-                            if (visibleDocs.indexOf(d) > 0) RowDivider()
-                            ItemRow(
-                                onClick = { onOpenItem(VaultKind.DOC, d.id) },
-                                leading = { IconTile(Icons.Filled.Description) },
-                                title = { RowTitle(d.name) },
-                                subtitle = {
-                                    RowSubtitle("${d.category} · ${formatDocSize(d.sizeBytes)}", mono = false)
-                                },
-                                trailing = { FavStar(favourites, "DOC", d.id); RowChevron() },
-                            )
-                        }
+                        VaultKind.DOC -> docGroupedItems(
+                            visibleDocs, docView, favourites,
+                            onOpen = { onOpenItem(VaultKind.DOC, it) },
+                        )
                         VaultKind.NOTE -> groupedItems(
                             visibleNotes, { it.title }, favourites, "NOTE",
                             row = { n ->
@@ -692,6 +712,58 @@ private fun <T> androidx.compose.foundation.lazy.LazyListScope.groupedItems(
                 groupItems.forEachIndexed { index, t ->
                     if (index > 0) RowDivider()
                     row(t)
+                }
+            }
+        }
+    }
+}
+
+/** Label for documents without a related person in the By-name view. */
+private const val DOC_NO_PERSON = "No person"
+
+/**
+ * Documents home rows grouped by category or by related person (user scope
+ * 21 Nov 2026): each group gets a header with its name and count, then a
+ * card of document rows. Groups sort alphabetically; the unassigned-person
+ * group sinks to the end of the By-name view.
+ */
+private fun androidx.compose.foundation.lazy.LazyListScope.docGroupedItems(
+    docs: List<DocumentEntry>,
+    view: DocumentView,
+    favourites: Set<String>,
+    onOpen: (Long) -> Unit,
+) {
+    val keyOf: (DocumentEntry) -> String = when (view) {
+        DocumentView.BY_CATEGORY -> { d -> DocumentCategories.groupKey(d.category) }
+        DocumentView.BY_PERSON -> { d -> d.personName.ifBlank { DOC_NO_PERSON } }
+    }
+    val groups = docs.groupBy(keyOf).toSortedMap(String.CASE_INSENSITIVE_ORDER)
+    val orderedKeys = groups.keys.sortedWith(compareBy { it == DOC_NO_PERSON })
+    orderedKeys.forEach { key ->
+        val groupDocs = groups.getValue(key)
+        item(key = "dochdr_${view.name}_$key") {
+            Spacer(Modifier.height(16.dp))
+            LetterHeader("$key · ${groupDocs.size}")
+            Spacer(Modifier.height(4.dp))
+        }
+        item(key = "doccard_${view.name}_$key") {
+            ListCard {
+                groupDocs.forEachIndexed { index, d ->
+                    if (index > 0) RowDivider()
+                    ItemRow(
+                        onClick = { onOpen(d.id) },
+                        leading = { IconTile(Icons.Filled.Description) },
+                        title = { RowTitle(d.name) },
+                        subtitle = {
+                            val parts = buildList {
+                                add(DocumentCategories.groupKey(d.category))
+                                if (d.personName.isNotBlank()) add(d.personName)
+                                add(formatDocSize(d.sizeBytes))
+                            }
+                            RowSubtitle(parts.joinToString(" · "), mono = false)
+                        },
+                        trailing = { FavStar(favourites, "DOC", d.id); RowChevron() },
+                    )
                 }
             }
         }
@@ -965,8 +1037,6 @@ private fun VaultSearchView(
 
 /* ---------------- Document helpers ---------------- */
 
-val DOCUMENT_CATEGORIES = listOf("ID Proof", "Card Scan", "Statement", "Bill", "Other")
-
 fun formatDocSize(bytes: Long): String {
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0
@@ -1021,7 +1091,17 @@ fun DocumentPickerHostFresh(
 
     if (showMeta && pendingUri != null) {
         var name by remember { mutableStateOf(pendingName) }
-        var category by remember { mutableStateOf("Other") }
+        var category by remember { mutableStateOf(DocumentCategories.OTHER) }
+        var customType by remember { mutableStateOf("") }
+        var person by remember { mutableStateOf("") }
+        // Previously used person names, offered as one-tap chips ("select
+        // previous available names or new name", user scope 21 Nov 2026).
+        val existingDocs by FinManDatabase.get(context).documentDao()
+            .observeAll().collectAsState(initial = emptyList())
+        val knownPersons = existingDocs
+            .map { it.personName.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { showMeta = false; pendingUri = null },
             title = { Text("Add document") },
@@ -1037,8 +1117,35 @@ fun DocumentPickerHostFresh(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        DOCUMENT_CATEGORIES.forEach { c ->
+                        DocumentCategories.CHOICES.forEach { c ->
                             SegmentChip(c, selected = category == c, onClick = { category = c })
+                        }
+                    }
+                    if (category == DocumentCategories.OTHER) {
+                        Spacer(Modifier.height(8.dp))
+                        FreshField(
+                            value = customType,
+                            onValueChange = { customType = it },
+                            placeholder = "Type (e.g. Agreement, Warranty)",
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    FieldLabel("Person (optional)")
+                    Spacer(Modifier.height(6.dp))
+                    FreshField(
+                        value = person,
+                        onValueChange = { person = it },
+                        placeholder = "Who is this document for?",
+                    )
+                    if (knownPersons.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        androidx.compose.foundation.layout.FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            knownPersons.forEach { p ->
+                                SegmentChip(p, selected = person == p, onClick = { person = p })
+                            }
                         }
                     }
                 }
@@ -1046,6 +1153,12 @@ fun DocumentPickerHostFresh(
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     val uri = pendingUri ?: return@TextButton
+                    val finalCategory =
+                        if (category == DocumentCategories.OTHER && customType.isNotBlank()) {
+                            customType.trim()
+                        } else {
+                            category
+                        }
                     showMeta = false
                     pendingUri = null
                     scope.launch(Dispatchers.IO) {
@@ -1053,7 +1166,8 @@ fun DocumentPickerHostFresh(
                             val (storedName, sizeBytes) = app.finman.security.FileVault.encryptToVault(context, input)
                             FinManDatabase.get(context).documentDao().insert(
                                 DocumentEntry(
-                                    name = name, category = category, mimeType = pendingMime,
+                                    name = name, category = finalCategory,
+                                    personName = person.trim(), mimeType = pendingMime,
                                     sizeBytes = sizeBytes, storedName = storedName,
                                     ownerType = ownerType, ownerId = ownerId,
                                     createdAt = System.currentTimeMillis(),
