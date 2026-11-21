@@ -18,6 +18,15 @@ Implemented in source:
 - Existing already-unlocked-session reveal/copy behaviour preserved, stale comment fixed.
 
 Validation update:
+- Run 44929298692 passed all six widget cases, but 1/125 release cases failed:
+  documents_by_person checked Legal before the initial Room emission. Replaced
+  waitForIdle-only setup with a bounded wait for the same Legal node, preserving
+  all assertions. FreshScreenshotTest + WidgetTest pass locally on release with
+  record mode after this test-only change. Real Android job was skipped again.
+- Two extra runs were approved at 22:47; the final remaining one is next, with
+  explicit confirmation at 23:07. No allowance remains after that dispatch.
+
+Validation update:
 - Approved run 44927406188 built minified release APK successfully, then failed
   6/125 release JVM cases. All six were WidgetTest activity setup before assertions:
   ComponentActivity was registered too late for the Compose rule on release.

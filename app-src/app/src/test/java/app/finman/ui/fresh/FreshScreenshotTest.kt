@@ -658,8 +658,11 @@ class FreshScreenshotTest {
                 onShowMessage = {},
             )
         }
-        // Category-first list (default view): categories with counts, no documents yet.
-        composeTestRule.waitForIdle()
+        // Room emits asynchronously; composition idleness alone does not mean
+        // the first document list has arrived. Keep the content assertion.
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodesWithText("Legal").fetchSemanticsNodes().isNotEmpty()
+        }
         composeTestRule.onNodeWithText("Legal").assertExists()
         composeTestRule.onNodeWithText("Lease agreement.pdf").assertDoesNotExist()
         captureVerified("fresh_documents_by_category")
