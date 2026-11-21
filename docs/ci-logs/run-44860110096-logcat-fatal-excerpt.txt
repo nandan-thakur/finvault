@@ -1,0 +1,4 @@
+11-21 03:28:45.497  2368  2368 E AndroidRuntime: FATAL EXCEPTION: main
+11-21 03:28:45.497  2368  2368 E AndroidRuntime: Process: app.finman, PID: 2368
+11-21 03:28:45.497  2368  2368 E AndroidRuntime: java.lang.NoClassDefFoundError: Failed resolution of: Landroidx/tracing/Trace;
+11-21 03:28:45.497  2368  2368 E AndroidRuntime: 	at androidx.test.runner.AndroidJUnitRunner.onCreate(AndroidJUnitRunner.java:307)
