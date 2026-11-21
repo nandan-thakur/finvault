@@ -291,3 +291,18 @@ NOT VERIFIED (needs the instrumented gate / a device):
 - Final signing and cert comparison against the delivered v0.3.3 candidate.
 
 Local build recipe for a 2GB box: Gradle --no-daemon, in-process Kotlin; compile with -Xmx900m / metaspace 640m, tests with -Xmx448m / metaspace 256m and -Pfinvault.boundedTests=true.
+
+## 2026-11-21 evening — v0.3.4 device-feedback batch (branch wip-backup-v2)
+
+CI evidence for the earlier tip 64964de (run 44908831504, user-granted run 2 of 2): build job green with 93 unit cases; emulator job "OK (6 tests)". Signed v0.3.4 (versionCode 7) built from that run's release artifact, full cert SHA-256 identical to v0.3.3, uploaded as a second asset on the private draft release. Both CI grants are consumed.
+
+Source after the user's phone feedback (NOT in any CI run, NOT on a device):
+- Card: one Show/Hide for number, CVV and PIN; reveal and copy no longer re-prompt for fingerprint/screen lock (app lock unchanged); the "Number and CVV start hidden" pill removed; a blank CVV shows "Not saved".
+- Documents: By category / By person show a list of names with document counts; tapping opens that group's documents.
+- Secure notes: one title, several parts stored in the existing body column (NoteBlocks); each part has its own Copy; no title copy. ZIP/CSV export carries a new last column note_parts so FinVault re-import keeps the parts; body stays flattened for other apps.
+- Card network logos: bundled PNG renders of Wikimedia Commons SVGs (see docs/NETWORK-LOGOS.md for sources and the trademark caveat).
+- NordPass CSV import: strips a UTF-8 BOM and accepts more expiry shapes. The CVV the user reported missing is NOT explained: the importer maps the cvc column correctly on synthetic rows; whether the user's file had a blank cvc is unconfirmed.
+
+Local measurement (Robolectric, bounded): see the latest checkpoint; gate in build.yml expects 107 cases and 34 fresh_* PNGs.
+
+Still unverified: all of the above on a phone and in CI/emulator, R8 build of this tip, add/edit document dialog window pixels, SAF folder behaviour, signed candidate for this tip (needs a version above 7).
