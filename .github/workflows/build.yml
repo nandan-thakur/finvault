@@ -139,6 +139,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: Upload screenshot artifacts
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: finvault-screenshots
@@ -146,7 +147,7 @@ jobs:
           retention-days: 30
 
       - name: Upload debug APK artifact
-        if: ${{ inputs.suite != 'screenshots' }}
+        if: ${{ always() && inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-debug-apk
@@ -154,7 +155,7 @@ jobs:
           retention-days: 30
 
       - name: Upload release APK artifact
-        if: ${{ inputs.suite != 'screenshots' }}
+        if: ${{ always() && inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-release-apk
@@ -166,7 +167,7 @@ jobs:
           retention-days: 30
 
       - name: Upload release androidTest APK artifact
-        if: ${{ inputs.suite != 'screenshots' }}
+        if: ${{ always() && inputs.suite != 'screenshots' }}
         uses: actions/upload-artifact@v4
         with:
           name: finvault-release-androidtest-apk

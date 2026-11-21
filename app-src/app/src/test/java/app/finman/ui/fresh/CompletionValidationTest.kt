@@ -174,11 +174,13 @@ class CompletionValidationTest {
         render { CompositionLocalProvider(androidx.compose.ui.platform.LocalLifecycleOwner provides owner) {
             CardDetailScreenFresh(first, {}, {}, FreshTab.VAULT, {})
         } }
-        ui.onNodeWithContentDescription("Reveal card details").performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithContentDescription("Reveal card details", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithContentDescription("Reveal card details", useUnmergedTree = true).onFirst().performClick()
         ui.onNodeWithText("123").assertExists()
         ui.mainClock.advanceTimeBy(30_100)
         ui.onNodeWithText("123").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Reveal card details").performClick()
+        ui.waitUntil(5000) { ui.onAllNodesWithContentDescription("Reveal card details", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        ui.onAllNodesWithContentDescription("Reveal card details", useUnmergedTree = true).onFirst().performClick()
         ui.runOnIdle { owner.registry.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_PAUSE) }
         ui.onNodeWithText("123").assertDoesNotExist()
     }

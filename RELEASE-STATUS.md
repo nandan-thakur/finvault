@@ -204,3 +204,10 @@ Root cause, with accountability: commit b06a595 was created with `git add -A` fr
 Correction in this commit: both harness files removed from the tree (local copies preserved outside the repo for pixel work). The app-side kotlin.**/kotlinx.coroutines.** keeps (the b06a595 fix) and all docs corrections (42448bf) are unchanged and remain in the tree.
 
 Validation state, honestly: the LazyKt packaging fix is proven ONLY at the local-repro level (AGP 8.6.0 mini-project: app dex defines LazyKt with the keep, absent without it). No CI run has yet produced an APK containing the fix, and zero instrumented tests have ever executed. Any further CI run requires a fresh per-run user approval; none is outstanding.
+
+## 2026-11-21 ~12:10 IST — pre-run hardening (flake fix + evidence preservation), locally measured 6/6 green
+
+Scope: two infrastructure hardenings approved by main before consuming a run from the user's 11:59:15 two-run allowance.
+
+1. CompletionValidationTest.timeoutAndBackgroundHide: the only test not using a settle-wait before clicking "Reveal card details"; it flaked 2/2 in local full-suite runs (AssertionError at old line 177: node present only in the unmerged semantics tree mid-composition). Fixed with the c816c21 pattern (waitUntil + useUnmergedTree finder) at both click sites in this test. All secret-hide assertions unchanged (123 visible after reveal; hidden after 30.1s clock advance; hidden after ON_PAUSE) - nothing weakened. Measurement after fix: 3 consecutive full-suite record-mode reruns green (78/0/0/0, 21 fresh PNGs) + 3 consecutive isolated class reruns green, versus 2/2 full-suite failures before. The identical pre-fix tree passed CI twice, so this is belt-and-braces for the approval-funded runs.
+2. build.yml: if: always() added to the four evidence upload steps (screenshots, debug APK, release APK, androidTest APK) so a future strict-gate failure can no longer destroy the APK dex evidence (exactly what happened in run 44873321459). Gate strictness unchanged; uploads are evidence, not pass criteria.
