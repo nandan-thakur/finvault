@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -58,6 +59,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
+import app.finman.data.BankAccountEntry
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
 import app.finman.security.BiometricHelper
@@ -969,6 +971,139 @@ fun AttachmentSectionFresh(ownerType: String, ownerId: Long) {
                 }
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+/* ============================ Bank account ============================ */
+
+@Composable
+fun BankDetailScreenFresh(
+    bankId: Long,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+    currentTab: FreshTab,
+    onSelectTab: (FreshTab) -> Unit,
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+    val banks by dao.observeBankAccounts().collectAsState(initial = null)
+    val entry = banks?.firstOrNull { it.id == bankId } ?: run {
+        Column(Modifier.fillMaxSize().screenBg()) {
+            BackTopBar(onBack = onBack)
+        }
+        return
+    }
+    var showDelete by remember { mutableStateOf(false) }
+
+    DetailColumn(
+        currentTab = currentTab,
+        onSelectTab = onSelectTab,
+        topBar = {
+            BackTopBar(
+                onBack = onBack,
+                actions = { DetailActions("BANK", entry.id, onEdit) },
+            )
+        },
+    ) {
+        Spacer(Modifier.height(24.dp))
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.AccountBalance, contentDescription = null, tint = ink2())
+            Spacer(Modifier.height(12.dp))
+            Text(entry.label, style = MaterialTheme.typography.displaySmall, color = ink(), textAlign = TextAlign.Center)
+            Spacer(Modifier.height(4.dp))
+            Text(entry.bankName, style = MaterialTheme.typography.bodyLarge, color = ink2())
+        }
+        Spacer(Modifier.height(20.dp))
+        InfoPill(
+            icon = Icons.Filled.Fingerprint,
+            text = "The account number and net-banking password stay hidden until you reveal them with your fingerprint or your phone's screen lock.",
+        )
+        Spacer(Modifier.height(20.dp))
+        SectionTitle("Account")
+        Spacer(Modifier.height(12.dp))
+        ListCard {
+            SecretRow(
+                label = "Account number",
+                secret = entry.accountNumber,
+                masked = "•".repeat(entry.accountNumber.length.coerceAtMost(12)),
+            )
+            if (entry.ifsc.isNotBlank()) {
+                RowDivider()
+                CopyRow(label = "IFSC", value = entry.ifsc, mono = true)
+            }
+            if (entry.branch.isNotBlank()) {
+                RowDivider()
+                CopyRow(label = "Branch", value = entry.branch)
+            }
+            if (entry.accountType.isNotBlank()) {
+                RowDivider()
+                CopyRow(label = "Account type", value = entry.accountType)
+            }
+            if (entry.holderName.isNotBlank()) {
+                RowDivider()
+                CopyRow(label = "Account holder", value = entry.holderName)
+            }
+        }
+        if (entry.ibUserId.isNotBlank() || entry.ibPassword.isNotBlank()) {
+            Spacer(Modifier.height(20.dp))
+            SectionTitle("Net-banking")
+            Spacer(Modifier.height(12.dp))
+            ListCard {
+                if (entry.ibUserId.isNotBlank()) {
+                    CopyRow(label = "User ID", value = entry.ibUserId, mono = true)
+                }
+                if (entry.ibPassword.isNotBlank()) {
+                    if (entry.ibUserId.isNotBlank()) RowDivider()
+                    SecretRow(
+                        label = "Password",
+                        secret = entry.ibPassword,
+                        masked = "•".repeat(entry.ibPassword.length.coerceAtMost(14)),
+                    )
+                }
+                RowDivider()
+                CopyRow(
+                    label = "Password last updated",
+                    value = formatDocDate(entry.passwordUpdatedAt),
+                    copyLabel = "Password date",
+                )
+            }
+        }
+        if (entry.notes.isNotBlank()) {
+            Spacer(Modifier.height(20.dp))
+            SectionTitle("Note")
+            Spacer(Modifier.height(12.dp))
+            ListCard {
+                ItemRow(
+                    onClick = null,
+                    title = {
+                        Text(entry.notes, style = MaterialTheme.typography.titleMedium, color = ink())
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        DangerActionRow("Delete bank account") { showDelete = true }
+        Spacer(Modifier.height(20.dp))
+        MetadataFooter(
+            "Added ${formatDocDate(entry.createdAt)}" +
+                (if (entry.updatedAt != entry.createdAt) " · Updated ${formatDocDate(entry.updatedAt)}" else ""),
+        )
+    }
+
+    if (showDelete) {
+        DeleteConfirmDialog(
+            title = "Delete this bank account?",
+            itemName = entry.label,
+            onConfirm = {
+                showDelete = false
+                scope.launch(Dispatchers.IO) {
+                    dao.deleteBankAccount(entry.id)
+                    withContext(Dispatchers.Main) { onBack() }
+                }
+            },
+            onDismiss = { showDelete = false },
         )
     }
 }

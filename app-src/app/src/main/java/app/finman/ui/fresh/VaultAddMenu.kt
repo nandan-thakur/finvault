@@ -28,7 +28,7 @@ fun VaultAddMenu(onAdd: (VaultKind) -> Unit, modifier: Modifier = Modifier, cont
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (expanded) {
-            listOf(VaultKind.CARD, VaultKind.LOGIN, VaultKind.ID, VaultKind.NOTE, VaultKind.DOC).forEach { kind ->
+            listOf(VaultKind.CARD, VaultKind.LOGIN, VaultKind.ID, VaultKind.NOTE, VaultKind.BANK, VaultKind.DOC).forEach { kind ->
                 FilledTonalButton(onClick = { expanded = false; onAdd(kind) }) {
                     Icon(kindIcon(kind), contentDescription = null)
                     Spacer(Modifier.width(12.dp))

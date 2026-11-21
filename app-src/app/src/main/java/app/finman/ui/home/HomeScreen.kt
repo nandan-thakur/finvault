@@ -97,6 +97,8 @@ fun HomeScreen(
     onAddId: () -> Unit,
     onOpenNote: (Long) -> Unit,
     onAddNote: () -> Unit,
+    onOpenBank: (Long) -> Unit,
+    onAddBank: () -> Unit,
     onOpenDoc: (Long) -> Unit = {},
     onScanCard: () -> Unit,
     onLock: () -> Unit,
@@ -108,9 +110,9 @@ fun HomeScreen(
     val backStackEntry by tabNav.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route ?: HomeRoutes.HOME
 
-    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection.coerceIn(0, 4)) }
+    var vaultSection by rememberSaveable { mutableIntStateOf(initialVaultSection.coerceIn(0, 5)) }
     var requestedSection by rememberSaveable {
-        mutableIntStateOf(if (initialTab == HomeRoutes.VAULT) initialVaultSection.coerceIn(0, 4) else -1)
+        mutableIntStateOf(if (initialTab == HomeRoutes.VAULT) initialVaultSection.coerceIn(0, 5) else -1)
     }
     var vaultResetToken by rememberSaveable { mutableIntStateOf(0) }
     var vaultSearchToken by rememberSaveable { mutableIntStateOf(0) }
@@ -201,6 +203,7 @@ fun HomeScreen(
             VaultKind.LOGIN -> onOpenPassword(id)
             VaultKind.ID -> onOpenId(id)
             VaultKind.NOTE -> onOpenNote(id)
+            VaultKind.BANK -> onOpenBank(id)
             VaultKind.DOC -> onOpenDoc(id)
         }
     }
@@ -210,6 +213,7 @@ fun HomeScreen(
             VaultKind.LOGIN -> onAddPassword()
             VaultKind.ID -> onAddId()
             VaultKind.NOTE -> onAddNote()
+            VaultKind.BANK -> onAddBank()
             VaultKind.DOC -> {
                 vaultSection = 3
                 requestedSection = 3

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CreditCard
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.finman.data.BankAccountEntry
 import app.finman.data.CardEntry
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
@@ -150,6 +152,17 @@ private fun matchesId(id: IdEntry, q: String): Boolean {
 private fun matchesNote(n: SecureNoteEntry, q: String): Boolean =
     q.isEmpty() || n.title.lowercase().contains(q) || n.body.lowercase().contains(q)
 
+private fun matchesBank(b: BankAccountEntry, q: String): Boolean {
+    if (q.isEmpty()) return true
+    val digits = q.filter(Char::isDigit)
+    return b.label.lowercase().contains(q) ||
+        b.bankName.lowercase().contains(q) ||
+        b.holderName.lowercase().contains(q) ||
+        b.ifsc.lowercase().contains(q) ||
+        b.branch.lowercase().contains(q) ||
+        (digits.isNotEmpty() && b.accountNumber.filter(Char::isDigit).contains(digits))
+}
+
 private fun matchesDoc(d: DocumentEntry, q: String): Boolean =
     q.isEmpty() || d.name.lowercase().contains(q) || d.category.lowercase().contains(q)
 
@@ -164,13 +177,14 @@ private enum class VaultSort(val label: String) {
 
 /* ---------------- Vault tab ---------------- */
 
-private val CATEGORY_TITLES = listOf("Cards", "Logins", "IDs", "Documents", "Notes")
+private val CATEGORY_TITLES = listOf("Cards", "Logins", "IDs", "Documents", "Notes", "Banks")
 private val CATEGORY_SUBS = listOf(
     "Credit, debit & more",
     "Usernames & passwords",
     "Passports, licences",
     "Files & scans",
     "Secure notes",
+    "Accounts & net-banking",
 )
 private val CATEGORY_ICONS = listOf(
     Icons.Filled.CreditCard,
@@ -178,6 +192,7 @@ private val CATEGORY_ICONS = listOf(
     Icons.Filled.Badge,
     Icons.Filled.Description,
     Icons.Filled.NoteAlt,
+    Icons.Filled.AccountBalance,
 )
 
 /**
@@ -205,9 +220,10 @@ fun VaultTabFresh(
     val passwords by db.vaultDao().observePasswords().collectAsState(initial = emptyList())
     val ids by db.vaultDao().observeIds().collectAsState(initial = emptyList())
     val notes by db.vaultDao().observeNotes().collectAsState(initial = emptyList())
+    val banks by db.vaultDao().observeBankAccounts().collectAsState(initial = emptyList())
     val docs by db.documentDao().observeAll().collectAsState(initial = emptyList())
 
-    // Internal state: -1 landing, 0..4 category. Search overlays either.
+    // Internal state: -1 landing, 0..5 category. Search overlays either.
     var openSection by rememberSaveable { mutableIntStateOf(-1) }
     var searching by rememberSaveable { mutableStateOf(false) }
     var searchScoped by rememberSaveable { mutableStateOf(false) }
@@ -247,14 +263,14 @@ fun VaultTabFresh(
     BackHandler(enabled = searching) { searching = false }
     BackHandler(enabled = !searching && openSection >= 0) { openSection = -1 }
 
-    val counts = listOf(cards.size, passwords.size, ids.size, docs.size, notes.size)
+    val counts = listOf(cards.size, passwords.size, ids.size, docs.size, notes.size, banks.size)
     val totalItems = counts.sum()
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
             searching -> VaultSearchView(
                 scopedSection = if (searchScoped) openSection else -1,
-                cards = cards, passwords = passwords, ids = ids, notes = notes, docs = docs,
+                cards = cards, passwords = passwords, ids = ids, notes = notes, banks = banks, docs = docs,
                 onClose = { searching = false },
                 onOpenItem = { kind, id ->
                     searching = false
@@ -272,7 +288,7 @@ fun VaultTabFresh(
             )
             else -> VaultCategoryView(
                 section = openSection,
-                cards = cards, passwords = passwords, ids = ids, notes = notes, docs = docs,
+                cards = cards, passwords = passwords, ids = ids, notes = notes, banks = banks, docs = docs,
                 onBack = { openSection = -1 },
                 onOpenSearch = {
                     searching = true
@@ -340,6 +356,7 @@ private fun VaultCategoryView(
     passwords: List<PasswordEntry>,
     ids: List<IdEntry>,
     notes: List<SecureNoteEntry>,
+    banks: List<BankAccountEntry>,
     docs: List<DocumentEntry>,
     onBack: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -395,6 +412,14 @@ private fun VaultCategoryView(
             VaultSort.UPDATED -> compareByDescending { it.updatedAt }
         },
     )
+    val visibleBanks = banks.sortedWith(
+        when (VaultSort.valueOf(sort)) {
+            VaultSort.NAME_AZ -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.label }
+            VaultSort.NAME_ZA -> compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.label }
+            VaultSort.NEWEST -> compareByDescending { it.createdAt }
+            VaultSort.UPDATED -> compareByDescending { it.updatedAt }
+        },
+    )
     val visibleDocs = docs.sortedWith(
         when (VaultSort.valueOf(sort)) {
             VaultSort.NAME_AZ -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }
@@ -409,6 +434,7 @@ private fun VaultCategoryView(
         VaultKind.ID -> visibleIds.size
         VaultKind.DOC -> visibleDocs.size
         VaultKind.NOTE -> visibleNotes.size
+        VaultKind.BANK -> visibleBanks.size
     }
     val totalCount = when (kind) {
         VaultKind.CARD -> cards.size
@@ -416,6 +442,7 @@ private fun VaultCategoryView(
         VaultKind.ID -> ids.size
         VaultKind.DOC -> docs.size
         VaultKind.NOTE -> notes.size
+        VaultKind.BANK -> banks.size
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -473,6 +500,7 @@ private fun VaultCategoryView(
                         VaultKind.ID -> "Add an ID: Aadhaar, PAN, passport, licence."
                         VaultKind.DOC -> "Pick a file to store encrypted in the vault."
                         VaultKind.NOTE -> "Write a secure note."
+                        VaultKind.BANK -> "Save a bank account and its net-banking login."
                     },
                     action = { PrimaryButton("Add ${kind.label}", onClick = onAdd, icon = null) },
                 )
@@ -537,6 +565,18 @@ private fun VaultCategoryView(
                                     title = { RowTitle(n.title) },
                                     subtitle = { RowSubtitle("Secure note") },
                                     trailing = { FavStar(favourites, "NOTE", n.id); RowChevron() },
+                                )
+                            },
+                        )
+                        VaultKind.BANK -> groupedItems(
+                            visibleBanks, { it.label }, favourites, "BANK",
+                            row = { b ->
+                                ItemRow(
+                                    onClick = { onOpenItem(VaultKind.BANK, b.id) },
+                                    leading = { IconTile(Icons.Filled.AccountBalance) },
+                                    title = { RowTitle(b.label) },
+                                    subtitle = { RowSubtitle(b.bankName) },
+                                    trailing = { FavStar(favourites, "BANK", b.id); RowChevron() },
                                 )
                             },
                         )
@@ -753,6 +793,7 @@ private fun VaultSearchView(
     passwords: List<PasswordEntry>,
     ids: List<IdEntry>,
     notes: List<SecureNoteEntry>,
+    banks: List<BankAccountEntry>,
     docs: List<DocumentEntry>,
     onClose: () -> Unit,
     onOpenItem: (VaultKind, Long) -> Unit,
@@ -770,7 +811,8 @@ private fun VaultSearchView(
     val idHits = if (inScope(2)) ids.filter { matchesId(it, q) } else emptyList()
     val docHits = if (inScope(3)) docs.filter { matchesDoc(it, q) } else emptyList()
     val noteHits = if (inScope(4)) notes.filter { matchesNote(it, q) } else emptyList()
-    val totalHits = cardHits.size + loginHits.size + idHits.size + docHits.size + noteHits.size
+    val bankHits = if (inScope(5)) banks.filter { matchesBank(it, q) } else emptyList()
+    val totalHits = cardHits.size + loginHits.size + idHits.size + docHits.size + noteHits.size + bankHits.size
 
     fun submitAndOpen(kind: VaultKind, id: Long) {
         VaultUiPrefs.addRecentSearch(context, query)
@@ -894,6 +936,23 @@ private fun VaultSearchView(
                                 leading = { IconTile(Icons.Filled.NoteAlt) },
                                 title = { RowTitle(n.title) },
                                 subtitle = { RowSubtitle("Secure note") },
+                                trailing = { RowChevron() },
+                            )
+                        }
+                    }
+                }
+            }
+            if (bankHits.isNotEmpty()) {
+                item { Spacer(Modifier.height(16.dp)); SectionTitle("Banks  ${bankHits.size}"); Spacer(Modifier.height(8.dp)) }
+                item {
+                    ListCard {
+                        bankHits.forEachIndexed { index, b ->
+                            if (index > 0) RowDivider()
+                            ItemRow(
+                                onClick = { submitAndOpen(VaultKind.BANK, b.id) },
+                                leading = { IconTile(Icons.Filled.AccountBalance) },
+                                title = { RowTitle(b.label) },
+                                subtitle = { RowSubtitle(b.bankName) },
                                 trailing = { RowChevron() },
                             )
                         }

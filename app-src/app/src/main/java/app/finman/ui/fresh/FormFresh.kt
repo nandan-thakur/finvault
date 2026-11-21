@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import app.finman.data.BankAccountEntry
 import app.finman.data.CardEntry
 import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
@@ -731,6 +732,222 @@ fun NoteEditScreenFresh(
             singleLine = false,
             minHeight = 180.dp,
         )
+    }
+
+    if (showDiscard) {
+        DiscardDialog(
+            onDiscard = {
+                showDiscard = false
+                onBack()
+            },
+            onStay = { showDiscard = false },
+        )
+    }
+}
+
+/* ============================ Bank account form ============================ */
+
+private val BANK_ACCOUNT_TYPES = listOf("Savings", "Current", "Salary", "NRE", "NRO", "Other")
+
+/** Formats epoch ms as DD/MM/YYYY for the password-last-updated field. */
+private fun formatBankDate(epochMillis: Long): String =
+    java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date(epochMillis))
+
+/** Strict DD/MM/YYYY parse; null when invalid. */
+private fun parseBankDate(text: String): Long? {
+    val fmt = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US)
+    fmt.isLenient = false
+    return runCatching { fmt.parse(text.trim())?.time }.getOrNull()
+}
+
+/**
+ * Add/edit a bank account. The "password last updated" date defaults to
+ * today on add (and to the stored date on edit), is freely editable, and
+ * auto-resets to today when the net-banking password field is changed
+ * unless the user has already typed a date themselves. Viewing the item
+ * never changes it.
+ */
+@Composable
+fun BankEditScreenFresh(
+    bankId: Long?,
+    onDone: () -> Unit,
+    onBack: () -> Unit,
+) {
+    val context = LocalContext.current
+    val dao = remember { FinManDatabase.get(context).vaultDao() }
+    val scope = rememberCoroutineScope()
+
+    var loaded by remember { mutableStateOf(bankId == null) }
+    var existing by remember { mutableStateOf<BankAccountEntry?>(null) }
+
+    var label by remember { mutableStateOf("") }
+    var bankName by remember { mutableStateOf("") }
+    var accountNumber by remember { mutableStateOf("") }
+    var ifsc by remember { mutableStateOf("") }
+    var branch by remember { mutableStateOf("") }
+    var accountType by remember { mutableStateOf<String?>(null) }
+    var holderName by remember { mutableStateOf("") }
+    var ibUserId by remember { mutableStateOf("") }
+    var ibPassword by remember { mutableStateOf("") }
+    var passwordDate by remember { mutableStateOf(formatBankDate(System.currentTimeMillis())) }
+    var dateTouched by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf("") }
+    var attempted by remember { mutableStateOf(false) }
+    var showDiscard by remember { mutableStateOf(false) }
+
+    LaunchedEffect(bankId) {
+        if (bankId != null) {
+            val entry = withContext(Dispatchers.IO) { dao.getBankAccount(bankId) }
+            if (entry != null) {
+                existing = entry
+                label = entry.label
+                bankName = entry.bankName
+                accountNumber = entry.accountNumber
+                ifsc = entry.ifsc
+                branch = entry.branch
+                accountType = entry.accountType.ifBlank { null }
+                holderName = entry.holderName
+                ibUserId = entry.ibUserId
+                ibPassword = entry.ibPassword
+                passwordDate = formatBankDate(entry.passwordUpdatedAt)
+            }
+            loaded = true
+        }
+    }
+
+    val dirty = label.isNotBlank() || bankName.isNotBlank() || accountNumber.isNotBlank() ||
+        ibPassword.isNotEmpty()
+    fun labelError(): String? = if (label.isBlank()) "Name this account, e.g. HDFC Savings" else null
+    fun bankError(): String? = if (bankName.isBlank()) "Enter the bank name" else null
+    fun numberError(): String? = when {
+        accountNumber.isBlank() -> "Enter the account number"
+        accountNumber.filter(Char::isDigit).length < 6 -> "That looks too short"
+        else -> null
+    }
+    fun dateError(): String? = when {
+        passwordDate.isBlank() -> "Enter the date the password was last changed"
+        parseBankDate(passwordDate) == null -> "Use DD/MM/YYYY"
+        else -> null
+    }
+    val valid = labelError() == null && bankError() == null && numberError() == null && dateError() == null
+
+    fun requestClose() {
+        if (dirty) showDiscard = true else onBack()
+    }
+
+    if (!loaded) return
+
+    FormScaffold(
+        title = if (bankId == null) "Add bank account" else "Edit bank account",
+        onClose = ::requestClose,
+        actionLabel = if (bankId == null) "Save account" else "Save changes",
+        onAction = {
+            if (!valid) {
+                attempted = true
+                return@FormScaffold
+            }
+            val now = System.currentTimeMillis()
+            val entry = (existing ?: BankAccountEntry(label = "", bankName = "", accountNumber = "")).copy(
+                label = label.trim(),
+                bankName = bankName.trim(),
+                accountNumber = accountNumber.trim(),
+                ifsc = ifsc.trim().uppercase(),
+                branch = branch.trim(),
+                accountType = accountType ?: "",
+                holderName = holderName.trim(),
+                ibUserId = ibUserId.trim(),
+                ibPassword = ibPassword,
+                passwordUpdatedAt = parseBankDate(passwordDate) ?: now,
+                notes = note.trim(),
+                updatedAt = now,
+                createdAt = existing?.createdAt ?: now,
+            )
+            scope.launch(Dispatchers.IO) {
+                if (existing == null) dao.insertBankAccount(entry) else dao.updateBankAccount(entry)
+                withContext(Dispatchers.Main) { onDone() }
+            }
+        },
+    ) {
+        FieldLabel("Account name")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = label, onValueChange = { label = it }, placeholder = "e.g. HDFC Savings")
+        if (attempted) FieldError(labelError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Bank")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = bankName, onValueChange = { bankName = it }, placeholder = "e.g. HDFC Bank")
+        if (attempted) FieldError(bankError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Account number")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = accountNumber, onValueChange = { accountNumber = it }, placeholder = "Account number", mono = true, keyboardType = KeyboardType.Number)
+        if (attempted) FieldError(numberError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("IFSC", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = ifsc, onValueChange = { ifsc = it }, placeholder = "e.g. HDFC0001234", mono = true)
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Branch", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = branch, onValueChange = { branch = it }, placeholder = "e.g. Ranchi Main")
+        Spacer(Modifier.height(16.dp))
+
+        SelectWithMenu(
+            label = "Account type",
+            options = BANK_ACCOUNT_TYPES,
+            value = accountType,
+            placeholder = "Optional",
+            onSelect = { accountType = it },
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Account holder", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = holderName, onValueChange = { holderName = it }, placeholder = "Name as on the account")
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Net-banking user ID", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = ibUserId, onValueChange = { ibUserId = it }, placeholder = "Customer ID / user ID", mono = true)
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Net-banking password", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = ibPassword,
+            onValueChange = {
+                ibPassword = it
+                // The password changed: refresh its last-updated date unless
+                // the user already typed a date of their own.
+                if (!dateTouched) passwordDate = formatBankDate(System.currentTimeMillis())
+            },
+            placeholder = "Password",
+            mono = true,
+        )
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Password last updated", trailing = "· DD/MM/YYYY")
+        Spacer(Modifier.height(6.dp))
+        FreshField(
+            value = passwordDate,
+            onValueChange = {
+                passwordDate = it
+                dateTouched = true
+            },
+            placeholder = formatBankDate(System.currentTimeMillis()),
+            mono = true,
+            keyboardType = KeyboardType.Number,
+        )
+        if (attempted) FieldError(dateError())
+        Spacer(Modifier.height(16.dp))
+
+        FieldLabel("Note", trailing = "· optional")
+        Spacer(Modifier.height(6.dp))
+        FreshField(value = note, onValueChange = { note = it }, placeholder = "e.g. linked to family FD")
     }
 
     if (showDiscard) {

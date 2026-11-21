@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountBalance
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
@@ -48,6 +49,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import app.finman.backup.BackupStatus
+import app.finman.data.BankAccountEntry
 import app.finman.data.CardEntry
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
@@ -63,7 +65,7 @@ import kotlin.math.roundToInt
 
 /** The five vault kinds, used by quick add, pinned rows and vault counts. */
 enum class VaultKind(val label: String) {
-    CARD("Card"), LOGIN("Login"), ID("ID"), DOC("Doc"), NOTE("Note"),
+    CARD("Card"), LOGIN("Login"), ID("ID"), DOC("Doc"), NOTE("Note"), BANK("Bank"),
 }
 
 fun kindIcon(kind: VaultKind) = when (kind) {
@@ -72,6 +74,7 @@ fun kindIcon(kind: VaultKind) = when (kind) {
     VaultKind.ID -> Icons.Filled.Badge
     VaultKind.DOC -> Icons.Filled.Description
     VaultKind.NOTE -> Icons.Filled.NoteAlt
+    VaultKind.BANK -> Icons.Filled.AccountBalance
 }
 
 /** Greeting prefix for the local time of day. */
@@ -105,6 +108,7 @@ fun HomeTabFresh(
     val passwords by db.vaultDao().observePasswords().collectAsState(initial = null)
     val ids by db.vaultDao().observeIds().collectAsState(initial = null)
     val notes by db.vaultDao().observeNotes().collectAsState(initial = null)
+    val banks by db.vaultDao().observeBankAccounts().collectAsState(initial = null)
     val docs by db.documentDao().observeAll().collectAsState(initial = null)
 
     // Local UI state refreshed on each composition; section changes come
@@ -114,10 +118,10 @@ fun HomeTabFresh(
     val sectionOrder = HomePrefs.sectionOrder(context)
     val hidden = HomePrefs.hiddenSections(context)
 
-    val loaded = cards != null && passwords != null && ids != null && notes != null && docs != null
+    val loaded = cards != null && passwords != null && ids != null && notes != null && banks != null && docs != null
     val vaultEmpty = loaded &&
         cards.orEmpty().isEmpty() && passwords.orEmpty().isEmpty() &&
-        ids.orEmpty().isEmpty() && notes.orEmpty().isEmpty() && docs.orEmpty().isEmpty()
+        ids.orEmpty().isEmpty() && notes.orEmpty().isEmpty() && banks.orEmpty().isEmpty() && docs.orEmpty().isEmpty()
 
     // Security recommendations behind the nudge.
     val recommendations = buildList {
@@ -153,7 +157,7 @@ fun HomeTabFresh(
             Spacer(Modifier.height(16.dp))
             SectionTitle("Browse vault")
             Spacer(Modifier.height(12.dp))
-            QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4 }) }
+            QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4; VaultKind.BANK -> 5 }) }
             Spacer(Modifier.height(100.dp))
             return@Column
         }
@@ -183,13 +187,13 @@ fun HomeTabFresh(
                     Spacer(Modifier.height(24.dp))
                     SectionTitle("Browse vault")
                     Spacer(Modifier.height(12.dp))
-                    QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4 }) }
+                    QuickAddRow { kind -> onOpenVaultSection(when (kind) { VaultKind.CARD -> 0; VaultKind.LOGIN -> 1; VaultKind.ID -> 2; VaultKind.DOC -> 3; VaultKind.NOTE -> 4; VaultKind.BANK -> 5 }) }
                 }
                 HomePrefs.SECTION_PINNED -> {
                     val pinned = pinnedItems(
                         favourites,
                         cards.orEmpty(), passwords.orEmpty(), ids.orEmpty(),
-                        notes.orEmpty(), docs.orEmpty(),
+                        notes.orEmpty(), banks.orEmpty(), docs.orEmpty(),
                     )
                     if (pinned.isNotEmpty()) {
                         Spacer(Modifier.height(24.dp))
@@ -229,8 +233,7 @@ fun HomeTabFresh(
 
 @Composable
 private fun QuickAddRow(onAdd: (VaultKind) -> Unit) {
-    // Two roomy columns replace the cramped five-across strip. The last
-    // category spans the row, keeping all five equally easy to reach.
+    // Two roomy columns keep all six kinds equally easy to reach.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         VaultKind.entries.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -243,6 +246,7 @@ private fun QuickAddRow(onAdd: (VaultKind) -> Unit) {
                             VaultKind.ID -> "IDs"
                             VaultKind.DOC -> "Documents"
                             VaultKind.NOTE -> "Notes"
+                            VaultKind.BANK -> "Banks"
                         },
                         onClick = { onAdd(kind) },
                         highlighted = kind == VaultKind.CARD,
@@ -270,6 +274,7 @@ private fun pinnedItems(
     passwords: List<PasswordEntry>,
     ids: List<IdEntry>,
     notes: List<SecureNoteEntry>,
+    banks: List<BankAccountEntry>,
     docs: List<DocumentEntry>,
 ): List<PinnedItem> {
     val out = mutableListOf<PinnedItem>()
@@ -295,6 +300,11 @@ private fun pinnedItems(
     notes.forEach { n ->
         if (VaultUiPrefs.favouriteKey("NOTE", n.id) in favourites) {
             out += PinnedItem(VaultKind.NOTE, n.id, n.title, "Secure note", false, null, "")
+        }
+    }
+    banks.forEach { b ->
+        if (VaultUiPrefs.favouriteKey("BANK", b.id) in favourites) {
+            out += PinnedItem(VaultKind.BANK, b.id, b.label, b.bankName, false, null, "")
         }
     }
     docs.forEach { d ->

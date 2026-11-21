@@ -301,6 +301,8 @@ class MainActivity : FragmentActivity() {
                                     onAddId = { nav.navigate("idEdit") },
                                     onOpenNote = { nav.navigate("noteDetail/$it") },
                                     onAddNote = { nav.navigate("noteEdit") },
+                                    onOpenBank = { nav.navigate("bankDetail/$it") },
+                                    onAddBank = { nav.navigate("bankEdit") },
                                     onOpenDoc = { nav.navigate("docDetail/$it") },
                                     onScanCard = {
                                         scanToNewCard = true
@@ -412,6 +414,42 @@ class MainActivity : FragmentActivity() {
                                 val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
                                 app.finman.ui.fresh.PasswordEditScreenFresh(
                                     passwordId = id,
+                                    onDone = { nav.popBackStack() },
+                                    onBack = { nav.popBackStack() },
+                                )
+                            }
+                            composable(
+                                "bankDetail/{id}",
+                                arguments = listOf(navArgument("id") { type = NavType.LongType }),
+                            ) { backStack ->
+                                val id = backStack.arguments!!.getLong("id")
+                                app.finman.ui.fresh.BankDetailScreenFresh(
+                                    bankId = id,
+                                    onBack = { nav.popBackStack() },
+                                    onEdit = { nav.navigate("bankEdit?id=$id") },
+                                    currentTab = app.finman.ui.fresh.FreshTab.VAULT,
+                                    onSelectTab = { tab ->
+                                        pendingTabState.value = when (tab) {
+                                            app.finman.ui.fresh.FreshTab.HOME -> HomeRoutes.HOME
+                                            app.finman.ui.fresh.FreshTab.VAULT -> HomeRoutes.VAULT
+                                            app.finman.ui.fresh.FreshTab.SETTINGS -> HomeRoutes.SETTINGS
+                                        }
+                                        nav.popBackStack("home", inclusive = false)
+                                    },
+                                )
+                            }
+                            composable(
+                                "bankEdit?id={id}",
+                                arguments = listOf(
+                                    navArgument("id") {
+                                        type = NavType.LongType
+                                        defaultValue = -1L
+                                    },
+                                ),
+                            ) { backStack ->
+                                val id = backStack.arguments!!.getLong("id").takeIf { it != -1L }
+                                app.finman.ui.fresh.BankEditScreenFresh(
+                                    bankId = id,
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
                                 )
