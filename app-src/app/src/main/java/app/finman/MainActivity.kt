@@ -54,7 +54,6 @@ import app.finman.security.FileVault
 import app.finman.ui.LockScreen
 import app.finman.ui.home.HomeRoutes
 import app.finman.ui.home.HomeScreen
-import app.finman.ui.nfc.NfcReadScreen
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.CardScanScreen
 import app.finman.ui.scan.IdScanResult
@@ -346,7 +345,6 @@ class MainActivity : FragmentActivity() {
                                     onDone = { nav.popBackStack() },
                                     onBack = { nav.popBackStack() },
                                     onScanClick = { nav.navigate("cardScan") },
-                                    onNfcClick = { nav.navigate("nfcRead") },
                                     scanResult = scanResult,
                                     onScanConsumed = { scanResultState.value = null },
                                 )
@@ -366,15 +364,6 @@ class MainActivity : FragmentActivity() {
                                         scanToNewCard = false
                                         nav.popBackStack()
                                     },
-                                )
-                            }
-                            composable("nfcRead") {
-                                NfcReadScreen(
-                                    onResult = { result ->
-                                        scanResultState.value = result
-                                        nav.popBackStack()
-                                    },
-                                    onCancel = { nav.popBackStack() },
                                 )
                             }
                             composable(

@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -16,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,7 @@ import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import app.finman.data.SecureNoteEntry
+import app.finman.ui.nfc.NfcAutoReadEffect
 import app.finman.ui.scan.CardScanResult
 import app.finman.ui.scan.IdScanResult
 import app.finman.util.CardNetwork
@@ -127,7 +130,6 @@ fun CardEditScreenFresh(
     onDone: () -> Unit,
     onBack: () -> Unit,
     onScanClick: () -> Unit,
-    onNfcClick: () -> Unit,
     scanResult: CardScanResult?,
     onScanConsumed: () -> Unit,
 ) {
@@ -184,6 +186,21 @@ fun CardEditScreenFresh(
             onScanConsumed()
         }
     }
+
+    // NFC auto-read: while this form is visible and NFC is on, tapping a
+    // contactless card fills the number and expiry in place - no button,
+    // no popup. The hint row below shows the live status; null hides it.
+    var nfcHint by remember { mutableStateOf<String?>(null) }
+    NfcAutoReadEffect(
+        onRead = { r ->
+            number = formatCardNumber(r.pan)
+            if (r.expiryMonth != null && r.expiryYear != null) {
+                expiry = "%02d/%02d".format(r.expiryMonth, r.expiryYear % 100)
+            }
+            if (r.holderName.isNotBlank()) holder = r.holderName
+        },
+        onStatus = { nfcHint = it },
+    )
 
     val digits = number.filter(Char::isDigit)
     val expiryDigits = expiry.filter(Char::isDigit)
@@ -287,8 +304,14 @@ fun CardEditScreenFresh(
             },
         )
         if (attempted) FieldError(numberError())
-        Spacer(Modifier.height(4.dp))
-        EmeraldTextAction("Read with NFC instead", onClick = onNfcClick)
+        if (nfcHint != null) {
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Nfc, contentDescription = null, tint = ink2())
+                Spacer(Modifier.width(8.dp))
+                Text(nfcHint!!, style = MaterialTheme.typography.bodyMedium, color = ink2())
+            }
+        }
         Spacer(Modifier.height(12.dp))
 
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
