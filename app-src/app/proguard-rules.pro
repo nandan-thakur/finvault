@@ -74,3 +74,25 @@
 # the same way LazyKt was.
 -keep class kotlin.** { *; }
 -keep class kotlinx.coroutines.** { *; }
+
+# --- app-namespace shape pinning for the instrumented runtime gate (run 44876454925) ---
+# Run 44876454925 (00ab204) got further than any prior run: the LazyKt fix
+# WORKED (LazyKt defined in the app dex, dexdump-verified on the run's real
+# APKs), instrumentation started (numtests=4), and the first test died one
+# layer deeper: NoSuchFieldError INSTANCE on obfuscated B2.n at
+# CoreRuntimeTest.kt:36 (BackupCrypto.encrypt). R8 full mode staticized the
+# Kotlin object's methods and dropped its INSTANCE field, rewriting every
+# call site inside the app compilation - but the test APK only gets
+# -applymapping renames, which cannot express staticization, so its
+# B2.n.INSTANCE.encrypt() reference dangles. The same mismatch can hit ANY
+# app class the tests touch (imports audited: both androidTest files touch
+# only app.finman.** plus already-kept kotlin/kotlinx/androidx.test/junit).
+# With one approval-funded run remaining, targeted per-class keeps are the
+# whack-a-mole this gate cannot afford.
+# allowobfuscation keeps names mangled on BOTH sides consistently via
+# -applymapping (obfuscation is preserved; shrinking and shape-changing
+# optimizations like staticization are pinned off for app classes).
+# Trade-off accepted and recorded: the shipped release APK no longer shrinks
+# app.finman.** - modest size growth, obfuscation retained, and the gate
+# keeps its exact-artifact meaning (tests bind the exact shipped bytes).
+-keep,allowobfuscation class app.finman.** { *; }

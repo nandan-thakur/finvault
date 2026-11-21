@@ -211,3 +211,17 @@ Scope: two infrastructure hardenings approved by main before consuming a run fro
 
 1. CompletionValidationTest.timeoutAndBackgroundHide: the only test not using a settle-wait before clicking "Reveal card details"; it flaked 2/2 in local full-suite runs (AssertionError at old line 177: node present only in the unmerged semantics tree mid-composition). Fixed with the c816c21 pattern (waitUntil + useUnmergedTree finder) at both click sites in this test. All secret-hide assertions unchanged (123 visible after reveal; hidden after 30.1s clock advance; hidden after ON_PAUSE) - nothing weakened. Measurement after fix: 3 consecutive full-suite record-mode reruns green (78/0/0/0, 21 fresh PNGs) + 3 consecutive isolated class reruns green, versus 2/2 full-suite failures before. The identical pre-fix tree passed CI twice, so this is belt-and-braces for the approval-funded runs.
 2. build.yml: if: always() added to the four evidence upload steps (screenshots, debug APK, release APK, androidTest APK) so a future strict-gate failure can no longer destroy the APK dex evidence (exactly what happened in run 44873321459). Gate strictness unchanged; uploads are evidence, not pass criteria.
+
+## 2026-11-21 ~12:35 IST — run 44876454925 (allowance run 1 of 2, HEAD 00ab204): LazyKt fix artifact-validated, instrumentation executed, one layer deeper failure; final-run fix committed here
+
+Run record: https://github.com/nandan-thakur/finvault/actions/runs/44876454925 (bound SHA 00ab204, API-verified; user's 11:59:15 two-run allowance, 1 of 2 consumed).
+
+Observed (artifacts downloaded, dexdump-verified):
+- Build job GREEN: unit XMLs 78/0/0/0 (flake fix held in CI), strict gate passed, ALL artifacts uploaded (the if:always() hardening worked).
+- LAZYKT FIX VALIDATED on the real app: Lkotlin/LazyKt; DEFINED in app-release-unsigned.apk, absent from the test APK - exactly the designed delegation mechanism.
+- Instrumentation STARTED for the first time ever: runner reported numtests=4 and began CoreRuntimeTest.
+- First test failed at CoreRuntimeTest.kt:36 with NoSuchFieldError INSTANCE on obfuscated B2.n (= BackupCrypto): R8 full mode staticized the object's methods and removed INSTANCE; -applymapping renames cannot carry that transform into the test APK, so the test's reference dangled. Remaining 3 tests aborted with the run.
+
+Fix in this commit (final run 2 of 2): -keep,allowobfuscation class app.finman.** { *; } app-side. Audited surface: both androidTest files import only app.finman.** plus already-kept kotlin/kotlinx/androidx.test/junit classes, so this closes the entire cross-dex reference surface; names stay obfuscated consistently via applymapping; shrinking/shape-changing optimizations are pinned off for app classes (recorded size trade-off). Rule syntax validated in the local AGP 8.6.0 repro (R8 accepted, build green).
+
+Consumed allowance: 2 of 2 after the next dispatch. No further runs exist beyond it without a new explicit user approval.
