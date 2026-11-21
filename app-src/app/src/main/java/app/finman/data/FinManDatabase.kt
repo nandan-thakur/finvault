@@ -20,7 +20,7 @@ import net.sqlcipher.database.SupportFactory
         CardEntry::class, PasswordEntry::class, IdEntry::class,
         DocumentEntry::class, SecureNoteEntry::class, BankAccountEntry::class,
     ],
-    version = 13,
+    version = 14,
 )
 abstract class FinManDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
@@ -287,6 +287,21 @@ abstract class FinManDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v13 -> v14: document taxonomy + related-person (user scope 21 Nov
+         * 2026). Adds `personName`; normalises the pre-v14 free-text
+         * categories onto the new vocabulary by exact match only - any other
+         * existing label is left untouched and simply groups under itself.
+         */
+        internal val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `documents` ADD COLUMN `personName` TEXT NOT NULL DEFAULT ''")
+                db.execSQL("UPDATE `documents` SET `category` = 'ID' WHERE `category` = 'ID Proof'")
+                db.execSQL("UPDATE `documents` SET `category` = 'Cards' WHERE `category` = 'Card Scan'")
+                db.execSQL("UPDATE `documents` SET `category` = 'Bank statement' WHERE `category` = 'Statement'")
+            }
+        }
+
         @Volatile
         private var instance: FinManDatabase? = null
 
@@ -301,7 +316,7 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, DB_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
         }
 
