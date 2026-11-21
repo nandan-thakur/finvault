@@ -71,6 +71,11 @@ class CompletionValidationTest {
         render {
             if (present) CardDetailScreenFresh(id, {}, {}, FreshTab.VAULT, {}) else Text("Away")
         }
+        // The detail screen loads cards via dao.observeCards() with initial=null;
+        // until the Flow emits only the top bar composes (CI run 44852174655
+        // flaked here on slower runners). Wait for the async load, then keep
+        // the exact security assertions.
+        waitForRevealButton()
         ui.onNodeWithContentDescription("Reveal card details").assertExists()
         ui.onNodeWithText("Reveal card details").assertDoesNotExist()
         ui.onNodeWithText("4111 1111 1111 1111").assertDoesNotExist()
@@ -86,15 +91,21 @@ class CompletionValidationTest {
         ui.onNodeWithText("123").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { id=second }
+        waitForRevealButton()
         ui.onNodeWithText("5555 5555 5555 4444").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal card details").assertExists()
         ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { present=false }
         ui.onNodeWithText("Away").assertExists()
         ui.runOnIdle { present=true }
+        waitForRevealButton()
         ui.onNodeWithText("5555 5555 5555 4444").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal card details").assertExists()
     }
+    private fun waitForRevealButton() =
+        ui.waitUntil(5000) {
+            ui.onAllNodesWithContentDescription("Reveal card details").fetchSemanticsNodes().isNotEmpty()
+        }
     @Test fun menuAndCategories() {
         var selected: VaultKind? = null
         shell(onAddLogin = { selected=VaultKind.LOGIN })
