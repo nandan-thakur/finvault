@@ -30,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -658,7 +659,81 @@ class FreshScreenshotTest {
         }
         composeTestRule.onNodeWithText("By person").performClick()
         composeTestRule.waitForIdle()
+        // Level 1: person names with counts, no documents on this screen yet.
+        composeTestRule.onNodeWithText("Asha Rao").assertExists()
+        assertTrue(composeTestRule.onAllNodesWithText("1 document").fetchSemanticsNodes().size == 2)
+        composeTestRule.onNodeWithText("Blood test.pdf").assertDoesNotExist()
         captureVerified("fresh_documents_by_person")
+        // Level 2: tapping the name opens that person's documents.
+        composeTestRule.onNodeWithText("Asha Rao").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Blood test.pdf").assertExists()
+        captureVerified("fresh_documents_person_drilldown")
+    }
+
+    @Test
+    fun card_detail_revealed_shows_cvv() {
+        assumeRecording()
+        themed {
+            CardDetailScreenFresh(
+                cardId = cardId, onBack = {}, onEdit = {}, currentTab = FreshTab.VAULT, onSelectTab = {},
+            )
+        }
+        composeTestRule.waitUntil(5000) {
+            composeTestRule.onAllNodesWithContentDescription("Reveal card details").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeTestRule.onNodeWithText("Number and CVV start hidden", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithContentDescription("Reveal card details").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("123").assertExists()
+        captureVerified("fresh_card_detail_revealed")
+    }
+
+    @Test
+    fun network_logos() {
+        assumeRecording()
+        themed {
+            androidx.compose.foundation.layout.Column(
+                Modifier.padding(16.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+            ) {
+                listOf("Visa", "Mastercard", "Amex", "RuPay", "Discover", "Diners").forEach { n ->
+                    androidx.compose.foundation.layout.Row(
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp),
+                    ) {
+                        app.finman.ui.fresh.CardArtThumb("Card", n)
+                        app.finman.ui.fresh.NetworkLogo(n, height = 28.dp)
+                    }
+                }
+                app.finman.ui.fresh.CardArtLarge(
+                    label = "Test", networkLabel = "Mastercard", typeLabel = "Credit",
+                    maskedNumber = "•••• •••• •••• 4444", holder = "Test Holder", expires = "12/30", bank = "Synthetic Bank",
+                )
+            }
+        }
+        captureVerified("fresh_network_logos")
+    }
+
+    @Test
+    fun note_multiblock_detail() {
+        assumeRecording()
+        val id = runBlocking {
+            db.vaultDao().insertNote(
+                SecureNoteEntry(
+                    title = "Wi-Fi and locker",
+                    body = app.finman.data.NoteBlocks.encode(listOf("Router admin: synthetic-1", "Locker 14, code is synthetic")),
+                ),
+            )
+        }
+        themed {
+            app.finman.ui.fresh.NoteDetailScreenFresh(
+                noteId = id, onBack = {}, onEdit = {}, currentTab = FreshTab.VAULT, onSelectTab = {},
+            )
+        }
+        composeTestRule.onNodeWithContentDescription("Copy note part 1").assertExists()
+        composeTestRule.onNodeWithContentDescription("Copy note part 2").assertExists()
+        captureVerified("fresh_note_multiblock")
     }
 
 

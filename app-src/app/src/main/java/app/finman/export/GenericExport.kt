@@ -88,7 +88,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.notes.forEach { n ->
         rows += csvRow(
             mapOf(
-                "type" to "note", "name" to n.title, "body" to n.body,
+                "type" to "note", "name" to n.title, "body" to app.finman.data.NoteBlocks.plain(n.body),
                 "created_at" to n.createdAt.toString(), "updated_at" to n.updatedAt.toString(),
             ),
         )

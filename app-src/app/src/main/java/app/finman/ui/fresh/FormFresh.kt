@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.filled.Nfc
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
@@ -704,7 +706,7 @@ fun NoteEditScreenFresh(
     var existing by remember { mutableStateOf<SecureNoteEntry?>(null) }
 
     var title by remember { mutableStateOf("") }
-    var body by remember { mutableStateOf("") }
+    var blocks by remember { mutableStateOf(listOf("")) }
     var attempted by remember { mutableStateOf(false) }
     var showDiscard by remember { mutableStateOf(false) }
 
@@ -714,13 +716,13 @@ fun NoteEditScreenFresh(
             if (entry != null) {
                 existing = entry
                 title = entry.title
-                body = entry.body
+                blocks = app.finman.data.NoteBlocks.decode(entry.body)
             }
             loaded = true
         }
     }
 
-    val dirty = title.isNotBlank() || body.isNotBlank()
+    val dirty = title.isNotBlank() || blocks.any { it.isNotBlank() }
     fun titleError(): String? = if (title.isBlank()) "Give the note a title" else null
     val valid = titleError() == null
 
@@ -742,7 +744,7 @@ fun NoteEditScreenFresh(
             val now = System.currentTimeMillis()
             val entry = (existing ?: SecureNoteEntry(title = "")).copy(
                 title = title.trim(),
-                body = body,
+                body = app.finman.data.NoteBlocks.encode(blocks),
                 updatedAt = now,
                 createdAt = existing?.createdAt ?: now,
             )
@@ -758,15 +760,28 @@ fun NoteEditScreenFresh(
         if (attempted) FieldError(titleError())
         Spacer(Modifier.height(16.dp))
 
-        FieldLabel("Note")
-        Spacer(Modifier.height(6.dp))
-        FreshField(
-            value = body,
-            onValueChange = { body = it },
-            placeholder = "Write it down…",
-            singleLine = false,
-            minHeight = 180.dp,
-        )
+        blocks.forEachIndexed { index, text ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    FieldLabel(if (blocks.size > 1) "Note ${index + 1}" else "Note")
+                }
+                if (blocks.size > 1) {
+                    IconButton(onClick = { blocks = blocks.filterIndexed { i, _ -> i != index } }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Remove note part ${index + 1}", tint = ink())
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            FreshField(
+                value = text,
+                onValueChange = { v -> blocks = blocks.mapIndexed { i, old -> if (i == index) v else old } },
+                placeholder = "Write it down…",
+                singleLine = false,
+                minHeight = if (blocks.size > 1) 100.dp else 180.dp,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        EmeraldTextAction("+ Add another note part") { blocks = blocks + "" }
     }
 
     if (showDiscard) {

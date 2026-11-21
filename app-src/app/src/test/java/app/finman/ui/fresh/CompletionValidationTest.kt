@@ -85,10 +85,13 @@ class CompletionValidationTest {
         ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.onNodeWithText("4111 1111 1111 1111").assertExists()
         ui.onNodeWithText("123").assertExists()
-        ui.onNodeWithText("4821").assertDoesNotExist()
+        // One Show covers PIN too (user change 21 Nov 19:44); no per-row reveal button.
+        ui.onNodeWithText("4821").assertExists()
+        ui.onNodeWithContentDescription("Reveal Card PIN").assertDoesNotExist()
         capture("card_revealed")
         ui.onNodeWithContentDescription("Hide card details").performClick()
         ui.onNodeWithText("123").assertDoesNotExist()
+        ui.onNodeWithText("4821").assertDoesNotExist()
         ui.onNodeWithContentDescription("Reveal card details").performClick()
         ui.runOnIdle { id=second }
         waitForRevealButton()

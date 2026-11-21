@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -26,6 +28,8 @@ import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
@@ -152,7 +156,7 @@ private fun matchesId(id: IdEntry, q: String): Boolean {
 }
 
 private fun matchesNote(n: SecureNoteEntry, q: String): Boolean =
-    q.isEmpty() || n.title.lowercase().contains(q) || n.body.lowercase().contains(q)
+    q.isEmpty() || n.title.lowercase().contains(q) || app.finman.data.NoteBlocks.plain(n.body).lowercase().contains(q)
 
 private fun matchesBank(b: BankAccountEntry, q: String): Boolean {
     if (q.isEmpty()) return true
@@ -380,6 +384,9 @@ private fun VaultCategoryView(
                 .getOrDefault(DocumentView.BY_CATEGORY),
         )
     }
+    // Drill-down: null shows the list of categories/people, else that group's documents.
+    var docGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler(enabled = docGroup != null) { docGroup = null }
 
     // Card filters.
     var ownerFilter by rememberSaveable { mutableStateOf("All") }
@@ -510,6 +517,7 @@ private fun VaultCategoryView(
                             selected = docView == view,
                             onClick = {
                                 docView = view
+                                docGroup = null
                                 VaultUiPrefs.setDocView(context, view.name)
                             },
                         )
@@ -574,6 +582,8 @@ private fun VaultCategoryView(
                         )
                         VaultKind.DOC -> docGroupedItems(
                             visibleDocs, docView, favourites,
+                            selected = docGroup,
+                            onSelect = { docGroup = it },
                             onOpen = { onOpenItem(VaultKind.DOC, it) },
                         )
                         VaultKind.NOTE -> groupedItems(
@@ -731,6 +741,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.docGroupedItems(
     docs: List<DocumentEntry>,
     view: DocumentView,
     favourites: Set<String>,
+    selected: String?,
+    onSelect: (String?) -> Unit,
     onOpen: (Long) -> Unit,
 ) {
     val keyOf: (DocumentEntry) -> String = when (view) {
@@ -739,32 +751,58 @@ private fun androidx.compose.foundation.lazy.LazyListScope.docGroupedItems(
     }
     val groups = docs.groupBy(keyOf).toSortedMap(String.CASE_INSENSITIVE_ORDER)
     val orderedKeys = groups.keys.sortedWith(compareBy { it == DOC_NO_PERSON })
-    orderedKeys.forEach { key ->
-        val groupDocs = groups.getValue(key)
-        item(key = "dochdr_${view.name}_$key") {
+    val open = selected?.takeIf { groups.containsKey(it) }
+    if (open == null) {
+        // Level 1: names with document counts. Tap opens that group's documents.
+        item(key = "doclist_${view.name}") {
             Spacer(Modifier.height(16.dp))
-            LetterHeader("$key · ${groupDocs.size}")
-            Spacer(Modifier.height(4.dp))
-        }
-        item(key = "doccard_${view.name}_$key") {
             ListCard {
-                groupDocs.forEachIndexed { index, d ->
+                orderedKeys.forEachIndexed { index, key ->
                     if (index > 0) RowDivider()
+                    val n = groups.getValue(key).size
                     ItemRow(
-                        onClick = { onOpen(d.id) },
-                        leading = { IconTile(Icons.Filled.Description) },
-                        title = { RowTitle(d.name) },
-                        subtitle = {
-                            val parts = buildList {
-                                add(DocumentCategories.groupKey(d.category))
-                                if (d.personName.isNotBlank()) add(d.personName)
-                                add(formatDocSize(d.sizeBytes))
-                            }
-                            RowSubtitle(parts.joinToString(" · "), mono = false)
-                        },
-                        trailing = { FavStar(favourites, "DOC", d.id); RowChevron() },
+                        onClick = { onSelect(key) },
+                        leading = { IconTile(if (view == DocumentView.BY_PERSON) Icons.Filled.Person else Icons.Filled.Description) },
+                        title = { RowTitle(key) },
+                        subtitle = { RowSubtitle(if (n == 1) "1 document" else "$n documents", mono = false) },
+                        trailing = { RowChevron() },
                     )
                 }
+            }
+        }
+        return
+    }
+    val groupDocs = groups.getValue(open)
+    item(key = "dochdr_${view.name}_$open") {
+        Spacer(Modifier.height(12.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.clickable { onSelect(null) }.padding(vertical = 8.dp),
+        ) {
+            Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Back to ${view.label.lowercase()} list", tint = ink())
+            Spacer(Modifier.width(4.dp))
+            Text("$open · ${groupDocs.size}", style = MaterialTheme.typography.titleMedium, color = ink())
+        }
+        Spacer(Modifier.height(4.dp))
+    }
+    item(key = "doccard_${view.name}_$open") {
+        ListCard {
+            groupDocs.forEachIndexed { index, d ->
+                if (index > 0) RowDivider()
+                ItemRow(
+                    onClick = { onOpen(d.id) },
+                    leading = { IconTile(Icons.Filled.Description) },
+                    title = { RowTitle(d.name) },
+                    subtitle = {
+                        val parts = buildList {
+                            add(DocumentCategories.groupKey(d.category))
+                            if (d.personName.isNotBlank()) add(d.personName)
+                            add(formatDocSize(d.sizeBytes))
+                        }
+                        RowSubtitle(parts.joinToString(" · "), mono = false)
+                    },
+                    trailing = { FavStar(favourites, "DOC", d.id); RowChevron() },
+                )
             }
         }
     }

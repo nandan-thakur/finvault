@@ -1066,18 +1066,12 @@ fun CardArtThumb(
                 .clip(RoundedCornerShape(2.dp))
                 .background(Color.White.copy(alpha = 0.35f)),
         )
-        AutoShrinkText(
-            networkLabel.uppercase(),
+        NetworkLogo(
+            networkLabel,
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(start = 6.dp, bottom = 4.dp),
-            style = TextStyle(
-                fontFamily = FinMonoFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 8.sp,
-            ),
-            color = Color.White,
-            minSize = 5.sp,
+                .padding(start = 5.dp, bottom = 5.dp),
+            height = 16.dp,
         )
     }
 }
@@ -1106,16 +1100,7 @@ fun CardArtLarge(
     ) {
         Row(verticalAlignment = Alignment.Top) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    networkLabel.uppercase(),
-                    style = TextStyle(
-                        fontFamily = FinMonoFamily,
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp,
-                        letterSpacing = 2.sp,
-                    ),
-                    color = Color.White,
-                )
+                NetworkLogo(networkLabel, height = 28.dp)
                 if (!bank.isNullOrBlank()) {
                     Spacer(Modifier.height(2.dp))
                     Text(

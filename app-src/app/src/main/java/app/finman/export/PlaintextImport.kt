@@ -52,7 +52,7 @@ fun planGenericImport(
     now: Long,
 ): ImportPlan {
     val seenLogins = existing.logins.map { Triple(it.title, it.username, it.url) }.toMutableSet()
-    val seenNotes = existing.notes.map { it.title to it.body }.toMutableSet()
+    val seenNotes = existing.notes.map { it.title to app.finman.data.NoteBlocks.plain(it.body) }.toMutableSet()
     val seenCards = existing.cards.map { it.number }.toMutableSet()
     val seenBanks = existing.banks.map { it.accountNumber }.toMutableSet()
     val seenIds = existing.ids.map { it.idType to it.idNumber }.toMutableSet()

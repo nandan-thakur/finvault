@@ -122,24 +122,15 @@ private fun DetailActions(
     }
 }
 
-/** Runs [block] after Android device-credential auth: enrolled fingerprint, falling back to the phone's screen lock. Never the FinVault PIN. */
+/** Runs [block] directly: the app is already unlocked, so no extra credential prompt. */
 private fun withRevealAuth(
     context: android.content.Context,
     title: String,
     block: () -> Unit,
 ) {
-    val activity = context as? FragmentActivity
-    if (activity == null) {
-        block()
-        return
-    }
-    BiometricHelper.authenticate(
-        activity = activity,
-        title = title,
-        subtitle = "Fingerprint or your phone's screen lock (never your FinVault PIN)",
-        onSuccess = block,
-        onError = { },
-    )
+    // The app is already unlocked when this screen is open, so reveal and copy
+    // do not prompt again. The app lock itself is unchanged.
+    block()
 }
 
 /** Detail row with a label, a value, and a copy action (no secret). */
@@ -177,6 +168,7 @@ private fun SecretRow(
     masked: String,
     copyLabel: String = label,
     sharedRevealed: Boolean? = null,
+    emptyLabel: String? = null,
 ) {
     val context = LocalContext.current
     var ownRevealed by remember(secret) { mutableStateOf(false) }
@@ -189,7 +181,7 @@ private fun SecretRow(
             if (revealed) {
                 // The actual secret: allowed to wrap so it stays readable.
                 Text(
-                    secret,
+                    if (secret.isEmpty() && emptyLabel != null) emptyLabel else secret,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = app.finman.ui.theme.FinMonoFamily,
                     ),
@@ -355,11 +347,6 @@ fun CardDetailScreenFresh(
             expires = "%02d/%02d".format(card.expiryMonth, card.expiryYear % 100),
             bank = cardBank(card).takeIf { it.isNotBlank() },
         )
-        Spacer(Modifier.height(16.dp))
-        InfoPill(
-            icon = Icons.Filled.Fingerprint,
-            text = "Number and CVV start hidden on each card. PIN reveal and copying still require your fingerprint or phone screen lock.",
-        )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Details", action = {
             IconButton(onClick = { detailsRevealed = !detailsRevealed }) {
@@ -380,10 +367,10 @@ fun CardDetailScreenFresh(
                 sharedRevealed = detailsRevealed,
             )
             RowDivider()
-            SecretRow(label = "CVV", secret = card.cvv, masked = "•••", sharedRevealed = detailsRevealed)
+            SecretRow(label = "CVV", secret = card.cvv, masked = "•••", sharedRevealed = detailsRevealed, emptyLabel = "Not saved")
             if (card.pin.isNotEmpty()) {
                 RowDivider()
-                SecretRow(label = "Card PIN", secret = card.pin, masked = "••••")
+                SecretRow(label = "Card PIN", secret = card.pin, masked = "••••", sharedRevealed = detailsRevealed)
             }
             RowDivider()
             CopyRow(
@@ -476,7 +463,7 @@ fun PasswordDetailScreenFresh(
         Spacer(Modifier.height(20.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "Password is masked. Reveal or copy after fingerprint or your phone's screen lock.",
+            text = "Password is masked. Tap the eye to reveal it.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Credentials")
@@ -609,7 +596,7 @@ fun IdDetailScreenFresh(
         Spacer(Modifier.height(20.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "The ID number stays hidden until you reveal it with your fingerprint or your phone's screen lock.",
+            text = "The ID number stays hidden until you tap the eye.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Details")
@@ -713,17 +700,26 @@ fun NoteDetailScreenFresh(
         Spacer(Modifier.height(8.dp))
         ScreenHeader(title = entry.title)
         Spacer(Modifier.height(16.dp))
+        val blocks = app.finman.data.NoteBlocks.decode(entry.body)
         ListCard {
-            ItemRow(
-                onClick = null,
-                title = {
-                    Text(entry.body, style = MaterialTheme.typography.bodyLarge, color = ink())
-                },
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        EmeraldTextAction("Copy note") {
-            Clipboard.copy(context, "Note", entry.body)
+            blocks.forEachIndexed { index, text ->
+                if (index > 0) RowDivider()
+                ItemRow(
+                    onClick = null,
+                    title = {
+                        Text(text, style = MaterialTheme.typography.bodyLarge, color = ink())
+                    },
+                    trailing = {
+                        IconButton(onClick = { Clipboard.copy(context, "Note", text) }) {
+                            Icon(
+                                Icons.Filled.ContentCopy,
+                                contentDescription = if (blocks.size > 1) "Copy note part ${index + 1}" else "Copy note",
+                                tint = ink(),
+                            )
+                        }
+                    },
+                )
+            }
         }
         Spacer(Modifier.height(20.dp))
         DangerActionRow("Delete note") { showDelete = true }
@@ -1050,7 +1046,7 @@ fun BankDetailScreenFresh(
         Spacer(Modifier.height(20.dp))
         InfoPill(
             icon = Icons.Filled.Fingerprint,
-            text = "The account number and net-banking password stay hidden until you reveal them with your fingerprint or your phone's screen lock.",
+            text = "The account number and net-banking password stay hidden until you tap the eye.",
         )
         Spacer(Modifier.height(20.dp))
         SectionTitle("Account")
