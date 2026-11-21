@@ -962,6 +962,7 @@ fun BankEditScreenFresh(
             },
             placeholder = "Password",
             mono = true,
+            secret = true,
         )
         Spacer(Modifier.height(16.dp))
 
