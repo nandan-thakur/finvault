@@ -455,3 +455,12 @@ older draft assets retained. Actual vivo launcher sizing/upgrade acceptance
 remains for device testing; emulator callback test binds no launcher host.
 Four of the latest max-five approved dispatches consumed, one remains unused.
 No main merge or final release publication.
+
+
+## Main merge requested,22Nov09:41 IST
+
+User explicitly requested merging the v0.3.8 candidate to main before their
+device testing. Fast-forward main from e83e263; app code remains exactly the
+ce2e213 source validated in green run44981418285. Subsequent changes are docs
+only. Private draft/signing identity unchanged, no extra Actions dispatch and
+no final release publication. Phone acceptance remains pending.

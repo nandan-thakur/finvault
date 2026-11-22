@@ -19,12 +19,13 @@ Previously known as FinMan — renamed to FinVault in November 2026.
 - **Lock** — fingerprint-first, with a PIN fallback.
 - **Backup** — encrypted file export and optional Google Drive backup (Argon2id passphrase).
 
-## Home-screen shortcuts (v0.3.6 source, validation pending)
+## Home-screen shortcuts (v0.3.8)
 
 One horizontal widget ships inside FinVault, no second app. Default actions:
 Cards, Add note, Documents. Each widget has three independently editable slots;
-tap its settings icon to change them. Only action labels appear on the home
-screen. A locked vault must be unlocked before opening a category or note form.
+change them in Settings > Home-screen widgets. The strip shows action icons,
+not vault contents, with no title or settings gear. A locked vault must be
+unlocked before opening a category or note form.
 
 Website login autofill now requires an exact saved hostname. Add the precise
 login URL to an entry if a website no longer matches. Title-only and sibling-domain

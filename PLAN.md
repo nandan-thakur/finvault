@@ -1,7 +1,7 @@
 # FinVault pending work
 
-Updated 22 November 2026. Current accepted main: v0.3.5 / versionCode 8.
-Feature branch: widgets + review safety fixes, v0.3.8 / versionCode 11.
+Updated 22 November 2026. Main: v0.3.8 / versionCode 11, merged on user request.
+Widgets + review safety fixes are awaiting user device testing, not device-accepted.
 
 ## Current candidate, awaiting device acceptance
 
