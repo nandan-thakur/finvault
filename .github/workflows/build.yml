@@ -19,9 +19,23 @@ on:
         options:
           - full
           - screenshots
+          - runtime
+      artifact_run_id:
+        description: 'runtime only: completed source run with a successful build job'
+        type: string
+        required: false
+      artifact_source_sha:
+        description: 'runtime only: exact full source SHA of the APK artifacts'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   build:
+    if: ${{ inputs.suite != 'runtime' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -147,7 +161,7 @@ jobs:
   # run spent ~7 min rebuilding inside this job, then hung silently for
   # 26 min. Install and instrumentation are individually bounded now.
   instrumented-test:
-    if: ${{ inputs.suite != 'screenshots' }}
+    if: ${{ !cancelled() && inputs.suite != 'screenshots' && (inputs.suite == 'runtime' || needs.build.result == 'success') }}
     needs: build
     # Pinned: ubuntu-latest (26.04) has no KVM for the emulator, which
     # forces -accel off and the AVD never finishes booting (adb exit 224).
@@ -164,10 +178,20 @@ jobs:
       - name: Checkout (for the instrument script)
         uses: actions/checkout@v4
 
+      - name: Verify original artifact source for runtime-only validation
+        if: ${{ inputs.suite == 'runtime' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ARTIFACT_RUN_ID: ${{ inputs.artifact_run_id }}
+          ARTIFACT_SOURCE_SHA: ${{ inputs.artifact_source_sha }}
+        run: python3 scripts/ci-artifact-source.py
+
       - name: Download release APKs
         uses: actions/download-artifact@v4
         with:
           pattern: finvault-release*
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.suite == 'runtime' && inputs.artifact_run_id || github.run_id }}
           merge-multiple: true
           path: apk
 
@@ -194,5 +218,6 @@ jobs:
           name: finvault-emulator-logcat
           path: |
             logcat.txt
+            emulator-startup-logcat.txt
             widget-diagnostics/
           if-no-files-found: ignore

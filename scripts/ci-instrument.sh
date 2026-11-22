@@ -39,8 +39,22 @@ keytool -genkeypair -keystore ci-test.keystore -storepass android \
 timeout 120 adb install -r "$APP_APK"
 timeout 120 adb install -r "$TEST_APK"
 
+# Preserve boot/package-install evidence before clearing the live capture.
+adb logcat -d > "$GITHUB_WORKSPACE/emulator-startup-logcat.txt"
 adb logcat -c
 (adb logcat -v threadtime > "$GITHUB_WORKSPACE/logcat.txt" 2>&1 &)
+
+# A launcher ANR covered every UI assertion in run44992915835. Settle boot
+# broadcasts, use the locally inspected360x800dp viewport, and put Settings
+# in front before stopping ONLY the unused emulator launcher. Never suppress
+# FinVault ANRs, skip UI assertions, or restart instrumentation automatically.
+timeout 45 adb shell am wait-for-broadcast-idle
+adb shell wm size 720x1600
+adb shell wm density 320
+timeout 45 adb shell am start -W -a android.settings.SETTINGS
+adb shell am force-stop com.android.launcher3
+adb shell input keyevent KEYCODE_WAKEUP
+timeout 45 adb shell am wait-for-broadcast-idle
 
 code=0
 timeout 300 adb shell am instrument -w -r \

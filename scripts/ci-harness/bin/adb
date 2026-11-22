@@ -5,7 +5,7 @@
 #   MOCK_INSTRUMENT_CODE=n    -> instrument exit code (default 0)
 echo "MOCK-ADB: $*" >> "$GITHUB_WORKSPACE/adb-calls.log"
 case "$1 $2" in
-  "logcat -c") exit 0 ;;
+  "logcat -c"|"logcat -d") exit 0 ;;
   "logcat -v") echo "11-21 03:00:00.000 1000 1000 I mock: logcat captured"; exit 0 ;;
   "install -r")
     f="$3"
@@ -14,7 +14,13 @@ case "$1 $2" in
     head -c 2 "$f" | grep -q PK || { echo "mock adb: $f not an apk/zip"; exit 1; }
     echo "Success"; exit 0 ;;
   "shell am")
-    [ -n "$MOCK_INSTRUMENT_OUT" ] && cat "$MOCK_INSTRUMENT_OUT"
-    exit "${MOCK_INSTRUMENT_CODE:-0}" ;;
+    case "$3" in
+      instrument)
+        [ -n "$MOCK_INSTRUMENT_OUT" ] && cat "$MOCK_INSTRUMENT_OUT"
+        exit "${MOCK_INSTRUMENT_CODE:-0}" ;;
+      wait-for-broadcast-idle|start|force-stop) exit 0 ;;
+      *) echo "mock adb: unhandled activity command" >&2; exit 2 ;;
+    esac ;;
+  "shell wm"|"shell input") exit 0 ;;
   *) echo "mock adb: unhandled: $*" >&2; exit 2 ;;
 esac

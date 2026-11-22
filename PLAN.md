@@ -13,7 +13,10 @@ versionCode 12 hardening candidate is separate and not device-accepted.
 - Test actual Chrome/native-app/IME autofill and save/refill on the phone, plus
   widget add/configure/resize and signed in-place upgrade. Never require uninstall.
 - Five new manual Actions runs approved at 11:28 IST for this batch; none consumed
-  as of this source checkpoint. No automatic retry after a failure.
+  at the original source checkpoint. Run44992915835 used one: build/unit gates
+  passed; a launcher ANR blocked7 UI cases. Nine native cases passed. The user
+  clarified at12:07 IST that the five-run budget includes retries, without
+  repeated permission asks.
 - Device acceptance before merge. No automatic release publication or audience change.
 
 ## Follow-up hardening and product work
