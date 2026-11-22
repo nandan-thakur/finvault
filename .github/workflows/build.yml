@@ -74,6 +74,8 @@ jobs:
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
       # Shared contract rejects missing classes, failures, errors and skipped tests.
+      - name: Verify validation-gate negative fixtures
+        run: python3 ../scripts/test-ci-verify.py
       - name: Verify screenshots and exact test completions
         run: python3 ../scripts/ci-verify.py unit app/build/test-results/testReleaseUnitTest app/build/outputs/roborazzi
 

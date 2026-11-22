@@ -29,8 +29,23 @@ unlocked before opening a category or note form.
 
 Website login autofill now requires an exact saved hostname. Add the precise
 login URL to an entry if a website no longer matches. Title-only and sibling-domain
-matching are intentionally no longer used for websites. Native-app matching is
-unchanged and remains a separate hardening item.
+matching are intentionally no longer used for websites. Native-app suggestions remain heuristic; they are not proof of app ownership.
+
+## Hardening candidate (v0.3.9, not yet accepted)
+
+Unknown app/site-to-item autofill pairings ask for explicit approval before sending
+secret values. The screen identifies the requesting package and reported website.
+Fill once, or remember this exact item, app signer and website. This is local
+consent, not independently verified website ownership. Forget saved pairings in
+Settings > Autofill. Merchant card suggestions and unlocked in-app reveal/copy
+behavior are preserved.
+
+Backup operations use separate staging and shared operation exclusion. Export
+keeps live Room open while making a SQLCipher snapshot. Restore pauses the vault
+screen before file replacement and returns through the lock screen. Legacy FMB1
+remains installation-bound and now validates the staged database and referenced
+documents before replacing anything. These native paths require runtime validation
+and phone acceptance before this candidate is treated as ready.
 
 ## Build
 

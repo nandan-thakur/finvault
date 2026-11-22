@@ -77,6 +77,8 @@ object FileVault {
      * file when done (see [wipeCache]); [wipeCache] removes whole subdirs.
      */
     fun decryptToCache(context: Context, storedName: String, displayName: String): File {
+        val epoch = app.finman.backup.VaultRestoreGate.epoch
+        check(!app.finman.backup.VaultRestoreGate.busy) { "Vault restore is in progress. Try again shortly." }
         val blob = File(docsDir(context), storedName)
         val dirName = "finman_view_" +
             storedName.removeSuffix(".enc").replace(Regex("[^A-Za-z0-9._-]"), "_") +
@@ -97,6 +99,9 @@ object FileVault {
                 CipherInputStream(fis, cipher).use { cis ->
                     tmp.outputStream().use { out -> cis.copyTo(out) }
                 }
+            }
+            check(epoch == app.finman.backup.VaultRestoreGate.epoch && !app.finman.backup.VaultRestoreGate.busy) {
+                "The vault changed while opening this document. Try again."
             }
         } catch (failure: Throwable) {
             dir.deleteRecursively()

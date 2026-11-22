@@ -674,6 +674,7 @@ class MainActivity : FragmentActivity() {
                                         if (isUpdate) {
                                             val existing = dao.getPassword(req.updateEntryId)
                                             if (existing != null) {
+                                                if (!app.finman.autofill.AutofillSaveRequests.canUpdate(this@MainActivity, req.source, existing)) return@runBlocking false
                                                 dao.updatePassword(
                                                     existing.copy(
                                                         password = req.password,

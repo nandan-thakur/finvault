@@ -29,11 +29,15 @@ internal object AutofillApprovals {
         val contents: String, val dataset: Dataset, val expires: Long,
         val epoch: Long = app.finman.backup.VaultRestoreGate.epoch)
     private val requests = ConcurrentHashMap<String, Request>()
-    fun sender(context: Context, request: Request): android.content.IntentSender {
+    fun put(request: Request): String {
         requests.entries.removeIf { it.value.expires <= SystemClock.elapsedRealtime() }
         if (requests.size >= 1024) requests.entries.minByOrNull { it.value.expires }?.key?.let(requests::remove)
         val token = UUID.randomUUID().toString()
         requests[token] = request
+        return token
+    }
+    fun sender(context: Context, request: Request): android.content.IntentSender {
+        val token = put(request)
         val intent = Intent(context, AutofillApprovalActivity::class.java)
             .setData(Uri.parse("finvault://autofill-approval/$token"))
         return PendingIntent.getActivity(context, 0, intent,

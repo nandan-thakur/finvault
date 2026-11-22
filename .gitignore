@@ -17,3 +17,7 @@ app-src/.kotlin/
 
 # Python verification helpers
 __pycache__/
+
+# Local emulator-wrapper fixtures and scratch artifacts
+scripts/ci-harness/work/
+scripts/ci-harness/pristine/

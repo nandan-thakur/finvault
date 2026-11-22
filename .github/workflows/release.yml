@@ -28,6 +28,8 @@ jobs:
         run: sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
       - name: Run release unit and screenshot validation
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
+      - name: Verify validation-gate negative fixtures
+        run: python3 ../scripts/test-ci-verify.py
       - name: Verify shared validation contract
         run: python3 ../scripts/ci-verify.py unit app/build/test-results/testReleaseUnitTest app/build/outputs/roborazzi
       - name: Build release APK (unsigned when no signing env is set)

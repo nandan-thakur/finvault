@@ -95,7 +95,8 @@ class FinManAutofillService : AutofillService() {
         callback: FillCallback,
     ) {
         try {
-            handleFillRequest(request, callback)
+            val handled = app.finman.backup.BackupOperations.ifIdle { handleFillRequest(request, callback) }
+            if (!handled) callback.onFailure("Vault backup or restore is in progress. Try again shortly.")
         } catch (e: Exception) {
             // Never crash the system autofill flow; just decline.
             runCatching { callback.onFailure("FinVault autofill error") }
@@ -244,6 +245,11 @@ class FinManAutofillService : AutofillService() {
      * no prompt, and no SaveInfo is attached in the first place.
      */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
+        val handled = app.finman.backup.BackupOperations.ifIdle { handleSaveRequest(request, callback) }
+        if (!handled) callback.onFailure("Vault backup or restore is in progress. Try again shortly.")
+    }
+
+    private fun handleSaveRequest(request: SaveRequest, callback: SaveCallback) {
         try {
             if (app.finman.backup.VaultRestoreGate.busy) return callback.onFailure("Vault restore is in progress")
             if (!AutofillSession.isSavePromptEnabled(applicationContext)) {
@@ -296,11 +302,12 @@ class FinManAutofillService : AutofillService() {
             }
             // Same username for this site/app, different password: offer an
             // update of that entry instead of a duplicate.
-            val updateId = entries.firstOrNull {
+            val update = entries.firstOrNull {
                 it.username == username && it.password != password && sameSite(it) &&
                     AutofillTrust.approved(applicationContext, origin, "login:${it.id}:${it.createdAt}:${it.url}")
-            }?.id ?: -1L
-            val token = AutofillSaveRequests.put(AutofillSaveRequests.Request(title, username, password, domain, updateId, origin))
+            }
+            val token = AutofillSaveRequests.put(AutofillSaveRequests.Request(title, username, password, domain, update?.id ?: -1L, origin,
+                updateScope = update?.let { "login:${it.id}:${it.createdAt}:${it.url}" }))
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 data = android.net.Uri.parse("finvault://autofill-save/$token")

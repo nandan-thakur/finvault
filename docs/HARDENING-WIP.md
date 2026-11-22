@@ -4,9 +4,9 @@ Local branch only. Not a release candidate and not merged.
 
 ## Verified locally
 - Release production, unit-test and Android-test sources compile.
-- 152 release JVM cases, zero failures, errors or skipped cases.
+- 153 release JVM cases, zero failures, errors or skipped cases.
 - Shared gate verifies 44 required screenshot PNGs.
-- Nine host-only gate fixtures pass, including skipped/missing/duplicate/crashed completion rejection.
+- Nine host-only gate fixtures and ten shell-wrapper cases pass, including skipped/missing/duplicate/crashed completion rejection.
 - Autofill confirmation at normal and 1.3x font scale and restore maintenance rendered and inspected.
 
 ## Changes
@@ -22,8 +22,8 @@ Local branch only. Not a release candidate and not merged.
 - Execute minified native SQLCipher snapshot/legacy/live-UI restore tests. Source compilation and JVM mocks do not prove these paths.
 - Add/execute native autofill approval and save/refill coverage; check actual requester visibility on Android and auth-result handling.
 - Review remaining lifetime races and all background Room/document consumers. Query draining is not a broad concurrency proof.
-- Check original shell harness and fixtures after replacing instrumentation verifier.
+- Native runtime suite now has 16 cases, including consent-result and PIN-confirmed save-handoff tests. Chrome/IME end-to-end remains a phone check.
 - Finish bounded import inputs and non-destructive missing-document repair if included in this batch. Owner linkage/repair and retention policy remain unresolved. No documents are silently dropped.
-- Assign next version only when candidate scope and runtime evidence are ready. Preserve signing identity and private audience.
+- Candidate version is 0.3.9 / code 12. Preserve signing identity and private audience.
 
 Five additional manual Actions runs were approved at 11:28 IST for this batch. Zero consumed at this checkpoint. Ask again after a failed run before another attempt. No merge or publication permission.

@@ -1,31 +1,34 @@
 # FinVault pending work
 
-Updated 22 November 2026. Main: v0.3.8 / versionCode 11, merged on user request.
-Widgets + review safety fixes are awaiting user device testing, not device-accepted.
+Updated 22 November 2026. Main remains v0.3.8 / versionCode 11. The v0.3.9 /
+versionCode 12 hardening candidate is separate and not device-accepted.
 
-## Current candidate, awaiting device acceptance
+## Current hardening candidate
 
-- Full minified gate passed in run44981418285 on ce2e213:131 JVM tests,
-  all41 required PNGs and11 Android cases. Signed v0.3.8 is in the existing
-  private draft, original certificate verified, older candidates retained.
-- One further dispatch remains under the latest max-five approval. Do not
-  start an extra run without a concrete need; no automatic runs/retries.
-- Check actual launcher add/configure/reconfigure/cancel and resizing on vivo.
-- Verify in-place signed upgrade using the existing certificate; do not uninstall.
-- User device acceptance before any merge to main. No automatic release publication.
+- Run full minified Android validation after local preflight: 153 release JVM
+  cases, 44 required PNGs, nine verifier fixtures and ten shell-wrapper cases pass.
+  Sixteen native tests compile but have not yet executed for this candidate.
+- Verify SQLCipher snapshot export with visible Room UI, paired restore/PIN return,
+  legacy same-installation validation, native autofill consent results and save UI.
+- Test actual Chrome/native-app/IME autofill and save/refill on the phone, plus
+  widget add/configure/resize and signed in-place upgrade. Never require uninstall.
+- Five new manual Actions runs approved at 11:28 IST for this batch; none consumed
+  as of this source checkpoint. No automatic retry after a failure.
+- Device acceptance before merge. No automatic release publication or audience change.
 
 ## Follow-up hardening and product work
 
-- Generic import catches failures and rolls back rows/removes newly returned blobs;
-  abrupt process death can still leave unused encrypted blobs. Add a durable import
-  journal and safe unreferenced-file cleanup, never delete referenced documents.
-- Native-app autofill matching is still heuristic. Add verified package/site association
-  rather than treating title/package-name tokens as identity evidence.
-- Legacy FMB1 restore still uses its older DB-only path and installation-bound keys.
-  Prefer fresh FMB2 backups; qualify legacy recovery and failure-path tests.
-- PIN cooldown is persisted, but is an app-level gate, not a hardware-enforced retry
-  counter. System clock manipulation/root-level access is outside this protection.
+- Add non-destructive missing-document diagnosis/relink/restore flow. Do not make
+  an incomplete backup look complete by silently skipping files.
+- Bound picked import inputs before whole-file allocation, including password-manager
+  ZIP expansion, and cover BOM-bearing nested exports.
+- Preserve document owner links in generic roundtrip; offer explicit dangling-link
+  repair. No cascade deletion or recovery-copy removal without an agreed policy.
+- Generic import process death can still leave unused encrypted blobs. Add a durable
+  journal and safe cleanup that never deletes referenced documents.
+- Consider verified package/site association beyond explicit local autofill consent.
+  Package/title matching is only a suggestion heuristic.
+- Measure R8 keep-rule and list performance before changing behavior.
 - Reproduce pinned-list staleness before changing reactive state.
-- Measure R8 keep-rule size/optimization trade-offs before narrowing library rules.
-- Optional Drive OAuth setup and real SAF folder/auto-backup device checks.
+- Optional Drive OAuth setup and real SAF folder/scheduled-backup phone checks.
 - Public distribution / Play Store remains undecided. Keep repository and drafts private.

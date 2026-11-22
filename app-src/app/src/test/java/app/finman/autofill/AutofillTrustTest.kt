@@ -92,6 +92,19 @@ class AutofillTrustTest {
         assertFalse(AutofillSaveRequests.valid(context, payload.copy(expires = 0)))
         assertFalse(AutofillSaveRequests.valid(context, payload.copy(epoch = -1)))
     }
+    @Test fun updateNeedsOriginalItemScopeAndStillPresentApproval() {
+        val origin = installRequester()
+        val entry = app.finman.data.PasswordEntry(id = 7, title = "Synthetic", username = "synthetic", password = "old-test-only", url = "shop.example", createdAt = 123)
+        val scope = "login:7:123:shop.example"
+        val request = AutofillSaveRequests.Request("Synthetic", "synthetic", "new-test-only", "shop.example", 7, origin, updateScope = scope)
+        assertFalse(AutofillSaveRequests.canUpdate(context, request, entry))
+        AutofillTrust.approve(context, origin, scope)
+        assertTrue(AutofillSaveRequests.canUpdate(context, request, entry))
+        assertFalse(AutofillSaveRequests.canUpdate(context, request, entry.copy(createdAt = 124)))
+        assertFalse(AutofillSaveRequests.canUpdate(context, request, entry.copy(url = "changed.example")))
+        AutofillTrust.clear(context)
+        assertFalse(AutofillSaveRequests.canUpdate(context, request, entry))
+    }
     @Test fun unapprovedDatasetContainsNoValuesButApprovedPairCanFill() {
         val origin = installRequester()
         val id = View(context).autofillId

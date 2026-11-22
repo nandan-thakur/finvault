@@ -3,10 +3,12 @@
 # reactivecircus/android-emulator-runner invocation exactly: one line,
 # executed as sh -c from the workspace root, with mock adb on PATH and the
 # real JDK keytool + real Android SDK apksigner.
-cd "$(dirname "$0")"
 H="$(cd "$(dirname "$0")" && pwd)"
+cd "$H"
 W=$H/work
 PASS=0; FAIL=0
+JDK=${JAVA_HOME:-$HOME/jdk17}
+SDK=${ANDROID_HOME:-$HOME/android-sdk}
 
 mkdir -p "$W/scripts" "$H/pristine"
 cp "$H/../ci-instrument.sh" "$W/scripts/ci-instrument.sh"
@@ -23,8 +25,8 @@ run_case() { # name expected_code expected_substring [env...]
   reset_work "${RESET_MODE:-apk}"
   local out rc
   out=$(cd "$W" && env "$@" \
-        PATH="$H/bin:$HOME/jdk17/bin:/usr/bin:/bin" \
-        JAVA_HOME="$HOME/jdk17" \
+        PATH="$H/bin:$JDK/bin:/usr/local/bin:/usr/bin:/bin" \
+        JAVA_HOME="$JDK" \
         GITHUB_WORKSPACE="$W" \
         sh -c 'sh scripts/ci-instrument.sh' 2>&1)
   rc=$?
@@ -37,12 +39,12 @@ run_case() { # name expected_code expected_substring [env...]
     echo "$out" | tail -8; FAIL=$((FAIL+1)); fi
 }
 
-export ANDROID_HOME="$HOME/android-sdk"
+export ANDROID_HOME="$SDK"
 RESET_MODE=apk   run_case pass 0 "instrumentation gates passed" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out
 RESET_MODE=apk   run_case fail-status 1 "failing, skipped or errored instrumented test" MOCK_INSTRUMENT_OUT=$H/fixtures/fail-status.out
 RESET_MODE=apk   run_case missing-class 1 "instrumented names/count mismatch" MOCK_INSTRUMENT_OUT=$H/fixtures/missing-class.out
-RESET_MODE=apk   run_case crash 1 "no instrumentation success marker" MOCK_INSTRUMENT_OUT=$H/fixtures/crash.out
-RESET_MODE=apk   run_case zero-tests 1 "instrumented names/count mismatch" MOCK_INSTRUMENT_OUT=$H/fixtures/zero-tests.out
+RESET_MODE=apk   run_case crash 1 "process crash or shortMsg" MOCK_INSTRUMENT_OUT=$H/fixtures/crash.out
+RESET_MODE=apk   run_case zero-tests 1 "unnamed test completion" MOCK_INSTRUMENT_OUT=$H/fixtures/zero-tests.out
 RESET_MODE=apk   run_case instrument-exit 1 "." MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out MOCK_INSTRUMENT_CODE=1
 RESET_MODE=noapk run_case missing-apks 1 "expected APKs not found" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out
 RESET_MODE=apk   run_case install-fail 1 "injected install failure" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out MOCK_ADB_INSTALL_FAIL=1
