@@ -46,6 +46,8 @@ internal object AutofillApprovals {
     fun get(token: String): Request? = requests[token]?.takeIf {
         it.expires > SystemClock.elapsedRealtime() && it.epoch == app.finman.backup.VaultRestoreGate.epoch
     }
+    fun consume(token: String, expected: Request): Boolean =
+        get(token) === expected && requests.remove(token, expected)
     fun remove(token: String) { requests.remove(token) }
 }
 
@@ -65,17 +67,26 @@ class AutofillApprovalActivity : ComponentActivity() {
                 var error by remember { mutableStateOf<String?>(null) }
                 AutofillApprovalScreen(request.label, request.origin.packageName, request.origin.host,
                     request.contents, error, onCancel = { finish() }) { remember ->
-                    val fresh = AutofillApprovals.get(key)
-                    val identity = AutofillTrust.origin(this, request.origin.packageName, request.origin.host)
-                    if (fresh !== request || identity != request.origin || !AutofillSession.isActive(this)) {
-                        error = "This request expired or the app changed. Return to the form and try again."
-                    } else {
-                        try {
-                            if (remember) AutofillTrust.approve(this, request.origin, request.item)
-                            setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, request.dataset))
-                            finish()
-                        } catch (_: Exception) { error = "Could not save approval. Use Fill once or try again." }
+                    val handled = app.finman.backup.BackupOperations.ifIdle {
+                        val fresh = AutofillApprovals.get(key)
+                        val identity = AutofillTrust.origin(this, request.origin.packageName, request.origin.host)
+                        if (fresh !== request || identity != request.origin || !AutofillSession.isActive(this)) {
+                            error = "This request expired or the app changed. Return to the form and try again."
+                        } else {
+                            try {
+                                if (remember) AutofillTrust.approve(this, request.origin, request.item)
+                                // Retire the payload before returning the result. Activity destruction
+                                // can happen later, so it is cleanup, not the one-use boundary.
+                                if (!AutofillApprovals.consume(key, request)) {
+                                    error = "This request expired. Return to the form and try again."
+                                } else {
+                                    setResult(RESULT_OK, Intent().putExtra(AutofillManager.EXTRA_AUTHENTICATION_RESULT, request.dataset))
+                                    finish()
+                                }
+                            } catch (_: Exception) { error = "Could not save approval. Use Fill once or try again." }
+                        }
                     }
+                    if (!handled) error = "Vault backup or restore is finishing. Try again shortly."
                 }
             }
         }

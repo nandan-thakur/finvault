@@ -1,10 +1,10 @@
 # Hardening checkpoint, 22 November 2026
 
-Local branch only. Not a release candidate and not merged.
+Hardening branch checkpoint. Not device-accepted and not merged.
 
 ## Verified locally
 - Release production, unit-test and Android-test sources compile.
-- 153 release JVM cases, zero failures, errors or skipped cases.
+- 154 release JVM cases, zero failures, errors or skipped cases.
 - Shared gate verifies 44 required screenshot PNGs.
 - Nine host-only gate fixtures and ten shell-wrapper cases pass, including skipped/missing/duplicate/crashed completion rejection.
 - Autofill confirmation at normal and 1.3x font scale and restore maintenance rendered and inspected.
@@ -20,10 +20,10 @@ Local branch only. Not a release candidate and not merged.
 
 ## Required before candidate delivery
 - Execute minified native SQLCipher snapshot/legacy/live-UI restore tests. Source compilation and JVM mocks do not prove these paths.
-- Add/execute native autofill approval and save/refill coverage; check actual requester visibility on Android and auth-result handling.
+- Native autofill approval and PIN-save coverage is implemented. Run2 passed save UI and both consent results, but failed late payload retirement. The consume-before-result fix has a154-case local regression pass; rerun unchanged native assertions.
 - Review remaining lifetime races and all background Room/document consumers. Query draining is not a broad concurrency proof.
 - Native runtime suite now has 16 cases, including consent-result and PIN-confirmed save-handoff tests. Chrome/IME end-to-end remains a phone check.
 - Finish bounded import inputs and non-destructive missing-document repair if included in this batch. Owner linkage/repair and retention policy remain unresolved. No documents are silently dropped.
 - Candidate version is 0.3.9 / code 12. Preserve signing identity and private audience.
 
-Five additional manual Actions runs were approved at 11:28 IST for this batch. Zero consumed at this checkpoint. Ask again after a failed run before another attempt. No merge or publication permission.
+Five additional manual Actions runs were approved at11:28 IST for this batch. Two consumed so far. The user clarified at12:07:57 IST that this budget includes retries without repeated permission asks. No merge or publication permission. Runtime-only run44994718645 passed14/16 native tests and exposed payload retirement after result delivery; the next app build consumes the handle before returning its Dataset result.

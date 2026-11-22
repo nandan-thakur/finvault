@@ -10,7 +10,7 @@
     "app.finman.MainActivitySmokeTest": 1,
     "app.finman.MigrationV11FixtureTest": 1,
     "app.finman.NordPassCardImportTest": 4,
-    "app.finman.autofill.AutofillTrustTest": 12,
+    "app.finman.autofill.AutofillTrustTest": 13,
     "app.finman.autofill.DomainMatchTest": 3,
     "app.finman.backup.AutoBackupWorkerTest": 7,
     "app.finman.backup.BackupContainerTest": 6,

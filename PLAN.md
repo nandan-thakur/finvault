@@ -5,18 +5,19 @@ versionCode 12 hardening candidate is separate and not device-accepted.
 
 ## Current hardening candidate
 
-- Run full minified Android validation after local preflight: 153 release JVM
+- Run full minified Android validation after local preflight: 154 release JVM
   cases, 44 required PNGs, nine verifier fixtures and ten shell-wrapper cases pass.
-  Sixteen native tests compile but have not yet executed for this candidate.
+  Runtime-only run44994718645 reached all screens:14/16 passed, including live-UI
+  restore/PIN return. Two cases found that approved payloads were retired only at
+  Activity destruction. Consume at confirmation, then rerun the unchanged assertions.
 - Verify SQLCipher snapshot export with visible Room UI, paired restore/PIN return,
   legacy same-installation validation, native autofill consent results and save UI.
 - Test actual Chrome/native-app/IME autofill and save/refill on the phone, plus
   widget add/configure/resize and signed in-place upgrade. Never require uninstall.
-- Five new manual Actions runs approved at 11:28 IST for this batch; none consumed
-  at the original source checkpoint. Run44992915835 used one: build/unit gates
-  passed; a launcher ANR blocked7 UI cases. Nine native cases passed. The user
-  clarified at12:07 IST that the five-run budget includes retries, without
-  repeated permission asks.
+- Five manual Actions runs approved for this batch, including retries. Two consumed:
+  run44992915835 passed build/JVM gates but launcher ANR blocked seven UI cases;
+  runtime-only run44994718645 passed14/16 and found approval-handle retirement timing.
+  The fix and154-case local regression are green; a fresh full build is next.
 - Device acceptance before merge. No automatic release publication or audience change.
 
 ## Follow-up hardening and product work

@@ -123,6 +123,18 @@ class AutofillTrustTest {
         val otherItem = service.buildCredentialDataset(context, "Synthetic", values, null, origin, "login:2", "password")!!
         assertTrue((valueField.get(otherItem) as List<*>).all { it == null })
     }
+    @Test fun approvalPayloadIsConsumedBeforeActivityDestruction() {
+        val origin = installRequester()
+        val presentation = android.widget.RemoteViews(context.packageName, android.R.layout.simple_list_item_1)
+        val dataset = android.service.autofill.Dataset.Builder(presentation)
+            .setValue(View(context).autofillId, android.view.autofill.AutofillValue.forText("synthetic-only")).build()
+        val request = AutofillApprovals.Request(origin, "synthetic-item", "Synthetic", "password", dataset, android.os.SystemClock.elapsedRealtime() + 120_000)
+        val token = AutofillApprovals.put(request)
+        assertSame(request, AutofillApprovals.get(token))
+        assertTrue(AutofillApprovals.consume(token, request))
+        assertNull(AutofillApprovals.get(token))
+        assertFalse(AutofillApprovals.consume(token, request))
+    }
     @Test fun maintenancePixels() {
         org.junit.Assume.assumeTrue(System.getProperty("roborazzi.test.record") == "true")
         compose.setContent { FinManTheme { app.finman.backup.RestoreMaintenanceScreen(app.finman.backup.VaultRestoreGate.State.Working, {}) } }
