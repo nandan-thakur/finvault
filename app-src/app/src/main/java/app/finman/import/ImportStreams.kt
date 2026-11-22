@@ -44,11 +44,22 @@ internal class ImportLimitException(message: String) : IllegalArgumentException(
 /** Counts compressed input without allocating a copy or trusting reported sizes. */
 internal class CappedImportStream(input: InputStream, private val cap: Long) : FilterInputStream(input) {
     private var seen = 0L
+    val bytesRead: Long get() = seen
     init { require(cap >= 0) }
     override fun read(): Int {
         val next = `in`.read()
         if (next >= 0 && ++seen > cap) throw ImportLimitException("This export is too large to import safely. Try a smaller export.")
         return next
+    }
+    override fun skip(count: Long): Long {
+        var skipped = 0L
+        val buffer = ByteArray(8192)
+        while (skipped < count) {
+            val countRead = read(buffer, 0, minOf(buffer.size.toLong(), count - skipped).toInt())
+            if (countRead < 0) break
+            if (countRead == 0) { if (read() < 0) break; skipped++ } else skipped += countRead
+        }
+        return skipped
     }
     override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
         if (length == 0) return 0

@@ -150,7 +150,10 @@ class MainActivity : FragmentActivity() {
         // Drop staging left by an interrupted backup export/restore (process
         // death, power loss) so transient plaintext never lingers in private
         // storage across launches.
-        val recoveryFailure = runCatching { app.finman.backup.BackupFiles.cleanupStaleStaging(this) }.exceptionOrNull()
+        val recoveryFailure = runCatching {
+            app.finman.export.EncryptedImportStage.cleanupAbandoned(cacheDir)
+            app.finman.backup.BackupFiles.cleanupStaleStaging(this)
+        }.exceptionOrNull()
         if (recoveryFailure != null) {
             ScreenshotPolicy.applyTo(this)
             setContent {

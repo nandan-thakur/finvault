@@ -95,6 +95,9 @@ interface DocumentDao {
     @Insert
     suspend fun insert(entry: DocumentEntry): Long
 
+    @Insert
+    fun insertBlocking(entry: DocumentEntry): Long
+
     @Update
     suspend fun update(entry: DocumentEntry)
 

@@ -81,6 +81,12 @@ class ImportResourceTest {
         try { source.read(); fail("expected compressed cap") } catch (_: ImportLimitException) { }
     }
 
+    @Test fun skippingCannotBypassCompressedByteCounter() {
+        val source = CappedImportStream(ByteArrayInputStream(ByteArray(100)), 5)
+        assertEquals(4L, source.skip(4))
+        try { source.skip(2); fail("expected compressed cap") } catch (_: ImportLimitException) { }
+    }
+
     @Test fun pickedTextIsBoundedBeforeParsing() {
         rejected(csv.toByteArray(), limits(metadata = 10), "too much text")
     }

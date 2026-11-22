@@ -45,6 +45,10 @@ interface VaultDao {
     @Insert
     suspend fun insertCard(entry: CardEntry): Long
 
+    /** Synchronous IO-thread import transaction, guarded against backup/restore. */
+    @Insert
+    fun insertCardBlocking(entry: CardEntry): Long
+
     @Update
     suspend fun updateCard(entry: CardEntry)
 
@@ -73,6 +77,10 @@ interface VaultDao {
 
     @Insert
     suspend fun insertPassword(entry: PasswordEntry): Long
+
+    /** Synchronous IO-thread import transaction, guarded against backup/restore. */
+    @Insert
+    fun insertPasswordBlocking(entry: PasswordEntry): Long
 
     @Update
     suspend fun updatePassword(entry: PasswordEntry)
@@ -104,6 +112,10 @@ interface VaultDao {
     @Insert
     suspend fun insertId(entry: IdEntry): Long
 
+    /** Synchronous IO-thread import transaction, guarded against backup/restore. */
+    @Insert
+    fun insertIdBlocking(entry: IdEntry): Long
+
     @Update
     suspend fun updateId(entry: IdEntry)
 
@@ -131,6 +143,10 @@ interface VaultDao {
 
     @Insert
     suspend fun insertNote(entry: SecureNoteEntry): Long
+
+    /** Synchronous IO-thread import transaction, guarded against backup/restore. */
+    @Insert
+    fun insertNoteBlocking(entry: SecureNoteEntry): Long
 
     @Update
     suspend fun updateNote(entry: SecureNoteEntry)
@@ -167,6 +183,10 @@ interface VaultDao {
 
     @Insert
     suspend fun insertBankAccount(entry: BankAccountEntry): Long
+
+    /** Synchronous IO-thread import transaction, guarded against backup/restore. */
+    @Insert
+    fun insertBankAccountBlocking(entry: BankAccountEntry): Long
 
     @Update
     suspend fun updateBankAccount(entry: BankAccountEntry)

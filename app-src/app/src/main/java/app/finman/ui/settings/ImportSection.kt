@@ -23,8 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import app.finman.export.GenericImportCommit
-import app.finman.export.ImportPlan
-import app.finman.export.planGenericImport
+import app.finman.export.PreparedGenericImport
+import androidx.compose.runtime.DisposableEffect
 import app.finman.import.PmImportDraft
 import app.finman.import.PmImportException
 import app.finman.import.commitPmImport
@@ -46,7 +46,8 @@ fun ImportSection() {
     val scope = rememberCoroutineScope()
     var working by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf<PmImportDraft?>(null) }
-    var fvDraft by remember { mutableStateOf<ImportPlan?>(null) }
+    var fvDraft by remember { mutableStateOf<PreparedGenericImport?>(null) }
+    DisposableEffect(Unit) { onDispose { fvDraft?.close() } }
     var error by remember { mutableStateOf<String?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
 
@@ -60,14 +61,13 @@ fun ImportSection() {
         result = null
         scope.launch(Dispatchers.IO) {
             try {
-                val (rows, blobs) = GenericImportCommit.parse(context, uri)
-                val plan = planGenericImport(
-                    rows = rows,
-                    blobs = blobs,
-                    existing = GenericImportCommit.existing(context),
-                    now = System.currentTimeMillis(),
-                )
-                withContext(Dispatchers.Main) { fvDraft = plan }
+                val prepared = GenericImportCommit.prepare(context, uri)
+                try {
+                    withContext(Dispatchers.Main) { fvDraft?.close(); fvDraft = prepared }
+                } catch (failure: Throwable) {
+                    prepared.close()
+                    throw failure
+                }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     error = "Couldn't read this file (${e.message ?: "unknown error"})."
@@ -138,9 +138,10 @@ fun ImportSection() {
         }
     }
 
-    fvDraft?.let { plan ->
+    fvDraft?.let { prepared ->
+        val plan = prepared.plan
         AlertDialog(
-            onDismissRequest = { if (!working) fvDraft = null },
+            onDismissRequest = { if (!working) { prepared.close(); fvDraft = null } },
             title = { Text("Import FinVault export?") },
             text = {
                 Column {
@@ -168,14 +169,17 @@ fun ImportSection() {
                         working = true
                         scope.launch(Dispatchers.IO) {
                             try {
-                                GenericImportCommit.apply(context, plan)
+                                GenericImportCommit.apply(context, prepared)
                                 withContext(Dispatchers.Main) {
+                                    prepared.close()
                                     fvDraft = null
                                     result = GenericImportCommit.summary(plan) +
                                         " Now delete the export file - it's unencrypted."
                                 }
                             } catch (e: Exception) {
+                                prepared.close()
                                 withContext(Dispatchers.Main) {
+                                    fvDraft = null
                                     error = "Import failed (${e.message ?: "unknown error"})."
                                 }
                             } finally {
@@ -187,7 +191,7 @@ fun ImportSection() {
                 ) { Text("Import") }
             },
             dismissButton = {
-                TextButton(onClick = { fvDraft = null }, enabled = !working) { Text("Cancel") }
+                TextButton(onClick = { prepared.close(); fvDraft = null }, enabled = !working) { Text("Cancel") }
             },
         )
     }

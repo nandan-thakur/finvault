@@ -4,6 +4,8 @@ import app.finman.data.DocumentEntry
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import app.finman.import.ExportReadLimits
+import app.finman.import.CappedImportStream
+import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -79,8 +81,16 @@ object PlaintextZip {
      * are user-scale (photos, PDFs), and the caps bound total memory.
      */
     fun readZip(input: InputStream): ReadResult {
+        val result = readZipWith(input) { _, source -> readAllCapped(source, MAX_ENTRY_BYTES) }
+        return ReadResult(result.first, result.second)
+    }
+
+    internal fun readZipStaged(input: InputStream, stage: EncryptedImportStage): Pair<List<GenericRow>, Map<String, ImportBlob>> =
+        readZipWith(input) { _, source -> stage.store(source) }
+
+    private fun <T> readZipWith(input: InputStream, store: (String, InputStream) -> T): Pair<List<GenericRow>, Map<String, T>> {
         var csvText: String? = null
-        val blobs = mutableMapOf<String, ByteArray>()
+        val blobs = mutableMapOf<String, T>()
         var total = 0L
         var entries = 0
         val zip = ZipInputStream(input)
@@ -101,9 +111,12 @@ object PlaintextZip {
                         val storedName = name.removePrefix(FILES_PREFIX)
                         require(VALID_DOC_NAME.matches(storedName)) { "The archive contains an unexpected file." }
                         require(!blobs.containsKey(storedName)) { "The archive contains duplicate document files." }
-                        val bytes = readAllCapped(zip, minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total))
-                        total += bytes.size
-                        blobs[storedName] = bytes
+                        val nonClosing = object : FilterInputStream(zip) { override fun close() {} }
+                        val bounded = CappedImportStream(nonClosing, minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total))
+                        blobs[storedName] = store(storedName, bounded)
+                        val buffer = ByteArray(16 * 1024)
+                        while (bounded.read(buffer) >= 0) { /* count any unread remainder */ }
+                        total += bounded.bytesRead
                     }
                     else -> require(false) { "The archive contains an unexpected file." }
                 }
@@ -114,7 +127,7 @@ object PlaintextZip {
             runCatching { zip.close() }
         }
         val text = csvText ?: throw IllegalArgumentException("Not a FinVault ZIP export (missing vault.csv).")
-        return ReadResult(parseGenericCsv(text), blobs)
+        return parseGenericCsv(text) to blobs
     }
 
     private fun readAllCapped(input: InputStream, cap: Long): ByteArray =

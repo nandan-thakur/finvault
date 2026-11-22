@@ -25,7 +25,8 @@ data class DocumentImport(
     val mimeType: String,
     val sizeBytes: Long,
     val createdAt: Long,
-    val blob: ByteArray,
+    val blob: ByteArray = byteArrayOf(),
+    val source: ImportBlob? = null,
 )
 
 data class ImportPlan(
@@ -50,6 +51,7 @@ fun planGenericImport(
     blobs: Map<String, ByteArray> = emptyMap(),
     existing: GenericExportData,
     now: Long,
+    sources: Map<String, ImportBlob> = emptyMap(),
 ): ImportPlan {
     val seenLogins = existing.logins.map { Triple(it.title, it.username, it.url) }.toMutableSet()
     val seenNotes = existing.notes.map { it.title to app.finman.data.NoteBlocks.plain(it.body) }.toMutableSet()
@@ -160,15 +162,17 @@ fun planGenericImport(
                 if (!seenDocs.add(key)) { dupes++; continue }
                 val fileName = row.col("file_name").removePrefix(PlaintextZip.FILES_PREFIX)
                 val blob = blobs[fileName]
-                if (blob == null) { noFile++; continue }
+                val source = sources[fileName]
+                if (blob == null && source == null) { noFile++; continue }
                 documents += DocumentImport(
                     name = row.col("name").ifBlank { "Imported document" },
                     category = row.col("category").ifBlank { "Other" },
                     personName = row.col("person_name"),
                     mimeType = row.col("mime_type").ifBlank { "*/*" },
-                    sizeBytes = row.epochOf("size_bytes").takeIf { it > 0 } ?: blob.size.toLong(),
+                    sizeBytes = row.epochOf("size_bytes").takeIf { it > 0 } ?: (source?.sizeBytes ?: blob!!.size.toLong()),
                     createdAt = row.epochOf("created_at").takeIf { it > 0 } ?: now,
-                    blob = blob,
+                    blob = blob ?: byteArrayOf(),
+                    source = source,
                 )
             }
             else -> unsupported++

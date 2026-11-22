@@ -32,6 +32,14 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         // execution of this path - unit tests use FakeRekeyer).
         val db = SQLiteDatabase.openDatabase(dbFile.path, passphrase, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY, null, null)
         try {
+            app.finman.export.ImportFileJournal.recover(context) {
+                val referenced = mutableSetOf<String>()
+                db.rawQuery("SELECT storedName FROM documents", emptyArray<String>()).use { cursor ->
+                    while (cursor.moveToNext()) referenced += cursor.getString(0)
+                }
+                referenced
+            }
+            check(app.finman.export.ImportFileJournal.warning == null) { app.finman.export.ImportFileJournal.warning.orEmpty() }
             db.rawExecSQL("ATTACH DATABASE '${sqlPath(destPlain)}' AS plain KEY ''")
             // A stable SQLite transaction supplies one snapshot while Room stays
             // open. Concurrent Room writes wait instead of losing their handle.

@@ -1,31 +1,50 @@
 package app.finman.export
 
-import androidx.room.withTransaction
 import android.content.Context
+import app.finman.backup.BackupOperations
+import app.finman.backup.VaultRestoreGate
 import app.finman.data.DocumentEntry
 import app.finman.data.FinManDatabase
+import app.finman.import.ExportReadLimits
 import app.finman.security.FileVault
 import java.io.ByteArrayInputStream
+import java.io.Closeable
+import java.io.File
+import java.io.FileOutputStream
 import java.io.InputStream
 import java.io.PushbackInputStream
-import app.finman.import.ExportReadLimits
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-/**
- * Device side of the generic plaintext import (user scope 21 Nov 2026):
- * reads a FinVault export file (ZIP or bare CSV) and applies the planned
- * items to the real vault. The planning itself (parsing + duplicate
- * skipping) is pure and unit-tested in PlaintextImport.kt.
- */
+internal class PreparedGenericImport(
+    val plan: ImportPlan,
+    val epoch: Long,
+    private val stage: EncryptedImportStage,
+) : Closeable {
+    @Volatile private var closed = false
+    fun checkOpen() { check(!closed) { "This import preview expired. Choose the export again." } }
+    override fun close() { closed = true; stage.close() }
+}
+
+/** Picked export parsing and additive, recoverable import into the live vault. */
 object GenericImportCommit {
-
-    /** Sniffs and parses a picked file: ZIP archive or bare generic CSV. */
-    fun parse(context: Context, uri: android.net.Uri): Pair<List<GenericRow>, Map<String, ByteArray>> {
-        return context.contentResolver.openInputStream(uri)?.use { parse(it) }
-            ?: throw IllegalStateException("Couldn't read the chosen file.")
+    internal suspend fun prepare(context: Context, uri: android.net.Uri): PreparedGenericImport {
+        val epoch = VaultRestoreGate.epoch
+        val stage = EncryptedImportStage.create(context.cacheDir)
+        try {
+            val parsed = context.contentResolver.openInputStream(uri)?.use { parseStaged(it, stage) }
+                ?: throw IllegalStateException("Couldn't read the chosen file.")
+            check(epoch == VaultRestoreGate.epoch && !VaultRestoreGate.busy) { "The vault changed. Choose the export again." }
+            val plan = planGenericImport(parsed.first, existing = existing(context),
+                now = System.currentTimeMillis(), sources = parsed.second)
+            return PreparedGenericImport(plan, epoch, stage)
+        } catch (failure: Throwable) {
+            stage.close()
+            throw failure
+        }
     }
 
-    /** ZIP documents stream into the archive reader without copying the compressed file. */
-    internal fun parse(input: InputStream): Pair<List<GenericRow>, Map<String, ByteArray>> {
+    private fun sniff(input: InputStream): Pair<Boolean, PushbackInputStream> {
         val source = PushbackInputStream(input, 4)
         val prefix = ByteArray(4)
         var count = 0
@@ -35,65 +54,91 @@ object GenericImportCommit {
             prefix[count++] = next.toByte()
         }
         source.unread(prefix, 0, count)
-        return if (count >= 4 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()) {
-            val result = PlaintextZip.readZip(source)
-            result.rows to result.blobs
-        } else {
-            val bytes = ExportReadLimits.readBytes(source, ExportReadLimits.textBudget(),
-                "This CSV is too large to import safely. Try a smaller export.")
-            parseGenericCsv(String(bytes, Charsets.UTF_8)) to emptyMap()
-        }
+        return (count >= 4 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()) to source
     }
 
-    /** Snapshots the current vault for duplicate detection. */
+    internal fun parseStaged(input: InputStream, stage: EncryptedImportStage): Pair<List<GenericRow>, Map<String, ImportBlob>> {
+        val (zip, source) = sniff(input)
+        return if (zip) PlaintextZip.readZipStaged(source, stage)
+        else parseCsv(source) to emptyMap()
+    }
+
+    /** Small in-memory seam retained for existing parser regression fixtures. */
+    internal fun parse(input: InputStream): Pair<List<GenericRow>, Map<String, ByteArray>> {
+        val (zip, source) = sniff(input)
+        return if (zip) {
+            val result = PlaintextZip.readZip(source)
+            result.rows to result.blobs
+        } else parseCsv(source) to emptyMap()
+    }
+
+    private fun parseCsv(input: InputStream): List<GenericRow> {
+        val bytes = ExportReadLimits.readBytes(input, ExportReadLimits.textBudget(),
+            "This CSV is too large to import safely. Try a smaller export.")
+        return parseGenericCsv(String(bytes, Charsets.UTF_8))
+    }
+
     suspend fun existing(context: Context): GenericExportData {
         val db = FinManDatabase.get(context)
         val dao = db.vaultDao()
-        return GenericExportData(
-            logins = dao.getAllPasswords(),
-            notes = dao.getAllNotes(),
-            cards = dao.getAllCards(),
-            banks = dao.getAllBankAccounts(),
-            ids = dao.getAllIds(),
-            documents = db.documentDao().getAll(),
-        )
+        return GenericExportData(logins = dao.getAllPasswords(), notes = dao.getAllNotes(),
+            cards = dao.getAllCards(), banks = dao.getAllBankAccounts(), ids = dao.getAllIds(),
+            documents = db.documentDao().getAll())
     }
 
-    /**
-     * Applies a plan: inserts every item; document blobs are encrypted into
-     * the vault with fresh random stored names. Additive only.
-     */
-    suspend fun apply(context: Context, plan: ImportPlan) {
-        val db = FinManDatabase.get(context)
-        val encrypted = mutableListOf<Pair<DocumentImport, Pair<String, Long>>>()
-        try {
-            // Encrypt all files first. Rows become visible only when the single
-            // Room transaction commits. A failed batch removes its new blobs.
-            plan.documents.forEach { doc ->
-                encrypted += doc to FileVault.encryptToVault(context, ByteArrayInputStream(doc.blob))
+    internal suspend fun apply(context: Context, prepared: PreparedGenericImport) {
+        prepared.checkOpen()
+        applyPlan(context, prepared.plan, prepared.epoch)
+    }
+
+    suspend fun apply(context: Context, plan: ImportPlan) = applyPlan(context, plan, null)
+
+    internal suspend fun applyPlan(context: Context, plan: ImportPlan, epoch: Long?,
+        encrypt: (Context, File, String, InputStream) -> Long = FileVault::encryptStreamTo,
+    ) = withContext(Dispatchers.IO) {
+        // Keep the synchronous file + Room transaction on one IO thread. Never
+        // hold this reentrant lock across a suspending Room transaction.
+        BackupOperations.exclusive {
+            check(!VaultRestoreGate.busy && (epoch == null || epoch == VaultRestoreGate.epoch)) {
+                "The vault changed. Choose the export again."
             }
-            db.withTransaction {
-                val dao = db.vaultDao()
-                plan.logins.forEach { dao.insertPassword(it) }
-                plan.notes.forEach { dao.insertNote(it) }
-                plan.cards.forEach { dao.insertCard(it) }
-                plan.banks.forEach { dao.insertBankAccount(it) }
-                plan.ids.forEach { dao.insertId(it) }
-                encrypted.forEach { (doc, file) ->
-                    db.documentDao().insert(DocumentEntry(
-                        name = doc.name, category = doc.category, personName = doc.personName,
-                        mimeType = doc.mimeType, sizeBytes = file.second, storedName = file.first,
-                        ownerType = null, ownerId = null, createdAt = doc.createdAt,
-                    ))
+            val db = FinManDatabase.get(context)
+            val database = db.openHelper.writableDatabase
+            ImportFileJournal.recover(context, database)
+            check(ImportFileJournal.warning == null) { ImportFileJournal.warning.orEmpty() }
+            val journal = if (plan.documents.isNotEmpty()) ImportFileJournal.begin(context, plan.documents.size, database) else null
+            val encrypted = mutableListOf<Pair<DocumentImport, Pair<String, Long>>>()
+            try {
+                plan.documents.forEachIndexed { index, doc ->
+                    val name = journal!!.names[index]
+                    val input = doc.source?.open() ?: ByteArrayInputStream(doc.blob)
+                    val size = input.use { encrypt(context, FileVault.vaultDocsDir(context), name, it) }
+                    FileOutputStream(File(FileVault.vaultDocsDir(context), name), true).use { it.fd.sync() }
+                    encrypted += doc to (name to size)
                 }
+                check(epoch == null || epoch == VaultRestoreGate.epoch) { "The vault changed. Choose the export again." }
+                db.runInTransaction {
+                    val dao = db.vaultDao()
+                    plan.logins.forEach { dao.insertPasswordBlocking(it) }
+                    plan.notes.forEach { dao.insertNoteBlocking(it) }
+                    plan.cards.forEach { dao.insertCardBlocking(it) }
+                    plan.banks.forEach { dao.insertBankAccountBlocking(it) }
+                    plan.ids.forEach { dao.insertIdBlocking(it) }
+                    encrypted.forEach { (doc, file) ->
+                        db.documentDao().insertBlocking(DocumentEntry(name = doc.name, category = doc.category,
+                            personName = doc.personName, mimeType = doc.mimeType, sizeBytes = file.second,
+                            storedName = file.first, ownerType = null, ownerId = null, createdAt = doc.createdAt))
+                    }
+                }
+                journal?.complete()
+            } catch (failure: Throwable) {
+                try { journal?.rollback(database) }
+                catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
+                throw failure
             }
-        } catch (failure: Throwable) {
-            encrypted.forEach { (_, file) -> FileVault.deleteBlob(context, file.first) }
-            throw failure
         }
     }
 
-    /** User-facing summary of an applied plan. */
     fun summary(plan: ImportPlan): String {
         val parts = mutableListOf<String>()
         if (plan.addedCount > 0) parts += "Imported ${plan.addedCount} item${if (plan.addedCount == 1) "" else "s"}"

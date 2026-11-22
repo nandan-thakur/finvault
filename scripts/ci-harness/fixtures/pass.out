@@ -46,4 +46,18 @@ INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=app.finman.widget.WidgetRoutingInstrumentedTest
 INSTRUMENTATION_STATUS: test=widgetCustomizationIsReachableFromUnlockedSettings
 INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=largeEncryptedStageUsesNativeCryptoAndBoundedReads
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=realSqlCipherCommitStreamsTheStagedDocument
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=journalRecoveryFixtureKeepsReferencedNativeBlob
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=restoreEpochExpiresAnImportPreviewBeforeAnyCommit
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+OK (20 tests)
 INSTRUMENTATION_CODE: -1
