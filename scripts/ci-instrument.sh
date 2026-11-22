@@ -47,6 +47,8 @@ timeout 300 adb shell am instrument -w -r \
   app.finman.test/androidx.test.runner.AndroidJUnitRunner \
   > instrument.out 2>&1 || code=$?
 cat instrument.out
+# Synthetic emulator-only visual evidence if a UI assertion fails.
+adb pull /sdcard/Android/data/app.finman/files/widget-diagnostics "$GITHUB_WORKSPACE/widget-diagnostics" || true
 pkill -f "adb logcat" || true
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 

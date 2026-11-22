@@ -23,6 +23,13 @@ class WidgetRoutingInstrumentedTest {
     private val context get() = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
     @Before fun setup() {
+        // Register the platform accessibility bridge before Compose attaches.
+        // Late first access can miss the initial virtual semantics tree.
+        val automation = instrumentation.uiAutomation
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
         // These UI cases share one instrumentation process. Do not close or
         // unlink SQLCipher while canceled queries from the previous activity
         // are still draining. Clear synthetic rows through the live Room DB.
@@ -31,6 +38,7 @@ class WidgetRoutingInstrumentedTest {
             database.execSQL("DELETE FROM `$it`")
         }
         PinManager.setPin(context, "1234")
+        assertTrue("Synthetic test PIN must be set before Activity launch", PinManager.isPinSet(context))
     }
     @After fun clear() { scenario?.close(); PinManager.clearPin(context) }
     private fun intent(action: QuickAction) = Intent(context, MainActivity::class.java).apply {
@@ -49,7 +57,22 @@ class WidgetRoutingInstrumentedTest {
             find(instrumentation.uiAutomation.rootInActiveWindow, text)?.let { return it }
             SystemClock.sleep(100)
         }
-        throw AssertionError("Expected visible accessibility text: $text")
+        val root = instrumentation.uiAutomation.rootInActiveWindow
+        fun describe(node: AccessibilityNodeInfo?, depth: Int = 0) {
+            if (node == null || depth > 20) return
+            android.util.Log.e("WidgetTestTree", "depth=$depth pkg=${node.packageName} class=${node.className} text=${node.text} desc=${node.contentDescription} visible=${node.isVisibleToUser}")
+            for (index in 0 until node.childCount) describe(node.getChild(index), depth + 1)
+        }
+        describe(root)
+        scenario?.onActivity { it.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+        instrumentation.waitForIdleSync()
+        val directory = java.io.File(context.getExternalFilesDir(null), "widget-diagnostics").apply { mkdirs() }
+        instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
+            java.io.FileOutputStream(java.io.File(directory, "failure-${SystemClock.uptimeMillis()}.png")).use {
+                bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+            }
+        }
+        throw AssertionError("Expected visible accessibility text: $text; hierarchy logged as WidgetTestTree")
     }
     private fun absent(text: String) {
         assertNull("Must not expose $text before unlock", find(instrumentation.uiAutomation.rootInActiveWindow, text))
