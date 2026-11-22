@@ -55,11 +55,14 @@ class WidgetTest {
 
     private fun widgetShot(name: String, width: Int, night: Boolean = false, height: Int = 72) {
         org.junit.Assume.assumeTrue(System.getProperty("roborazzi.test.record") == "true")
-        if (night) org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        // The capture window must contain the whole host. A fixed360dp
+        // window clips374dp host captures despite the exported PNG width.
+        org.robolectric.RuntimeEnvironment.setQualifiers(
+            "w${maxOf(360, width + 24)}dp-h800dp" + if (night) "-night" else "")
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val parent = FrameLayout(activity)
         activity.setContentView(parent)
-        val view = QuickActionWidget.views(activity, 500).apply(activity, parent)
+        val view = QuickActionWidget.views(activity, 500, width = width.toFloat(), height = height.toFloat()).apply(activity, parent)
         val density = context.resources.displayMetrics.density
         val w = (width * density).toInt(); val h = (height * density).toInt()
         parent.addView(view, FrameLayout.LayoutParams(w, h))
@@ -68,21 +71,63 @@ class WidgetTest {
         assertEquals("Cards, opens FinVault", view.findViewById<View>(R.id.widget_slot_0).contentDescription)
         assertEquals("Add note, opens FinVault", view.findViewById<View>(R.id.widget_slot_1).contentDescription)
         assertEquals("Documents, opens FinVault", view.findViewById<View>(R.id.widget_slot_2).contentDescription)
-        val strip = view.findViewById<View>(android.R.id.background)
-        assertEquals((196 * density).toInt(), strip.width)
-        assertEquals((72 * density).toInt(), strip.height)
-        assertEquals(strip.findViewById<View>(R.id.widget_slot_0).width,
-            strip.findViewById<View>(R.id.widget_slot_0).height)
-        assertEquals((h - strip.height) / 2, strip.top)
+        val art = view.findViewById<android.widget.ImageView>(R.id.widget_artwork)
+        assertEquals(w, art.width)
+        assertEquals(h, art.height)
         val file = File("build/outputs/roborazzi/$name.png"); file.parentFile!!.mkdirs()
         view.captureRoboImage(file.path)
         assertTrue(file.exists())
     }
-    @Test fun widgetLightPixels() = widgetShot("widget_light", 216)
-    @Test fun widgetDarkPixels() = widgetShot("widget_dark", 216, true)
-    @Test fun widgetCompactPixels() = widgetShot("widget_compact", 196)
+    @Test fun widgetLightPixels() = widgetShot("widget_light", 280, height = 88)
+    @Test fun widgetDarkPixels() = widgetShot("widget_dark", 280, true, 88)
+    @Test fun widgetCompactPixels() = widgetShot("widget_compact", 216, height = 81)
 
-    @Test fun legacyTallHostKeepsStripCompact() = widgetShot("widget_legacy_host", 280, true, 180)
+    @Test fun legacyTallHostKeepsStripCompact() = widgetShot("widget_legacy_host", 374, true, 188)
+
+    @Test fun wideShortHostPixels() = widgetShot("widget_wide_short", 374, true, 81)
+
+    @Test fun proportionalArtworkAndLauncherOptions() {
+        val small = WidgetGeometry.fit(216f, 81f)
+        val large = WidgetGeometry.fit(374f, 188f)
+        assertTrue(large.side > small.side * 1.5f)
+        assertEquals(374f, large.width)
+        assertTrue(large.barHeight <= large.height)
+        assertTrue(large.width * 2.5f / 3 + large.side / 2 < large.width)
+        assertTrue(small.barHeight <= small.height)
+        val options = android.os.Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 216)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 374)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 81)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 188)
+            putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(216f, 81f), android.util.SizeF(374f, 188f)))
+        }
+        // Verify exact-size and missing-list/old-launcher fallback both build
+        // working RemoteViews with the same action targets.
+        val exact = QuickActionWidget.sizedViews(context, 500, options)
+        val exactView = exact.apply(context, FrameLayout(context))
+        assertEquals("Cards, opens FinVault", exactView.findViewById<View>(R.id.widget_slot_0).contentDescription)
+        val manager = AppWidgetManager.getInstance(context)
+        val shadowManager = shadowOf(manager)
+        val widgetId = shadowManager.createWidget(QuickActionWidget::class.java, R.layout.widget_preview)
+        fun bitmapWidth(): Int = ((shadowManager.getViewFor(widgetId)
+            .findViewById<android.widget.ImageView>(R.id.widget_artwork).drawable)
+            as android.graphics.drawable.BitmapDrawable).bitmap.width
+        QuickActionWidget().onAppWidgetOptionsChanged(context, manager, widgetId, android.os.Bundle().apply {
+            putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(216f, 81f)))
+        })
+        val narrowPixels = bitmapWidth()
+        QuickActionWidget().onAppWidgetOptionsChanged(context, manager, widgetId, android.os.Bundle().apply {
+            putParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(374f, 188f)))
+        })
+        assertTrue(bitmapWidth() > narrowPixels)
+        options.remove(AppWidgetManager.OPTION_APPWIDGET_SIZES)
+        QuickActionWidget.sizedViews(context, 500, options).apply(context, FrameLayout(context))
+        val bitmap = WidgetArtwork.render(context, 1000f, 1000f, QuickAction.defaults, 60_000)
+        assertTrue(bitmap.allocationByteCount <= 4 * 60_000)
+    }
 
     @Test fun placedWidgetSettingsSelectsCorrectInstance() {
         var selected = -1

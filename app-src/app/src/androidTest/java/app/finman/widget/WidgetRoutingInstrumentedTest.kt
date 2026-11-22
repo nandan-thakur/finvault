@@ -68,6 +68,24 @@ class WidgetRoutingInstrumentedTest {
         for (index in 0 until node.childCount) scrollable(node.getChild(index))?.let { return it }
         return null
     }
+    @Test fun resizeCallbackBuildsArtworkForExactAndRangeOptions() {
+        // Calls the real manifest receiver API against the minified app.
+        // No host is bound: this proves rendering/parceling does not crash,
+        // while actual launcher placement remains a device acceptance check.
+        val manager = android.appwidget.AppWidgetManager.getInstance(context)
+        val receiver = QuickActionWidget()
+        val options = android.os.Bundle().apply {
+            putParcelableArrayList(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES,
+                arrayListOf(android.util.SizeF(216f, 81f), android.util.SizeF(374f, 188f)))
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 216)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 374)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 81)
+            putInt(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 188)
+        }
+        receiver.onAppWidgetOptionsChanged(context, manager, 0, options)
+        options.remove(android.appwidget.AppWidgetManager.OPTION_APPWIDGET_SIZES)
+        receiver.onAppWidgetOptionsChanged(context, manager, 0, options)
+    }
     @Test fun widgetCustomizationIsReachableFromUnlockedSettings() {
         scenario = ActivityScenario.launch(intent(QuickAction.CARDS))
         waitFor("Enter your PIN")

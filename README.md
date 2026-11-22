@@ -54,5 +54,10 @@ The compact strip opens your three chosen destinations without showing vault con
 Change a placed strip in FinVault **Settings > Home-screen widgets**. Each strip keeps
 its own choices. Android launchers that offer Reconfigure can open the same editor.
 After updating an older two-row widget, the launcher may retain its previous empty grid
-space. Resize it, or remove and re-add just the widget for the new3x1 placement. Do not
+space. Resize it, or remove and re-add just the widget for the one-row placement. Do not
 uninstall the app or clear its data to adjust a widget.
+
+The strip adapts its artwork to launcher size options, including on resize.
+It defaults to4x1 with horizontal resizing. Three action faces remain square
+(first circular); icons scale with them. The launcher still owns grid cell
+allocation and may keep old reserved rows after an app update.

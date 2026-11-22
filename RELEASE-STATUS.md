@@ -420,3 +420,23 @@ SQLCipher while an earlier canceled UI query still drained. UI test setup now
 clears synthetic rows using the live Room instance, without closing/deleting
 the database between ActivityScenario cases. No production crypto/DB behavior
 changed for this correction. The new Settings route still needs Android proof.
+
+
+## v0.3.8 / code11 responsive sizing revision,22Nov morning
+
+Phone feedback on v0.3.7 established that its fixed196dp content stayed too
+small inside both narrow and enlarged launcher allocations. Replaced fixed
+geometry with size-aware local artwork and real accessible click targets.
+Android12+ exact size lists and resize callbacks rebuild the rendered size;
+missing-list/pre12 launchers use portrait/landscape size-range fallback.
+Default4x1, horizontal resizing. Tiles/icons scale together, preserving the
+circular first face and square other faces. Short/wide bounds distribute the
+faces across full width without stretching. A retained oversized tall grid
+allocation can still reserve vertical space; the app cannot reclaim launcher
+cells by drawing differently. No route or vault-auth change.
+
+Locally15 release UI/widget/navigation tests pass with recording; source for
+Android tests compiles. Screenshots cover216x81,280x88,374x81 and374x188 bounds.
+Resize-callback exact-size and range-fallback paths tested in Robolectric.
+Full gate now131JVM,41requiredPNG,11Android. Minified/runtime validation of
+this revision remains pending until its own green run. No merge/publication.
