@@ -21,7 +21,9 @@
     "app.finman.backup.VaultRestoreGateTest": 2,
     "app.finman.data.NoteBlocksTest": 4,
     "app.finman.export.EncryptedImportStageTest": 10,
-    "app.finman.export.ImportPreviewLifecycleTest": 4,
+    "app.finman.export.ImportOwnerCommitTest": 12,
+    "app.finman.export.ImportOwnerLinksTest": 20,
+    "app.finman.export.ImportPreviewLifecycleTest": 5,
     "app.finman.export.ImportStagingTest": 10,
     "app.finman.security.PinHardeningTest": 3,
     "app.finman.ui.fresh.BackNavigationValidationTest": 5,
@@ -70,6 +72,7 @@
     "fresh_vault_cards",
     "fresh_vault_landing",
     "generic_import_preview",
+    "generic_import_unresolved_links",
     "restore_maintenance",
     "widget_compact",
     "widget_configure",
@@ -99,6 +102,9 @@
     "app.finman.GenericImportInstrumentedTest#largeEncryptedStageUsesNativeCryptoAndBoundedReads",
     "app.finman.GenericImportInstrumentedTest#realSqlCipherCommitStreamsTheStagedDocument",
     "app.finman.GenericImportInstrumentedTest#journalRecoveryFixtureKeepsReferencedNativeBlob",
+    "app.finman.GenericImportInstrumentedTest#nativeZipRoundtripRemapsAllOwnerTypesWithNumericCollisions",
+    "app.finman.GenericImportInstrumentedTest#nativeExistingOwnerMappingKeepsLocalIdsAndSecrets",
+    "app.finman.GenericImportInstrumentedTest#nativeChangedOwnerRollsBackRowsAndOnlyNewEncryptedFiles",
     "app.finman.GenericImportInstrumentedTest#restoreEpochExpiresAnImportPreviewBeforeAnyCommit"
   ]
 }

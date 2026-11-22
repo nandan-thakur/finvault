@@ -26,6 +26,9 @@ interface VaultDao {
     @Query("SELECT * FROM cards WHERE id = :id")
     suspend fun getCard(id: Long): CardEntry?
 
+    @Query("SELECT * FROM cards WHERE id = :id")
+    fun getCardBlocking(id: Long): CardEntry?
+
     /**
      * Search cards by nickname, cardholder name, or (digits-only) card number,
      * so "1008" finds the card ending in 1008. `:q` must be [escapeLike]-escaped;
@@ -65,6 +68,9 @@ interface VaultDao {
     @Query("SELECT * FROM passwords WHERE id = :id")
     suspend fun getPassword(id: Long): PasswordEntry?
 
+    @Query("SELECT * FROM passwords WHERE id = :id")
+    fun getPasswordBlocking(id: Long): PasswordEntry?
+
     /** Search logins by title, domain/URL, or username. `:q` must be [escapeLike]-escaped. */
     @Query(
         "SELECT * FROM passwords WHERE " +
@@ -94,6 +100,9 @@ interface VaultDao {
 
     @Query("SELECT * FROM ids WHERE id = :id")
     suspend fun getId(id: Long): IdEntry?
+
+    @Query("SELECT * FROM ids WHERE id = :id")
+    fun getIdBlocking(id: Long): IdEntry?
 
     @Query("SELECT * FROM ids")
     suspend fun getAllIds(): List<IdEntry>

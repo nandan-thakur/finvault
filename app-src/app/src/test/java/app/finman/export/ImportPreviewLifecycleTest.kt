@@ -62,7 +62,7 @@ class ImportPreviewLifecycleTest {
         assertNotNull(picked)
         shadowOf(ui.activity).receiveResult(picked.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(original)))
         ui.waitUntil(15_000) { ui.onAllNodesWithText("Import FinVault export?").fetchSemanticsNodes().isNotEmpty() }
-        ui.onNodeWithText("1 new items found:").assertIsDisplayed()
+        ui.onNodeWithText("1 new item found:").assertIsDisplayed()
         assertEquals(1, stagedFiles().size)
     }
 
@@ -83,6 +83,24 @@ class ImportPreviewLifecycleTest {
         ui.waitUntil(15_000) { ui.onAllNodesWithText("Import failed", substring = true).fetchSemanticsNodes().isNotEmpty() }
         assertTrue(stagedFiles().isEmpty()); assertTrue(original.exists())
         assertEquals(0, db.openHelper.writableDatabase.query("SELECT count(*) FROM documents").use { it.moveToFirst(); it.getInt(0) })
+    }
+
+    @Test fun unresolvedLinksAreVisibleBeforeConfirmation() {
+        val document = DocumentEntry(name = "Synthetic.pdf", category = "Other", mimeType = "application/pdf",
+            sizeBytes = 4, storedName = "source.enc", ownerType = "CARD", ownerId = 41, createdAt = 1)
+        original.outputStream().use { PlaintextZip.writeZip(GenericExportData(documents = listOf(document)),
+            { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) }, it) }
+        choose()
+        ui.onNodeWithText("1 document will stay standalone because its linked item could not be matched safely.").assertIsDisplayed()
+        ui.onNodeWithText("Import", substring = false).assertIsDisplayed()
+        ui.onNodeWithText("Cancel").assertIsDisplayed()
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            val file = File("build/outputs/roborazzi/generic_import_unresolved_links.png").apply { parentFile!!.mkdirs() }
+            ui.onNode(isDialog()).captureRoboImage(file.path)
+            assertTrue(file.isFile)
+        }
+        ui.onNodeWithText("Cancel").performClick(); ui.waitForIdle()
+        assertTrue(stagedFiles().isEmpty()); assertTrue(original.exists())
     }
 
     @Test fun preparedImportPreviewPixels() {

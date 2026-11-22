@@ -1,75 +1,77 @@
-# Owner-link follow-up plan
+# Generic import owner links
 
-Research checkpoint only. No owner-link behavior changed yet. The latest local
-import-staging checkpoint is59a2387; frozen candidate remainsv0.3.9/source7dbb7ad.
+Implemented on the local follow-up branch after encrypted import staging. The
+frozen delivered v0.3.9/source7dbb7ad is unchanged. No follow-up native runtime
+acceptance, signed APK, main merge or publication is claimed here.
 
-## Current evidence
+## Compatible representation
 
-- GenericExport.kt has37 header columns and exports no source row IDs or document
-  ownerType/ownerId. PlaintextImport.kt/GenericImportCommit.kt always import a
-  document as standalone. Existing generic CSV parsing is name-keyed and keeps
-  unknown columns, so optional appended columns can preserve old inputs.
-- DocumentEntry supports optional CARD, PASSWORD and ID links. Current attachment
-  UI uses CARD and ID. The database IDs are local to the installation and cannot
-  be copied from an exported owner_id into the current database.
-- Existing dedupe differs by type: logins use title/username/URL, cards use number
-  with special blank-number handling, IDs use type/number. Multiple existing rows
-  may share these identities. Guessing the first match could attach a document
-  to the wrong item.
+The generic CSV appends three optional columns: source_id, owner_type, owner_id.
+Exports now have40 columns. Old37-column inputs and older36-column note inputs
+still work; missing owner metadata means ordinary standalone documents. Duplicate
+column names are rejected before parsing associations.
 
-## Proposed compatible representation
+Positive source row IDs are exported as scoped hints. A document can request a
+CARD, PASSWORD or ID owner. Those numeric source IDs are never copied into the
+local database. Missing/invalid owner metadata, absent source rows or an unrelated
+local row with the same numeric ID cannot create an owner link.
 
-Append source_id, owner_type and owner_id to the generic CSV header. Export a
-positive source_id for owner rows and optional owner metadata for document rows.
-Old37-column inputs still work. Imported numeric source IDs are never used as
-current database IDs.
+## Planning and ambiguity
 
-Use a pure second pass after normal import planning to resolve source owner
-references. A reference is keyed by supported type plus positive source ID.
-For each source owner row, match exactly one planned-new owner or an unambiguous
-existing owner using identity fields. CARD identity includes label, holder,
-number and owner/person; PASSWORD uses title, username and URL; ID uses label,
-ID type, number and name-on-ID. Require stronger identity than a number-only
-card/ID duplicate match when reusing an existing item.
+A pure second pass runs after the existing additive import/dedupe planner. It
+indexes existing owners and planned-new owners by supported type and identity:
 
-Capture a target as either an existing local ID plus expected identity, or a
-planned-new index plus expected identity. Conflicting duplicate source IDs or
-multiple matching candidates make the reference unresolved. Never fall back to
-an unrelated local item merely because its ID equals an exported owner_id.
+- CARD: label, holder, number and owner/person.
+- PASSWORD: title, username and URL.
+- ID: label, ID type, number and name-on-ID.
 
-A document may carry a requested owner reference and its resolved target. Add an
-unresolved-link count to the preview and import summary. Missing/ambiguous owners
-remain standalone with explicit notice, rather than dropping the document or
-silently choosing another owner. Legacy documents without owner metadata are
-ordinary standalone items, not warnings.
+A source owner row resolves only to one matching candidate. Its target records
+an existing positive local ID or a planned-new index, plus expected identity.
+Conflicting duplicate source IDs, multiple matching existing owners and identical
+blank-number cards remain unresolved. A number-only card/ID duplicate is not
+enough to guess the document's owner. Identical repeated source rows may resolve
+one unique candidate. Source IDs are scoped by type, so CARD41 and ID41 do not
+conflict. Document/source row order does not matter.
+
+Documents with unresolved requested links still import with their files as
+standalone items. The preview explicitly says this before confirmation, and the
+result summary says how many were kept standalone. No document is dropped merely
+because its owner cannot be matched safely. Legacy standalone documents do not
+produce a warning. Preview content scrolls when needed, keeping confirmation and
+cancel controls outside the scroll area.
 
 ## Commit safety
 
-Inside the guarded synchronous Room transaction, capture actual inserted owner
-IDs. Revalidate existing linked owners against their expected identity before
-inserting document rows. If a previously-resolved owner disappeared or changed
-after preview, stop and roll back this import so the user can preview again.
-Do not silently change a confirmed link to a standalone document. Validate new
-indices/identities too, then resolve new owner IDs from insertion results. Keep
-the file-ownership journal rollback path for any failure.
+The existing guarded synchronous Room transaction captures actual inserted owner
+IDs. A planned-new target resolves only through that type's insertion result and
+expected identity. Existing owners are read again inside the same transaction.
+If an owner disappeared or its identity changed after preview, the whole import
+rolls back and asks for a new preview. It never silently changes a confirmed link
+to standalone. Non-identity changes, such as notes or a current password, neither
+get overwritten nor invalidate the owner link.
 
-## Tests required
+The import file journal removes only the failed batch's new unreferenced files.
+Existing rows, unrelated blobs, source exports and recovery copies are retained.
+No schema migration or backup-format retirement is involved.
 
-- New ZIP roundtrip links CARD/PASSWORD/ID to freshly inserted rows with different
-  local IDs from source IDs.
-- Duplicate-against-existing mapping reuses exactly one matching local owner.
-- Ambiguous existing owners, conflicting duplicate source IDs, unsupported types,
-  absent owner rows and missing owner IDs never attach arbitrarily.
-- A local numeric-ID collision without a source owner row remains unresolved.
-- Legacy37-column CSV remains accepted.
-- Owner changes/deletion between preview and commit roll back rows and new files.
-- Actual native SQLCipher/FileVault owner-link roundtrip and updated exact test
-  gates before any follow-up candidate delivery.
+## Evidence and remaining limits
 
-## Other work remains separate
+- Full local release JVM suite:232 cases, zero failures/errors/skips.
+- 46 required PNGs, nine verifier fixtures and ten wrapper fixtures pass.
+- Includes20 pure owner-mapping cases,12 real Room commit/rollback cases,10
+  generic export regressions and five import-preview/lifecycle cases.
+- Real Room tests cover all three owner types, local/source numeric collisions,
+  new and existing IDs, current secret preservation, owner change/deletion,
+  invalid planned index/identity, rollback and unrelated-file preservation.
+- Actual normal and unresolved-link preview pixels inspected. Complete notice,
+  disclaimer, Cancel and Import controls are readable at360x800.
+- Production, unit and Android-test sources compile. The native contract now has
+  23 exact cases. Seven follow-up cases, four staging and three owner cases,
+  have not executed yet. New native cases use real SQLCipher/FileVault and cover
+  ZIP remapping, existing-owner mapping and changed-owner rollback.
+- No new Actions run has been consumed for this follow-up yet.
 
-Add non-destructive missing-file/owner-link diagnosis and explicit relink/restore
-controls. Do not choose cascading deletion, recovery-copy deletion or historical
-orphan cleanup policy. The current add-document picker also encrypts a live file
-before a separate suspend insert, so it still needs lifecycle/journal review;
-new generic staging must not be presented as fixing every document producer.
+Separate work remains: non-destructive missing-file/dangling-owner diagnosis and
+repair, current add-document picker journaling/lifecycle review, historical
+untracked orphan diagnosis, retention policy and phone/OEM acceptance. Nothing
+here chooses cascading deletion, recovery-copy deletion or FMB1 retirement.

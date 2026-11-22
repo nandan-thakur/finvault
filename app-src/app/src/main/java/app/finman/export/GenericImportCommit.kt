@@ -119,15 +119,19 @@ object GenericImportCommit {
                 check(epoch == null || epoch == VaultRestoreGate.epoch) { "The vault changed. Choose the export again." }
                 db.runInTransaction {
                     val dao = db.vaultDao()
-                    plan.logins.forEach { dao.insertPasswordBlocking(it) }
+                    val passwordIds = plan.logins.map { dao.insertPasswordBlocking(it) }
                     plan.notes.forEach { dao.insertNoteBlocking(it) }
-                    plan.cards.forEach { dao.insertCardBlocking(it) }
+                    val cardIds = plan.cards.map { dao.insertCardBlocking(it) }
                     plan.banks.forEach { dao.insertBankAccountBlocking(it) }
-                    plan.ids.forEach { dao.insertIdBlocking(it) }
+                    val idIds = plan.ids.map { dao.insertIdBlocking(it) }
+                    val ownerLinks = mutableMapOf<ImportOwnerTarget, Pair<String, Long>>()
                     encrypted.forEach { (doc, file) ->
+                        val owner = doc.ownerTarget?.let { target -> ownerLinks.getOrPut(target) {
+                            resolveCommittedOwner(target, plan, dao, cardIds, passwordIds, idIds)
+                        } }
                         db.documentDao().insertBlocking(DocumentEntry(name = doc.name, category = doc.category,
                             personName = doc.personName, mimeType = doc.mimeType, sizeBytes = file.second,
-                            storedName = file.first, ownerType = null, ownerId = null, createdAt = doc.createdAt))
+                            storedName = file.first, ownerType = owner?.first, ownerId = owner?.second, createdAt = doc.createdAt))
                     }
                 }
                 journal?.complete()
@@ -146,6 +150,7 @@ object GenericImportCommit {
         if (plan.skippedDocumentsNoFile > 0) {
             parts += "${plan.skippedDocumentsNoFile} document row${if (plan.skippedDocumentsNoFile == 1) "" else "s"} without file data (use the ZIP export to carry files)"
         }
+        if (plan.unresolvedOwnerLinks > 0) parts += "${plan.unresolvedOwnerLinks} document${if (plan.unresolvedOwnerLinks == 1) "" else "s"} kept standalone because linked items could not be matched safely"
         if (plan.skippedUnsupported > 0) parts += "ignored ${plan.skippedUnsupported} unrecognised row${if (plan.skippedUnsupported == 1) "" else "s"}"
         return if (parts.isEmpty()) "Nothing new to import." else parts.joinToString("; ") + "."
     }

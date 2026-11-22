@@ -3,6 +3,8 @@ package app.finman.ui.settings
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -144,17 +146,22 @@ fun ImportSection() {
             onDismissRequest = { if (!working) { prepared.close(); fvDraft = null } },
             title = { Text("Import FinVault export?") },
             text = {
-                Column {
-                    Text("${plan.addedCount} new items found:")
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    Text("${plan.addedCount} new item${if (plan.addedCount == 1) "" else "s"} found:")
                     Spacer(Modifier.height(4.dp))
                     if (plan.logins.isNotEmpty()) Text("• ${plan.logins.size} logins")
                     if (plan.notes.isNotEmpty()) Text("• ${plan.notes.size} notes")
                     if (plan.cards.isNotEmpty()) Text("• ${plan.cards.size} cards")
                     if (plan.banks.isNotEmpty()) Text("• ${plan.banks.size} bank accounts")
                     if (plan.ids.isNotEmpty()) Text("• ${plan.ids.size} IDs")
-                    if (plan.documents.isNotEmpty()) Text("• ${plan.documents.size} documents (with files)")
+                    if (plan.documents.isNotEmpty()) Text("• ${plan.documents.size} document${if (plan.documents.size == 1) "" else "s"} (with files)")
                     if (plan.skippedDuplicates > 0) Text("• ${plan.skippedDuplicates} duplicates already in your vault")
                     if (plan.skippedDocumentsNoFile > 0) Text("• ${plan.skippedDocumentsNoFile} document rows without file data")
+                    if (plan.unresolvedOwnerLinks > 0) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("${plan.unresolvedOwnerLinks} document${if (plan.unresolvedOwnerLinks == 1) "" else "s"} will stay standalone because ${if (plan.unresolvedOwnerLinks == 1) "its linked item" else "their linked items"} could not be matched safely.",
+                            color = MaterialTheme.colorScheme.error)
+                    }
                     Spacer(Modifier.height(12.dp))
                     Text(
                         "Items are added to your vault; existing items are not changed. Delete the export file from your phone afterwards - it's unencrypted.",

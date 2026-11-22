@@ -71,7 +71,7 @@ class GenericExportTest {
     fun headerIsExact() {
         val csv = generateGenericCsv(GenericExportData())
         assertEquals(GENERIC_CSV_HEADER, csv)
-        assertEquals(37, GENERIC_CSV_HEADER.split(",").size)
+        assertEquals(40, GENERIC_CSV_HEADER.split(",").size)
     }
 
     @Test
@@ -214,7 +214,7 @@ class GenericExportTest {
         val plan = planGenericImport(read.rows, read.blobs, existing = GenericExportData(), now = 1L)
         assertEquals(parts, app.finman.data.NoteBlocks.decode(plan.notes.single().body))
         // A file from before the note_parts column (36 columns) imports as one part.
-        val oldCsv = GENERIC_CSV_HEADER.removeSuffix(",note_parts") + "\nnote,Old,,,,,legacy text,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n"
+        val oldCsv = GENERIC_CSV_HEADER.split(",").take(36).joinToString(",") + "\nnote,Old,,,,,legacy text,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,\n"
         val oldPlan = planGenericImport(parseGenericCsv(oldCsv), emptyMap(), GenericExportData(), 1L)
         assertEquals(listOf("legacy text"), app.finman.data.NoteBlocks.decode(oldPlan.notes.single().body))
         // Single-part notes still export an empty note_parts.

@@ -19,7 +19,9 @@ import java.util.Locale
  * item fields; fields that do not apply to a row are empty. This same format
  * is used standalone ("Export to CSV") and inside the full unencrypted ZIP
  * export as `vault.csv`, and the matching importer reads both back, so a
- * FinVault export round-trips into FinVault losslessly.
+ * FinVault export can be imported back into FinVault. Document links are
+ * preserved only when their source owners can be matched unambiguously;
+ * older exports without owner metadata remain standalone.
  *
  * Compatibility honesty: this is FinVault's own generic layout, not any
  * other app's native format. Other password managers can usually import a
@@ -34,7 +36,9 @@ const val GENERIC_CSV_HEADER =
     "type,name,username,password,url,notes,body,holder,number,expiry_month,expiry_year,cvv,pin," +
         "owner,bank,card_type,network,account_number,ifsc,branch,account_type,ib_user_id," +
         "ib_password,password_updated_at,id_type,id_number,name_on_id,valid_till,address," +
-        "category,person_name,mime_type,size_bytes,file_name,created_at,updated_at,note_parts"
+        "category,person_name,mime_type,size_bytes,file_name,created_at,updated_at,note_parts,source_id,owner_type,owner_id"
+
+private fun sourceId(id: Long): String = id.takeIf { it > 0 }?.toString().orEmpty()
 
 /** Column order, derived from the header so rows can never drift out of alignment. */
 private val GENERIC_COLUMNS = GENERIC_CSV_HEADER.split(",")
@@ -79,7 +83,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.logins.forEach { p ->
         rows += csvRow(
             mapOf(
-                "type" to "login", "name" to p.title, "username" to p.username,
+                "type" to "login", "source_id" to sourceId(p.id), "name" to p.title, "username" to p.username,
                 "password" to p.password, "url" to p.url, "notes" to p.notes,
                 "created_at" to p.createdAt.toString(), "updated_at" to p.updatedAt.toString(),
             ),
@@ -88,7 +92,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.notes.forEach { n ->
         rows += csvRow(
             mapOf(
-                "type" to "note", "name" to n.title, "body" to app.finman.data.NoteBlocks.plain(n.body),
+                "type" to "note", "source_id" to sourceId(n.id), "name" to n.title, "body" to app.finman.data.NoteBlocks.plain(n.body),
                 // Lossless FinVault-to-FinVault copy of multi-part notes. Other apps read "body".
                 "note_parts" to (if (app.finman.data.NoteBlocks.decode(n.body).size > 1) n.body else ""),
                 "created_at" to n.createdAt.toString(), "updated_at" to n.updatedAt.toString(),
@@ -99,6 +103,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
         rows += csvRow(
             buildMap {
                 put("type", "card")
+                put("source_id", sourceId(c.id))
                 put("name", c.label)
                 put("notes", c.notes)
                 put("holder", c.holderName)
@@ -119,7 +124,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.banks.forEach { b ->
         rows += csvRow(
             mapOf(
-                "type" to "bank", "name" to b.label, "notes" to b.notes,
+                "type" to "bank", "source_id" to sourceId(b.id), "name" to b.label, "notes" to b.notes,
                 "holder" to b.holderName, "bank" to b.bankName,
                 "account_number" to b.accountNumber, "ifsc" to b.ifsc, "branch" to b.branch,
                 "account_type" to b.accountType, "ib_user_id" to b.ibUserId,
@@ -132,7 +137,7 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.ids.forEach { i ->
         rows += csvRow(
             mapOf(
-                "type" to "id", "name" to i.label, "notes" to i.notes,
+                "type" to "id", "source_id" to sourceId(i.id), "name" to i.label, "notes" to i.notes,
                 "id_type" to i.idType, "id_number" to i.idNumber, "name_on_id" to i.nameOnId,
                 "valid_till" to i.validTill, "address" to i.address,
                 "created_at" to i.createdAt.toString(), "updated_at" to i.updatedAt.toString(),
@@ -142,7 +147,8 @@ fun generateGenericCsv(data: GenericExportData, fileNameOf: (DocumentEntry) -> S
     data.documents.forEach { d ->
         rows += csvRow(
             mapOf(
-                "type" to "document", "name" to d.name,
+                "type" to "document", "source_id" to sourceId(d.id), "name" to d.name,
+                "owner_type" to d.ownerType.orEmpty(), "owner_id" to (d.ownerId?.let(::sourceId).orEmpty()),
                 "category" to d.category, "person_name" to d.personName,
                 "mime_type" to d.mimeType, "size_bytes" to d.sizeBytes.toString(),
                 "file_name" to fileNameOf(d),
@@ -162,12 +168,13 @@ typealias GenericRow = Map<String, String>
  * Parses generic CSV text into rows keyed by the header. Tolerant: unknown
  * columns are kept, missing trailing columns read empty, fully blank records
  * are skipped. Throws [IllegalArgumentException] when the header is absent
- * or has no `type` column.
+ * or has no `type` column, or when column names are duplicated.
  */
 fun parseGenericCsv(text: String): List<GenericRow> {
     val records = csvRecords(text.removePrefix("\uFEFF"))
     if (records.isEmpty()) throw IllegalArgumentException("The file is empty.")
     val header = records.first()
+    require(header.distinct().size == header.size) { "The CSV contains duplicate column names." }
     if ("type" !in header) {
         throw IllegalArgumentException("Not a FinVault CSV export (missing the \"type\" column).")
     }

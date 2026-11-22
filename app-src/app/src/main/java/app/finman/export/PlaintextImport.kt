@@ -27,6 +27,9 @@ data class DocumentImport(
     val createdAt: Long,
     val blob: ByteArray = byteArrayOf(),
     val source: ImportBlob? = null,
+    val ownerRef: ImportOwnerRef? = null,
+    val ownerRequested: Boolean = false,
+    val ownerTarget: ImportOwnerTarget? = null,
 )
 
 data class ImportPlan(
@@ -42,6 +45,7 @@ data class ImportPlan(
     /** Rows with an unrecognised `type`. */
     val skippedUnsupported: Int = 0,
 ) {
+    val unresolvedOwnerLinks: Int get() = documents.count { it.ownerRequested && it.ownerTarget == null }
     val addedCount: Int
         get() = logins.size + notes.size + cards.size + banks.size + ids.size + documents.size
 }
@@ -173,13 +177,15 @@ fun planGenericImport(
                     createdAt = row.epochOf("created_at").takeIf { it > 0 } ?: now,
                     blob = blob ?: byteArrayOf(),
                     source = source,
+                    ownerRef = importOwnerRef(row.col("owner_type"), row.col("owner_id")),
+                    ownerRequested = row.col("owner_type").isNotBlank() || row.col("owner_id").isNotBlank(),
                 )
             }
             else -> unsupported++
         }
     }
 
-    return ImportPlan(
+    return resolveImportOwners(rows, existing, ImportPlan(
         logins = logins,
         notes = notes,
         cards = cards,
@@ -189,5 +195,5 @@ fun planGenericImport(
         skippedDuplicates = dupes,
         skippedDocumentsNoFile = noFile,
         skippedUnsupported = unsupported,
-    )
+    ))
 }

@@ -56,8 +56,17 @@ INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
 INSTRUMENTATION_STATUS: test=journalRecoveryFixtureKeepsReferencedNativeBlob
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeZipRoundtripRemapsAllOwnerTypesWithNumericCollisions
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeExistingOwnerMappingKeepsLocalIdsAndSecrets
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeChangedOwnerRollsBackRowsAndOnlyNewEncryptedFiles
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
 INSTRUMENTATION_STATUS: test=restoreEpochExpiresAnImportPreviewBeforeAnyCommit
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
-OK (20 tests)
+OK (23 tests)
 INSTRUMENTATION_CODE: -1

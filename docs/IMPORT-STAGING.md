@@ -46,7 +46,7 @@ This cleanup covers journal-owned files from new imports. It does not guess
 ownership of historical untracked orphan blobs or choose a recovery-copy
 retention/deletion policy. Those remain separate diagnosis/policy work.
 
-## Evidence and limits
+## Evidence at the staging checkpoint (59a2387)
 
 - Full local release JVM suite:199 cases, zero failures/errors/skips.
 - 45 required PNGs, nine verifier fixtures and ten wrapper fixtures pass.
@@ -59,7 +59,8 @@ retention/deletion policy. Those remain separate diagnosis/policy work.
 - No new Actions run, signed follow-up APK, main merge or publication yet.
 - Frozen v0.3.9 app source remains7dbb7add463fc84c33bcae95c85987e9c29725dd.
 
-Still open: generic document owner-link roundtrip and non-destructive repair,
-missing referenced-document diagnosis/relink/restore, historical orphan diagnosis,
-retention policy and phone/OEM acceptance. No blanket security certification or
-power-loss proof follows from these tests.
+Owner-link preservation was added after this checkpoint; see OWNER-LINK-PLAN.md
+for the current232-case local regression and remaining native acceptance gap.
+Still open: non-destructive repair, missing referenced-document diagnosis/relink/
+restore, historical orphan diagnosis, retention policy and phone/OEM acceptance.
+No blanket security certification or power-loss proof follows from these tests.
