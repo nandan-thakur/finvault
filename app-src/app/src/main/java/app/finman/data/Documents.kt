@@ -76,11 +76,17 @@ interface DocumentDao {
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     suspend fun getAll(): List<DocumentEntry>
 
+    @Query("SELECT * FROM documents ORDER BY createdAt DESC")
+    fun getAllBlocking(): List<DocumentEntry>
+
     @Query("SELECT * FROM documents WHERE ownerType = :type AND ownerId = :id ORDER BY createdAt DESC")
     fun observeForOwner(type: String, id: Long): Flow<List<DocumentEntry>>
 
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun getById(id: Long): DocumentEntry?
+
+    @Query("SELECT * FROM documents WHERE id = :id")
+    fun getByIdBlocking(id: Long): DocumentEntry?
 
     /** Search documents by name, category or person. `:q` must be [escapeLike]-escaped. */
     @Query(
@@ -100,6 +106,9 @@ interface DocumentDao {
 
     @Update
     suspend fun update(entry: DocumentEntry)
+
+    @Update
+    fun updateBlocking(entry: DocumentEntry): Int
 
     @Delete
     suspend fun delete(entry: DocumentEntry)

@@ -73,6 +73,15 @@ INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
 INSTRUMENTATION_STATUS: test=restoreEpochExpiresAnImportPreviewBeforeAnyCommit
 INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeMissingFileReplacementPreservesMetadataAndEncryptsTheNewContent
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeBrokenOwnerRepairChangesOnlyTheExplicitlyConfirmedLink
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeReappearingOldFileIsKeptWhileTheReplacementRollsBack
+INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
-OK (25 tests)
+OK (28 tests)
 INSTRUMENTATION_CODE: -1

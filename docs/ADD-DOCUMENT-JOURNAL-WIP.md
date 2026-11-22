@@ -56,6 +56,8 @@ case is skipped or removed, and every field/control is asserted and rendered.
 Ineffective scroll/focus experiments were reverted before this checkpoint.
 Native API34 validation and phone/OEM acceptance remain separate requirements.
 
-Separate work still open: missing-file/dangling-owner diagnosis and explicit
-repair/relink, historical orphan diagnosis, retention policy and broader native
-validation. No deletion or FMB1-retirement policy has been chosen.
+The missing-file/dangling-owner diagnosis, explicit repair/relink and historical
+unreferenced-file diagnosis are now implemented and locally verified in the
+0.3.10 follow-up. See DOCUMENT-REPAIR.md for the current 284/53/28 contract and
+remaining native validation. No deletion or FMB1-retirement policy has been
+chosen; recovery copies remain preserved.

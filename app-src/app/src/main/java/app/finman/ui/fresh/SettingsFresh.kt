@@ -882,6 +882,11 @@ fun VaultDataScreenFresh(onBack: () -> Unit) {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = ink2())
         }
 
+        SectionTitle("Document checks", modifier = Modifier.padding(top = FinSpacing.xl))
+        ListCard {
+            Column(Modifier.padding(FinSpacing.lg)) { DocumentChecksSection() }
+        }
+
         SectionTitle("Drive backup (optional)", modifier = Modifier.padding(top = FinSpacing.xl))
         ListCard {
             Column(Modifier.padding(FinSpacing.lg)) { BackupSection(showStatus = false) }

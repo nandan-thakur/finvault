@@ -201,6 +201,59 @@ class GenericImportInstrumentedTest {
         assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun nativeMissingFileReplacementPreservesMetadataAndEncryptsTheNewContent() = runBlocking {
+        val db = FinManDatabase.get(context)
+        val row = DocumentEntry(name = "Synthetic.pdf", category = "Medical report", personName = "Me", mimeType = "application/pdf",
+            sizeBytes = 99, storedName = "missing.enc", ownerType = "CARD", ownerId = 999, createdAt = 1)
+        val original = row.copy(id = db.documentDao().insert(row))
+        val kept = byteArrayOf(9, 8, 7)
+        FileVault.encryptStreamTo(context, FileVault.vaultDocsDir(context), "keep.enc", ByteArrayInputStream(kept))
+        val bytes = "Synthetic replacement payload ₹".toByteArray()
+        val result = app.finman.documents.DocumentOperations.replaceMissing(context, original, "image/png", VaultRestoreGate.epoch, { ByteArrayInputStream(bytes) })
+        assertEquals(original.copy(storedName = result.storedName, mimeType = "image/png", sizeBytes = bytes.size.toLong()), result)
+        assertEquals(result, db.documentDao().getById(result.id))
+        assertArrayEquals(bytes, FileVault.openDecryptedStream(context, result.storedName).use { it.readBytes() })
+        assertArrayEquals(kept, FileVault.openDecryptedStream(context, "keep.enc").use { it.readBytes() })
+        assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun nativeBrokenOwnerRepairChangesOnlyTheExplicitlyConfirmedLink() = runBlocking {
+        existingNativeOwners(); val db = FinManDatabase.get(context)
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        FileVault.encryptStreamTo(context, FileVault.vaultDocsDir(context), "keep.enc", ByteArrayInputStream(bytes))
+        val row = DocumentEntry(name = "Synthetic.pdf", category = "Other", mimeType = "application/pdf", sizeBytes = 4,
+            storedName = "keep.enc", ownerType = "CARD", ownerId = 999, createdAt = 1)
+        val original = row.copy(id = db.documentDao().insert(row)); val epoch = VaultRestoreGate.epoch
+        val selected = app.finman.documents.DocumentOperations.readOwner(context, "CARD", 7, epoch)
+        app.finman.documents.DocumentOperations.updateOwner(context, original, selected, epoch)
+        val linked = original.copy(ownerType = "CARD", ownerId = 7)
+        assertEquals(linked, db.documentDao().getById(original.id))
+        db.vaultDao().deleteCard(7)
+        app.finman.documents.DocumentOperations.updateOwner(context, linked, null, epoch)
+        assertEquals(original.copy(ownerType = null, ownerId = null), db.documentDao().getById(original.id))
+        assertArrayEquals(bytes, FileVault.openDecryptedStream(context, "keep.enc").use { it.readBytes() })
+    }
+
+    @Test fun nativeReappearingOldFileIsKeptWhileTheReplacementRollsBack() = runBlocking {
+        val db = FinManDatabase.get(context)
+        val row = DocumentEntry(name = "Synthetic.pdf", category = "Other", mimeType = "application/pdf", sizeBytes = 4,
+            storedName = "previous.enc", ownerType = null, ownerId = null, createdAt = 1)
+        val original = row.copy(id = db.documentDao().insert(row))
+        val oldBytes = byteArrayOf(9, 8, 7)
+        try {
+            app.finman.documents.DocumentOperations.replaceMissing(context, original, "application/pdf", VaultRestoreGate.epoch,
+                { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) }, { ctx, dir, name, input ->
+                    val size = FileVault.encryptStreamTo(ctx, dir, name, input)
+                    FileVault.encryptStreamTo(ctx, dir, original.storedName, ByteArrayInputStream(oldBytes)); size
+                })
+            fail("expected reappeared-file refusal")
+        } catch (e: IllegalStateException) { assertTrue(e.message.orEmpty().contains("storage entry is present")) }
+        assertEquals(original, db.documentDao().getById(original.id))
+        assertEquals(listOf(original.storedName), FileVault.listBlobs(context).map { it.first })
+        assertArrayEquals(oldBytes, FileVault.openDecryptedStream(context, original.storedName).use { it.readBytes() })
+        assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
+    }
+
     @Test fun restoreEpochExpiresAnImportPreviewBeforeAnyCommit() = runBlocking {
         val owner = stage()
         val preview = PreparedGenericImport(ImportPlan(), VaultRestoreGate.epoch, owner)
