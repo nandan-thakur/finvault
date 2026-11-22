@@ -5,20 +5,26 @@ versionCode 12 hardening candidate is separate and not device-accepted.
 
 ## Current hardening candidate
 
-- Run full minified Android validation after local preflight: 154 release JVM
-  cases, 44 required PNGs, nine verifier fixtures and ten shell-wrapper cases pass.
-  Runtime-only run44994718645 reached all screens:14/16 passed, including live-UI
-  restore/PIN return. Two cases found that approved payloads were retired only at
-  Activity destruction. Consume at confirmation, then rerun the unchanged assertions.
-- Verify SQLCipher snapshot export with visible Room UI, paired restore/PIN return,
-  legacy same-installation validation, native autofill consent results and save UI.
-- Test actual Chrome/native-app/IME autofill and save/refill on the phone, plus
-  widget add/configure/resize and signed in-place upgrade. Never require uninstall.
-- Five manual Actions runs approved for this batch, including retries. Two consumed:
-  run44992915835 passed build/JVM gates but launcher ANR blocked seven UI cases;
-  runtime-only run44994718645 passed14/16 and found approval-handle retirement timing.
-  The fix and154-case local regression are green; a fresh full build is next.
-- Device acceptance before merge. No automatic release publication or audience change.
+- Full validation run44995387685 passed on app source
+  7dbb7add463fc84c33bcae95c85987e9c29725dd. Actual artifacts independently
+  verified:154 release JVM cases with zero failures/errors/skips,44 required
+  PNGs and16 exact Android runtime completions. Nine verifier fixtures and
+  ten host shell-wrapper fixtures also pass locally.
+- Native coverage includes SQLCipher snapshot export with visible Room UI,
+  paired restore/PIN return, staged legacy same-installation validation,
+  autofill consent Dataset results, PIN-confirmed save and widget routing.
+- Run1 passed build/JVM gates but a launcher ANR blocked seven UI cases.
+  Runtime-only run2 passed14/16 and exposed late approval-handle retirement.
+  The app now consumes the handle before returning its Dataset result;
+  run3 passed the unchanged native assertions.
+- Three of five manual Actions runs consumed. Two remain. No automatic CI
+  triggers, merge, release publication or audience change.
+- Signed candidate preserves app.finman and the existing release certificate.
+  Test signed in-place upgrade without uninstall on the phone, then actual
+  Chrome/native-app/IME fill/save/refill, real documents/backup and vivo
+  widget add/configure/resize. These are acceptance checks, not emulator claims.
+- Device acceptance before merge. Settings > Home-screen widgets remains
+  the customization route. Preserve intentional unlocked-session no-repeat-auth.
 
 ## Follow-up hardening and product work
 
