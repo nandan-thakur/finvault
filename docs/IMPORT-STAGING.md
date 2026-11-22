@@ -1,6 +1,7 @@
 # Generic import staging, local follow-up
 
-Status: local follow-up only, not part of the frozen v0.3.9 candidate.
+Status: v0.3.10 follow-up, separate from the frozen v0.3.9 candidate. Full
+CI/native validation passed; phone acceptance remains. See DOCUMENT-REPAIR.md.
 
 ## Memory and preview ownership
 
@@ -59,8 +60,11 @@ retention/deletion policy. Those remain separate diagnosis/policy work.
 - No new Actions run, signed follow-up APK, main merge or publication yet.
 - Frozen v0.3.9 app source remains7dbb7add463fc84c33bcae95c85987e9c29725dd.
 
-Owner-link preservation was added after this checkpoint; see OWNER-LINK-PLAN.md
-for the current232-case local regression and remaining native acceptance gap.
-Still open: non-destructive repair, missing referenced-document diagnosis/relink/
-restore, historical orphan diagnosis, retention policy and phone/OEM acceptance.
-No blanket security certification or power-loss proof follows from these tests.
+Owner-link preservation, journaled picker saves, non-destructive missing-file/
+unavailable-link repair and historical unreferenced-file diagnosis were added
+after this staging checkpoint. See DOCUMENT-REPAIR.md for the current284-case
+local regression and28-case native contract. Full follow-up native validation
+passed run45005226565; phone/OEM acceptance remains pending. Historical files are
+retained; no retention or
+deletion policy has been chosen. No blanket security certification or power-loss
+proof follows from these tests.

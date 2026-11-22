@@ -1,8 +1,9 @@
 # Journaled document saves
 
 The add-document/attachment path now shares the import file-ownership journal.
-This follows owner-link checkpoint9b6f265. The delivered v0.3.9 remains frozen;
-these local changes are not native-runtime accepted or released yet.
+This follows owner-link checkpoint9b6f265. The delivered v0.3.9 remains frozen.
+Full0.3.10 follow-up native validation and a signed private candidate are now
+verified in DOCUMENT-REPAIR.md; phone acceptance and main merge remain pending.
 
 ## Save lifecycle
 
@@ -26,7 +27,7 @@ Picker metadata/provider work runs on IO. Errors use the existing message callba
 or a Toast. Repeated picker requests while preparing/saving are refused with a
 status message. Save snapshots the metadata before starting asynchronous work.
 
-## Validation
+## Validation at picker checkpointbe650dc
 
 - Full local release JVM gate:247 cases, zero failures/errors/skips.
 - 48 required PNGs; nine verifier fixtures and ten shell-wrapper fixtures pass.
@@ -58,6 +59,6 @@ Native API34 validation and phone/OEM acceptance remain separate requirements.
 
 The missing-file/dangling-owner diagnosis, explicit repair/relink and historical
 unreferenced-file diagnosis are now implemented and locally verified in the
-0.3.10 follow-up. See DOCUMENT-REPAIR.md for the current 284/53/28 contract and
-remaining native validation. No deletion or FMB1-retirement policy has been
+0.3.10 follow-up. See DOCUMENT-REPAIR.md for the verified284/53/28 contract and
+remaining phone acceptance. No deletion or FMB1-retirement policy has been
 chosen; recovery copies remain preserved.

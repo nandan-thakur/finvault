@@ -14,7 +14,7 @@ Previously known as FinMan — renamed to FinVault in November 2026.
 
 ## Highlights
 
-- **Local-first** — everything is encrypted on your phone (SQLCipher + Android Keystore). Nothing leaves the device except backups you trigger.
+- **Local-first**: vault contents are encrypted on your phone with SQLCipher and Android Keystore. Sharing, autofill, export and optional backups leave the app only through the actions you choose or configure.
 - **Autofill** — system autofill service with inline keyboard suggestions and save/update prompts.
 - **Lock** — fingerprint-first, with a PIN fallback.
 - **Backup** — encrypted file export and optional Google Drive backup (Argon2id passphrase).
@@ -31,7 +31,7 @@ Website login autofill now requires an exact saved hostname. Add the precise
 login URL to an entry if a website no longer matches. Title-only and sibling-domain
 matching are intentionally no longer used for websites. Native-app suggestions remain heuristic; they are not proof of app ownership.
 
-## Hardening candidate (v0.3.9, not yet accepted)
+## Autofill and backup hardening (v0.3.9 baseline)
 
 Unknown app/site-to-item autofill pairings ask for explicit approval before sending
 secret values. The screen identifies the requesting package and reported website.
@@ -44,8 +44,38 @@ Backup operations use separate staging and shared operation exclusion. Export
 keeps live Room open while making a SQLCipher snapshot. Restore pauses the vault
 screen before file replacement and returns through the lock screen. Legacy FMB1
 remains installation-bound and now validates the staged database and referenced
-documents before replacing anything. These native paths require runtime validation
-and phone acceptance before this candidate is treated as ready.
+documents before replacing anything. These paths have passed emulator runtime
+validation. Real provider and phone acceptance remain required; emulator success
+does not certify every browser, keyboard or device.
+
+## Import and document follow-up (v0.3.10, phone acceptance pending)
+
+Picked exports and password-manager ZIPs are read with byte, expansion and
+metadata limits. Large generic document imports stage encrypted outside live
+vault storage and stream into the vault only after confirmation. Cancellation
+and failed commits clean only the current operation's staged/new files, never
+the picked source or historical recovery copies.
+
+Generic CSV/ZIP exports include optional document-owner references while older
+inputs remain supported. Import remaps source IDs by owner type and identity,
+never by copying numeric IDs into the current vault. Unresolved links are shown
+before confirmation; changed resolved owners stop the import safely.
+
+Settings > Vault & data > Document checks lists missing files and unavailable
+links without deleting anything. A missing file can be replaced after a second
+confirmation, preserving its document details and links. An unavailable owner
+link can be explicitly removed or changed to a selected current item. Old files
+that reappear, stale records and visibly indistinguishable owner choices are
+not silently overwritten or guessed. Unreferenced files are counted and kept.
+The check does not test decryption integrity; full backups still stop rather
+than silently omit missing document content.
+
+The delivered v0.3.9 candidate remains unchanged. The v0.3.10 full validation
+run45005226565 passed284 JVM cases,53 required PNGs and28 exact Android runtime
+cases. Its signed private candidate is ready for phone testing; package, version,
+release certificate and uploaded-asset readback hash are verified. Phone
+acceptance is required before main merge or final publication. See PLAN.md and
+docs/DOCUMENT-REPAIR.md for current limits and acceptance work.
 
 ## Build
 
@@ -61,7 +91,9 @@ to the run as artifacts.
 
 ## Privacy
 
-No account, no cloud, no tracking. Your vault never leaves your phone unless you back it up.
+No account or tracking. Vault contents stay on the phone except when you choose
+to autofill, copy, share, export or back them up, including configured optional
+Drive backups.
 
 
 ### Home-screen shortcuts

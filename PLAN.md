@@ -1,53 +1,45 @@
 # FinVault pending work
 
-Updated 22 November 2026. Main remains v0.3.8 / versionCode 11. The v0.3.9 /
-versionCode 12 hardening candidate is separate and not device-accepted.
+Updated 22 November 2026. Main remains v0.3.8 / versionCode11. Feature-branch
+candidates require phone acceptance before main merge or final publication.
 
-## Current hardening candidate
+## Current follow-up candidate, v0.3.10 / versionCode13
 
-- Full validation run44995387685 passed on app source
-  7dbb7add463fc84c33bcae95c85987e9c29725dd. Actual artifacts independently
-  verified:154 release JVM cases with zero failures/errors/skips,44 required
-  PNGs and16 exact Android runtime completions. Nine verifier fixtures and
-  ten host shell-wrapper fixtures also pass locally.
-- Native coverage includes SQLCipher snapshot export with visible Room UI,
-  paired restore/PIN return, staged legacy same-installation validation,
-  autofill consent Dataset results, PIN-confirmed save and widget routing.
-- Run1 passed build/JVM gates but a launcher ANR blocked seven UI cases.
-  Runtime-only run2 passed14/16 and exposed late approval-handle retirement.
-  The app now consumes the handle before returning its Dataset result;
-  run3 passed the unchanged native assertions.
-- Three of five manual Actions runs consumed. Two remain. No automatic CI
-  triggers, merge, release publication or audience change.
-- Signed candidate preserves app.finman and the existing release certificate.
-  Test signed in-place upgrade without uninstall on the phone, then actual
-  Chrome/native-app/IME fill/save/refill, real documents/backup and vivo
-  widget add/configure/resize. These are acceptance checks, not emulator claims.
-- Device acceptance before merge. Settings > Home-screen widgets remains
-  the customization route. Preserve intentional unlocked-session no-repeat-auth.
+- Full manual run45005226565 passed on exact app source
+  748482361cf4a4bf35b3e43af027f4d69072c63b, branch feat/import-safety-followup.
+  Actual artifacts independently passed284 release JVM cases with zero failures,
+  errors or skips,53 required PNGs and28 exact Android runtime completions.
+  Nine verifier fixtures and ten shell-wrapper fixtures also passed locally.
+- Signed private test candidate has been uploaded and downloaded back with the
+  same SHA-256. Package app.finman, code13 and the existing release certificate
+  are verified. The delivered0.3.9 asset is unchanged. The old shared draft has
+  an earlier version title; select the exact0.3.10 APK filename, not an old asset.
+- Four of seven approved manual Actions runs are consumed. Three remain. The
+  additional two were approved22 November14:33. Use only when required, after
+  local checks. No automatic CI, merge, release publication or audience change.
+- Test signed in-place upgrade without uninstalling or clearing app data, then
+  actual Chrome/native-app/IME fill/save/refill, document add/repair/import,
+  real backup/restore, and vivo widget add/configure/resize on the phone.
+- Settings > Home-screen widgets remains the customization route. Preserve the
+  intentional unlocked-session no-repeat-auth behavior and merchant autofill.
 
-## Follow-up hardening and product work
+## Preserved earlier candidate
 
-Local follow-up branch `feat/import-safety-followup` is separate from the frozen
-v0.3.9 candidate. Streaming picked-file parsing, heap-aware CSV/JSON text budgets,
-password-manager ZIP limits, nested BOM, encrypted generic-document cache staging
-and journal-owned import rollback/recovery pass199 local JVM cases and45 required
-PNG checks. Nine verifier and ten shell-wrapper fixtures pass. Android-test sources
-compile with20 native cases; four new staging cases have not executed yet. No new
-CI or signed follow-up candidate. See docs/IMPORT-STAGING.md. Owner-link roundtrip,
-missing-document diagnosis and retention policy remain open.
+The delivered v0.3.9/code12 asset remains frozen on source
+7dbb7add463fc84c33bcae95c85987e9c29725dd. Its run44995387685 passed154 JVM cases,
+44 required PNGs and16 exact Android runtime cases. No device acceptance has been
+recorded. Do not overwrite its asset with the follow-up build.
 
-- Add non-destructive missing-document diagnosis/relink/restore flow. Do not make
-  an incomplete backup look complete by silently skipping files.
-- Bound picked import inputs before whole-file allocation, including password-manager
-  ZIP expansion, and cover BOM-bearing nested exports.
-- Preserve document owner links in generic roundtrip; offer explicit dangling-link
-  repair. No cascade deletion or recovery-copy removal without an agreed policy.
-- Generic import process death can still leave unused encrypted blobs. Add a durable
-  journal and safe cleanup that never deletes referenced documents.
-- Consider verified package/site association beyond explicit local autofill consent.
-  Package/title matching is only a suggestion heuristic.
+## Remaining product/research work
+
+- Phone/OEM acceptance and main merge are separate from emulator validation.
+- Historical unreferenced encrypted files and recovery copies are retained.
+  Choosing a retention/deletion policy requires a user decision before any
+  destructive cleanup. No such decision is needed merely to keep them.
+- Consider independently verified package/site association beyond explicit local
+  autofill consent. Package/title matching is still only a suggestion heuristic.
 - Measure R8 keep-rule and list performance before changing behavior.
 - Reproduce pinned-list staleness before changing reactive state.
 - Optional Drive OAuth setup and real SAF folder/scheduled-backup phone checks.
-- Public distribution / Play Store remains undecided. Keep repository and drafts private.
+- Public distribution / Play Store remains undecided. Keep this repository and
+  candidate drafts private. Preserve FMB1 support.

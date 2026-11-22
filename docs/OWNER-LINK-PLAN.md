@@ -1,8 +1,9 @@
 # Generic import owner links
 
-Implemented on the local follow-up branch after encrypted import staging. The
-frozen delivered v0.3.9/source7dbb7ad is unchanged. No follow-up native runtime
-acceptance, signed APK, main merge or publication is claimed here.
+Implemented on the private follow-up branch after encrypted import staging. The
+frozen delivered v0.3.9/source7dbb7ad is unchanged. Full follow-up native runtime
+validation and a signed private0.3.10 candidate are verified in DOCUMENT-REPAIR.md.
+No main merge, release publication or phone acceptance is claimed here.
 
 ## Compatible representation
 
@@ -54,7 +55,7 @@ The import file journal removes only the failed batch's new unreferenced files.
 Existing rows, unrelated blobs, source exports and recovery copies are retained.
 No schema migration or backup-format retirement is involved.
 
-## Evidence and remaining limits
+## Evidence at the owner-link checkpoint9b6f265
 
 - Full local release JVM suite:232 cases, zero failures/errors/skips.
 - 46 required PNGs, nine verifier fixtures and ten wrapper fixtures pass.
@@ -71,7 +72,9 @@ No schema migration or backup-format retirement is involved.
   ZIP remapping, existing-owner mapping and changed-owner rollback.
 - No new Actions run has been consumed for this follow-up yet.
 
-Separate work remains: non-destructive missing-file/dangling-owner diagnosis and
-repair, current add-document picker journaling/lifecycle review, historical
-untracked orphan diagnosis, retention policy and phone/OEM acceptance. Nothing
-here chooses cascading deletion, recovery-copy deletion or FMB1 retirement.
+Journaled document saves and non-destructive missing-file/unavailable-owner
+repair, including historical unreferenced-file diagnosis, were added after this
+checkpoint. See DOCUMENT-REPAIR.md for current284-case local validation and the
+28-case native contract. Full follow-up native validation passed run45005226565;
+phone/OEM acceptance remains pending. Nothing here chooses cascading deletion, recovery-copy deletion
+or FMB1 retirement.

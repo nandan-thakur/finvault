@@ -56,10 +56,34 @@ requested or a checked document is selected, not merely by opening settings.
   cover read-only diagnosis, source retention, stale data, cancellation,
   reappearing files/owners, masked-choice ambiguity and explicit confirmation.
 
-Native execution is still required for the 12 follow-up Android cases beyond the
-16 already accepted in 0.3.9. Compilation and synthetic local tests are not native
-runtime or vivo phone acceptance. The next manual full validation run should
-verify the exact 284/53/28 contract before any new candidate is delivered.
+## Native validation and signed private candidate
 
-No retention/deletion policy has been chosen. Preserving historical recovery
-copies remains the default; no user decision is needed to keep them.
+Full manual run45005226565 passed on exact app source
+748482361cf4a4bf35b3e43af027f4d69072c63b. Downloaded CI unit XML independently
+passed284 cases with no failures/errors/skips; all53 required PNGs were present.
+The actual runtime log independently passed all28 exact expected completions,
+including the12 follow-up cases. The run used the minified release APK on API34
+with synthetic data, not a user's vault. Actual CI index/relink/import-warning/
+widget pixels were inspected in addition to local UI evidence.
+
+The signed private candidate is FinVault-v0.3.10-hardening-candidate.apk,
+27,594,325 bytes, app.finman/code13. SHA-256:
+
+d1c4e8426353e5e995f17ad25877f29c7062f01aec96248a09d734237d8e56a2
+
+Release certificate SHA-256 matches the prior delivered build:
+
+5c8ad6e1ea6951e276b2ec1f2dc2ad7f59e08845a98155aba4064f86ee03bb17
+
+All603 non-META-INF APK entries match the original CI release artifact after
+alignment/signing. Alignment and signature verification pass. The private draft
+asset was downloaded back and its complete size/hash rechecked. Old assets,
+including v0.3.9, remain unchanged. No main merge or release publication occurred.
+
+CI: https://github.com/nandan-thakur/finvault/actions/runs/45005226565
+
+Phone/OEM acceptance, real provider/SAF/IME behavior and physical-device upgrade
+remain separate checks. Synthetic tests are not a blanket security certification
+or power-loss proof. Four of seven approved Actions runs are consumed; three
+remain. No retention/deletion policy has been chosen. Preserving historical
+recovery copies remains the default; no user decision is needed to keep them.
