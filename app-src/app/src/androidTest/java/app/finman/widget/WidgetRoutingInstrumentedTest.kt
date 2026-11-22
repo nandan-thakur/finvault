@@ -23,11 +23,16 @@ class WidgetRoutingInstrumentedTest {
     private val context get() = instrumentation.targetContext
     private var scenario: ActivityScenario<MainActivity>? = null
     @Before fun setup() {
-        FinManDatabase.close()
-        context.getDatabasePath("finman.db").delete()
+        // These UI cases share one instrumentation process. Do not close or
+        // unlink SQLCipher while canceled queries from the previous activity
+        // are still draining. Clear synthetic rows through the live Room DB.
+        val database = FinManDatabase.get(context).openHelper.writableDatabase
+        listOf("cards", "passwords", "ids", "notes", "bank_accounts", "documents").forEach {
+            database.execSQL("DELETE FROM `$it`")
+        }
         PinManager.setPin(context, "1234")
     }
-    @After fun clear() { scenario?.close(); FinManDatabase.close(); PinManager.clearPin(context) }
+    @After fun clear() { scenario?.close(); PinManager.clearPin(context) }
     private fun intent(action: QuickAction) = Intent(context, MainActivity::class.java).apply {
         putExtra(WidgetActions.EXTRA_ACTION, action.name)
         flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP

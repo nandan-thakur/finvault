@@ -411,3 +411,12 @@ Source candidate only, not merged or published. Earlier v0.3.6 passed CI44937498
  72dp and retained180dp host bounds, per-instance selection and empty state.
 - Full candidate gate is now129JVM cases,40 required PNGs and10 Android tests.
  Minified build and Android runtime of this revision remain pending until a new green run.
+
+
+Morning validation44974260805 at beff298: build/JVM129 and PNG40 passed;
+first9 Android tests passed. The10th failed in its @Before reset, before its
+Activity launch or Settings navigation: logcat shows the test thread closing
+SQLCipher while an earlier canceled UI query still drained. UI test setup now
+clears synthetic rows using the live Room instance, without closing/deleting
+the database between ActivityScenario cases. No production crypto/DB behavior
+changed for this correction. The new Settings route still needs Android proof.
