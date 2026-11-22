@@ -1,13 +1,15 @@
 # FinVault pending work
 
-Updated 21 November 2026. Current accepted main: v0.3.5 / versionCode 8.
-Feature branch: widgets + review safety fixes, v0.3.6 / versionCode 9.
+Updated 22 November 2026. Current accepted main: v0.3.5 / versionCode 8.
+Feature branch: widgets + review safety fixes, v0.3.8 / versionCode 11.
 
-## Current iteration, not ready for delivery
+## Current candidate, awaiting device acceptance
 
-- Complete minified release compilation and release-variant tests.
-- Run the real Android SQLCipher/Room schema probe, cross-key backup tests,
-  and cold/locked/warm widget-to-unlock routing tests. No Actions run is authorized.
+- Full minified gate passed in run44981418285 on ce2e213:131 JVM tests,
+  all41 required PNGs and11 Android cases. Signed v0.3.8 is in the existing
+  private draft, original certificate verified, older candidates retained.
+- One further dispatch remains under the latest max-five approval. Do not
+  start an extra run without a concrete need; no automatic runs/retries.
 - Check actual launcher add/configure/reconfigure/cancel and resizing on vivo.
 - Verify in-place signed upgrade using the existing certificate; do not uninstall.
 - User device acceptance before any merge to main. No automatic release publication.

@@ -439,4 +439,19 @@ Locally15 release UI/widget/navigation tests pass with recording; source for
 Android tests compiles. Screenshots cover216x81,280x88,374x81 and374x188 bounds.
 Resize-callback exact-size and range-fallback paths tested in Robolectric.
 Full gate now131JVM,41requiredPNG,11Android. Minified/runtime validation of
-this revision remains pending until its own green run. No merge/publication.
+this revision passed in run44981418285 on ce2e2135c84f785599a35c00a646709125532202:
+131 JVM tests (zero failures/errors/skips), all41 required PNGs,11 release
+Android cases including PIN/routing/settings and resize-callback rendering.
+Earlier run44979512383 had three initial accessibility-text timeouts. Early
+accessibility setup plus failure diagnostics were added only to tests; no
+production auth change. Timing is a hypothesis, not a proven root cause.
+
+Signed candidate: finvault-v0.3.8-responsive-widgets-signed.apk,27,622,997 bytes.
+SHA256 da5dd19b0795f0777dcd960260af99f30b77d205e03010b873f93a438596de79.
+Verified package app.finman, versionCode11, versionName0.3.8 and original
+release certificate5c8ad6e1ea6951e276b2ec1f2dc2ad7f59e08845a98155aba4064f86ee03bb17.
+Private draft asset777798686 was downloaded again and hash-matched. All five
+older draft assets retained. Actual vivo launcher sizing/upgrade acceptance
+remains for device testing; emulator callback test binds no launcher host.
+Four of the latest max-five approved dispatches consumed, one remains unused.
+No main merge or final release publication.
