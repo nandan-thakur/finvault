@@ -46,3 +46,13 @@ to the run as artifacts.
 ## Privacy
 
 No account, no cloud, no tracking. Your vault never leaves your phone unless you back it up.
+
+
+### Home-screen shortcuts
+
+The compact strip opens your three chosen destinations without showing vault contents.
+Change a placed strip in FinVault **Settings > Home-screen widgets**. Each strip keeps
+its own choices. Android launchers that offer Reconfigure can open the same editor.
+After updating an older two-row widget, the launcher may retain its previous empty grid
+space. Resize it, or remove and re-add just the widget for the new3x1 placement. Do not
+uninstall the app or clear its data to adjust a widget.

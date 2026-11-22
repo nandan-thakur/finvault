@@ -111,6 +111,15 @@ class BackNavigationValidationTest {
         ui.onNodeWithText("Search your vault…").assertDoesNotExist()
     }
 
+    @Test fun widgetSettingsIsReachableAndBackReturnsToSettings() {
+        shell()
+        ui.runOnIdle { requestedTab = app.finman.ui.home.HomeRoutes.SETTINGS }
+        ui.onNodeWithText("Home-screen widgets").performScrollTo().performClick()
+        ui.onNodeWithText("No widgets added yet").assertIsDisplayed()
+        systemBack()
+        ui.onNodeWithText("Security").assertExists()
+    }
+
     @Test fun warmShortcutSwitchesFromCardsToDocuments() {
         shell()
         ui.runOnIdle { requestedTab = app.finman.ui.home.HomeRoutes.VAULT; requestedSection = 0 }

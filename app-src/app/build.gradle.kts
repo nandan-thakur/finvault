@@ -16,8 +16,8 @@ android {
         applicationId = "app.finman"
         minSdk = 29
         targetSdk = 34
-        versionCode = 9
-        versionName = "0.3.6"
+        versionCode = 10
+        versionName = "0.3.7"
         // Instrumented tests run against the minified release build, so R8
         // keep-rule gaps in crypto/DB paths fail on CI's emulator instead
         // of in a user's vault.

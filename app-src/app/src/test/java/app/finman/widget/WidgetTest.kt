@@ -53,7 +53,7 @@ class WidgetTest {
         assertEquals(5, QuickAction.BANKS.section)
     }
 
-    private fun widgetShot(name: String, width: Int, night: Boolean = false) {
+    private fun widgetShot(name: String, width: Int, night: Boolean = false, height: Int = 72) {
         org.junit.Assume.assumeTrue(System.getProperty("roborazzi.test.record") == "true")
         if (night) org.robolectric.RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
@@ -61,20 +61,46 @@ class WidgetTest {
         activity.setContentView(parent)
         val view = QuickActionWidget.views(activity, 500).apply(activity, parent)
         val density = context.resources.displayMetrics.density
-        val w = (width * density).toInt(); val h = (120 * density).toInt()
+        val w = (width * density).toInt(); val h = (height * density).toInt()
         parent.addView(view, FrameLayout.LayoutParams(w, h))
         view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         view.layout(0, 0, w, h)
-        assertEquals("Cards", view.findViewById<TextView>(R.id.widget_label_0).text.toString())
-        assertEquals("Add note", view.findViewById<TextView>(R.id.widget_label_1).text.toString())
-        assertEquals("Documents", view.findViewById<TextView>(R.id.widget_label_2).text.toString())
+        assertEquals("Cards, opens FinVault", view.findViewById<View>(R.id.widget_slot_0).contentDescription)
+        assertEquals("Add note, opens FinVault", view.findViewById<View>(R.id.widget_slot_1).contentDescription)
+        assertEquals("Documents, opens FinVault", view.findViewById<View>(R.id.widget_slot_2).contentDescription)
+        val strip = view.findViewById<View>(android.R.id.background)
+        assertEquals((196 * density).toInt(), strip.width)
+        assertEquals((72 * density).toInt(), strip.height)
+        assertEquals(strip.findViewById<View>(R.id.widget_slot_0).width,
+            strip.findViewById<View>(R.id.widget_slot_0).height)
+        assertEquals((h - strip.height) / 2, strip.top)
         val file = File("build/outputs/roborazzi/$name.png"); file.parentFile!!.mkdirs()
         view.captureRoboImage(file.path)
         assertTrue(file.exists())
     }
-    @Test fun widgetLightPixels() = widgetShot("widget_light", 360)
-    @Test fun widgetDarkPixels() = widgetShot("widget_dark", 360, true)
-    @Test fun widgetCompactPixels() = widgetShot("widget_compact", 280)
+    @Test fun widgetLightPixels() = widgetShot("widget_light", 216)
+    @Test fun widgetDarkPixels() = widgetShot("widget_dark", 216, true)
+    @Test fun widgetCompactPixels() = widgetShot("widget_compact", 196)
+
+    @Test fun legacyTallHostKeepsStripCompact() = widgetShot("widget_legacy_host", 280, true, 180)
+
+    @Test fun placedWidgetSettingsSelectsCorrectInstance() {
+        var selected = -1
+        val placed = androidx.compose.runtime.mutableStateOf(emptyList<Pair<Int, List<QuickAction>>>())
+        compose.setContent { FinManTheme {
+            WidgetSettingsScreen(placed.value, {}, { selected = it })
+        } }
+        compose.onNodeWithText("No widgets added yet").assertIsDisplayed()
+        compose.runOnIdle { placed.value = listOf(21 to QuickAction.defaults,
+            22 to listOf(QuickAction.LOGINS, QuickAction.NOTES, QuickAction.BANKS)) }
+        compose.onNodeWithText("Home-screen widgets").assertIsDisplayed()
+        compose.onNodeWithText("Shortcut strip 2").performClick()
+        assertEquals(22, selected)
+        compose.onNodeWithText("Logins · Notes · Banks").assertIsDisplayed()
+        if (System.getProperty("roborazzi.test.record") == "true") {
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/widget_settings.png")
+        }
+    }
 
     @Test fun widgetClickStartsLockedVaultNotASecretScreen() {
         val view = QuickActionWidget.views(context, 500).apply(context, FrameLayout(context))

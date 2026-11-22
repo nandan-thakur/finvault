@@ -367,6 +367,13 @@ fun SettingsLandingFresh(
             )
             RowDivider()
             DestinationRow(
+                icon = Icons.Outlined.Home,
+                title = "Home-screen widgets",
+                subtitle = "Customize each shortcut strip",
+                onClick = { onOpenSection("settings/widgets") },
+            )
+            RowDivider()
+            DestinationRow(
                 icon = Icons.Filled.Save,
                 title = "Vault & data",
                 subtitle = if (lastBackup > 0) "Backed up ${formatBackupDate(lastBackup)}" else "Backup & restore",

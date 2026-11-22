@@ -57,6 +57,28 @@ class WidgetRoutingInstrumentedTest {
         instrumentation.waitForIdleSync()
     }
     private fun unlock() { listOf("1", "2", "3", "4").forEach(::click) }
+    private fun scrollable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (node == null) return null
+        if (node.isScrollable) return node
+        for (index in 0 until node.childCount) scrollable(node.getChild(index))?.let { return it }
+        return null
+    }
+    @Test fun widgetCustomizationIsReachableFromUnlockedSettings() {
+        scenario = ActivityScenario.launch(intent(QuickAction.CARDS))
+        waitFor("Enter your PIN")
+        unlock()
+        waitFor("No cards yet")
+        click("Settings")
+        repeat(5) {
+            val root = instrumentation.uiAutomation.rootInActiveWindow
+            if (find(root, "Home-screen widgets") == null) {
+                scrollable(root)?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+                SystemClock.sleep(250)
+            }
+        }
+        click("Home-screen widgets")
+        waitFor("No widgets added yet")
+    }
     @Test fun coldLockedCardsUnlockThenWarmDocuments() {
         scenario = ActivityScenario.launch(intent(QuickAction.CARDS))
         waitFor("Enter your PIN")

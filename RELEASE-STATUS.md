@@ -393,3 +393,21 @@ Source after the user's phone feedback (NOT in any CI run, NOT on a device):
 Local measurement (Robolectric, bounded): see the latest checkpoint; gate in build.yml expects 107 cases and 34 fresh_* PNGs.
 
 Still unverified: all of the above on a phone and in CI/emulator, R8 build of this tip, add/edit document dialog window pixels, SAF folder behaviour, signed candidate for this tip (version bumped to 8 / 0.3.5 in source).
+
+
+## 2026-11-22 morning, v0.3.7 / code10 widget visual revision
+
+Source candidate only, not merged or published. Earlier v0.3.6 passed CI44937498721
+(126 JVM, 38 required PNGs, 9 Android tests) and remains a separate private draft asset.
+
+- Reference-shaped compact shortcut strip: three56dp square targets, first circular,
+ 20dp icon containers,196x72dp outer strip. No brand title, text labels or gear on widget.
+ Accessibility labels and the existing action routing are preserved.
+- Default3x1 allocation. The fixed visible strip does not stretch in an older tall host;
+ launchers can retain old grid space, requiring resize or remove/re-add of the widget only.
+- Settings > Home-screen widgets lists each placed widget and opens its existing editor.
+ No launcher-specific edit menu is required. Each instance retains its selected actions.
+- Local release widget/navigation tests pass with recorded pixels, including actual
+ 72dp and retained180dp host bounds, per-instance selection and empty state.
+- Full candidate gate is now129JVM cases,40 required PNGs and10 Android tests.
+ Minified build and Android runtime of this revision remain pending until a new green run.

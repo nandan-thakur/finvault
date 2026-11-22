@@ -57,11 +57,11 @@ class QuickActionWidget : AppWidgetProvider() {
         fun views(context: Context, id: Int, actions: List<QuickAction> = WidgetActions.load(context, id)): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_quick_actions)
             val targets = listOf(R.id.widget_slot_0, R.id.widget_slot_1, R.id.widget_slot_2)
-            val labels = listOf(R.id.widget_label_0, R.id.widget_label_1, R.id.widget_label_2)
             val icons = listOf(R.id.widget_icon_0, R.id.widget_icon_1, R.id.widget_icon_2)
             actions.forEachIndexed { slot, action ->
-                views.setTextViewText(labels[slot], action.label)
                 views.setImageViewResource(icons[slot], action.icon)
+                views.setInt(icons[slot], "setColorFilter", context.getColor(
+                    if (slot == 0) R.color.widget_primary_ink else R.color.widget_accent))
                 views.setContentDescription(targets[slot], action.label + ", opens FinVault")
                 val intent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
@@ -71,13 +71,6 @@ class QuickActionWidget : AppWidgetProvider() {
                 views.setOnClickPendingIntent(targets[slot], PendingIntent.getActivity(context, id * 10 + slot,
                     intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             }
-            val configure = Intent(context, WidgetConfigureActivity::class.java).apply {
-                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                data = Uri.parse("finvault://widget/$id/configure")
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-            views.setOnClickPendingIntent(R.id.widget_configure, PendingIntent.getActivity(context, id,
-                configure, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             return views
         }
         fun update(context: Context, manager: AppWidgetManager, id: Int) = manager.updateAppWidget(id, views(context, id))

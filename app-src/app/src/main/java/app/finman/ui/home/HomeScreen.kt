@@ -312,6 +312,9 @@ fun HomeScreen(
                         onLock = onLock,
                     )
                 }
+                composable("settings/widgets") {
+                    app.finman.widget.WidgetSettingsRoute(onBack = { tabNav.popBackStack() })
+                }
                 composable(SettingsRoutes.SECURITY) {
                     app.finman.ui.fresh.SecurityScreenFresh(
                         onBack = { tabNav.popBackStack() },
