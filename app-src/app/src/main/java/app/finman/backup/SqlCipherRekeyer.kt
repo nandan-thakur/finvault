@@ -33,8 +33,16 @@ class SqlCipherRekeyer : BackupContainer.DbRekeyer {
         val db = SQLiteDatabase.openDatabase(dbFile.path, passphrase, null, SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.CREATE_IF_NECESSARY, null, null)
         try {
             db.rawExecSQL("ATTACH DATABASE '${sqlPath(destPlain)}' AS plain KEY ''")
-            db.rawExecSQL("SELECT sqlcipher_export('plain')")
-            db.rawExecSQL("PRAGMA plain.user_version = ${db.version}")
+            // A stable SQLite transaction supplies one snapshot while Room stays
+            // open. Concurrent Room writes wait instead of losing their handle.
+            db.beginTransaction()
+            try {
+                db.rawExecSQL("SELECT sqlcipher_export('plain')")
+                db.rawExecSQL("PRAGMA plain.user_version = ${db.version}")
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
             db.rawExecSQL("DETACH DATABASE plain")
         } finally {
             db.close()

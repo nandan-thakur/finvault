@@ -130,13 +130,14 @@ object BackupContainer {
         rekeyer: DbRekeyer,
         docCipher: DocCipher,
         appVersionCode: Int,
-    ): ExportResult {
-        val stageDir = File(context.cacheDir, "fmb2_export")
+    ): ExportResult = BackupOperations.exclusive {
+        BackupFiles.cleanupStaleStaging(context)
+        val stageRoot = File(context.cacheDir, "fmb2_export").apply { mkdirs() }
+        val stageDir = File(stageRoot, java.util.UUID.randomUUID().toString())
         try {
             stageDir.deleteRecursively()
             stageDir.mkdirs()
             val plainDb = File(stageDir, "vault-plain.db")
-            FinManDatabase.close()
             rekeyer.exportPlain(context, plainDb)
             val tables = rekeyer.tableCounts(context, plainDb)
 
@@ -185,7 +186,7 @@ object BackupContainer {
                 manifest = m
                 putEntry(z, ENTRY_MANIFEST, ByteArrayInputStream(manifestToJson(m).toString().toByteArray(Charsets.UTF_8)))
             }
-            return ExportResult(manifest ?: fail("Backup assembly failed."), counting.count)
+            ExportResult(manifest ?: fail("Backup assembly failed."), counting.count)
         } finally {
             stageDir.deleteRecursively()
         }
@@ -350,8 +351,9 @@ object BackupContainer {
      * caught failures or process interruption; safety copies are retained.
      * Cosmetic preferences apply separately, after the vault pair commits.
      */
-    fun commitRestore(context: Context, staged: StagedImport, docDir: File, dbFile: File) {
-        FinManDatabase.close()
+    fun commitRestore(context: Context, staged: StagedImport, docDir: File, dbFile: File) = BackupOperations.exclusive {
+        VaultRestoreGate.replacing(context) {
+        FinManDatabase.closeForRestore()
         try {
             RestoreSwap.install(dbFile, docDir, staged.stagedEncryptedDb, staged.stagedDocsDir)
         } finally {
@@ -360,6 +362,7 @@ object BackupContainer {
         // Cosmetic preferences are not part of the vault file transaction.
         // A prefs failure must not report that the vault itself rolled back.
         staged.settings?.let { runCatching { applySettings(context, it) } }
+        }
     }
 
     private fun stagingCleanup(staged: StagedImport) {

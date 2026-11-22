@@ -41,6 +41,7 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <activity android:name=".autofill.AutofillApprovalActivity" android:exported="false" />
         <service
             android:name=".autofill.FinManAutofillService"
             android:exported="true"

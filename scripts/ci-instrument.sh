@@ -52,37 +52,5 @@ adb pull /sdcard/Android/data/app.finman/files/widget-diagnostics "$GITHUB_WORKS
 pkill -f "adb logcat" || true
 if [ "$code" -ne 0 ]; then exit "$code"; fi
 
-# Success must be proven, not assumed. Raw (-r) output ends with
-# INSTRUMENTATION_CODE: -1 on overall success; some runner versions also
-# stream an "OK (n tests)" summary - accept either marker. Both
-# instrumented classes must be NAMED (a nonzero aggregate could hide a
-# silently absent class), and no per-test failure/error code may appear.
-if ! grep -qE 'OK \([1-9][0-9]* tests?\)|INSTRUMENTATION_CODE: -1' instrument.out; then
-  echo "::error::no instrumentation success marker in output"
-  exit 1
-fi
-if ! grep -q 'CoreRuntimeTest' instrument.out; then
-  echo "::error::CoreRuntimeTest did not execute (named evidence absent)"
-  exit 1
-fi
-if ! grep -q 'PortableBackupInstrumentedTest' instrument.out; then
-  echo "::error::PortableBackupInstrumentedTest did not execute (named evidence absent)"
-  exit 1
-fi
-for cls in RestoreSchemaInstrumentedTest WidgetRoutingInstrumentedTest; do
-  if ! grep -q "$cls" instrument.out; then
-    echo "::error::$cls did not execute"
-    exit 1
-  fi
-done
-if grep -qE 'INSTRUMENTATION_STATUS_CODE: -[0-9]' instrument.out; then
-  echo "::error::failing/errored instrumented test present"
-  exit 1
-fi
-# A mid-run process crash can still end with a benign-looking stream; the
-# raw output's shortMsg/"Process crashed" lines are the only reliable tell.
-if grep -qE 'Process crashed|shortMsg=' instrument.out; then
-  echo "::error::instrumentation reported a process crash or shortMsg"
-  exit 1
-fi
-echo "instrumentation gates passed"
+# Verify exact completed test identities, not class-name substrings.
+python3 scripts/ci-verify.py instrument instrument.out

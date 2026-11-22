@@ -104,26 +104,35 @@ class FinManAutofillService : AutofillService() {
 
     private fun handleFillRequest(request: FillRequest, callback: FillCallback) {
         val context = applicationContext
+        val vaultEpoch = app.finman.backup.VaultRestoreGate.epoch
+        if (app.finman.backup.VaultRestoreGate.busy) {
+            callback.onFailure("Vault restore is in progress. Try again shortly.")
+            return
+        }
         val structure = request.fillContexts.lastOrNull()?.structure
         if (structure == null) {
             callback.onFailure("No assist structure")
             return
         }
-        val fields = mutableListOf<DetectedField>()
+        val allFields = mutableListOf<DetectedField>()
         val webDomains = mutableSetOf<String>()
         for (i in 0 until structure.windowNodeCount) {
-            collectFields(structure.getWindowNodeAt(i).rootViewNode, fields, webDomains)
+            collectFields(structure.getWindowNodeAt(i).rootViewNode, allFields, webDomains)
         }
+        val fields = fieldsForRequest(allFields)
         val pkg = structure.activityComponent?.packageName ?: ""
-        // Browsers report the site here (e.g. "facebook.com"); apps report none.
-        val webDomain = webDomains.firstOrNull { it.isNotBlank() }
-            ?.lowercase()?.removePrefix("www.")
+        val webDomain = fields.firstOrNull()?.webDomain
 
         // Inline state for this one request (null on API <30, or when the
         // client didn't ask for inline suggestions): shared across every
         // dataset below so the request's max suggestion count is honoured
         // in dataset order — logins first, then cards.
         val inline = InlineState.from(request)
+        val origin = AutofillTrust.origin(context, pkg, webDomain)
+        if (origin == null) {
+            callback.onFailure("Could not verify the requesting app")
+            return
+        }
 
         if (!AutofillSession.isActive(context)) {
             callback.onSuccess(lockedResponse(context, fields, inline))
@@ -176,11 +185,12 @@ class FinManAutofillService : AutofillService() {
                         val inlineTitle = e.username.ifEmpty { e.title }
                         val inlineSubtitle =
                             if (e.username.isNotEmpty()) e.title.ifEmpty { null } else null
-                        dataset(
+                        buildCredentialDataset(
                             context, title,
                             usernameField?.id?.let { mapOf(it to AutofillValue.forText(e.username)) }.orEmpty()
                                 + mapOf(passwordField.id to AutofillValue.forText(e.password)),
                             inline?.presentation(context, inlineTitle, inlineSubtitle),
+                            origin, "login:${e.id}:${e.createdAt}:${e.url}", "username and password",
                         )?.let(response::addDataset)
                     }
                 }
@@ -198,14 +208,18 @@ class FinManAutofillService : AutofillService() {
                     cardCvvField?.let { values[it.id] = AutofillValue.forText(c.cvv) }
                     // Inline chip: "Label ••1234" title, holder name subtitle.
                     val cardTitle = "${c.label} ••${c.number.takeLast(4)}"
-                    dataset(
+                    buildCredentialDataset(
                         context, cardTitle, values,
                         inline?.presentation(context, cardTitle, c.holderName.ifEmpty { null }),
+                        origin, "card:${c.id}:${c.createdAt}",
+                        if (cardCvvField != null) "card number, name, expiry and security code" else "card number, name and expiry",
                     )?.let(response::addDataset)
                 }
             }
         }
-        callback.onSuccess(response.build())
+        if (!AutofillSession.isActive(context) || app.finman.backup.VaultRestoreGate.busy ||
+            vaultEpoch != app.finman.backup.VaultRestoreGate.epoch) callback.onFailure("Vault session changed. Try again.")
+        else callback.onSuccess(response.build())
     }
 
     /**
@@ -231,20 +245,23 @@ class FinManAutofillService : AutofillService() {
      */
     override fun onSaveRequest(request: SaveRequest, callback: SaveCallback) {
         try {
+            if (app.finman.backup.VaultRestoreGate.busy) return callback.onFailure("Vault restore is in progress")
             if (!AutofillSession.isSavePromptEnabled(applicationContext)) {
                 callback.onSuccess()
                 return
             }
             val structure = request.fillContexts.lastOrNull()?.structure
                 ?: return callback.onFailure("No structure to save")
-            val fields = mutableListOf<DetectedField>()
+            val allFields = mutableListOf<DetectedField>()
             val webDomains = mutableSetOf<String>()
             for (i in 0 until structure.windowNodeCount) {
-                collectFields(structure.getWindowNodeAt(i).rootViewNode, fields, webDomains)
+                collectFields(structure.getWindowNodeAt(i).rootViewNode, allFields, webDomains)
             }
+            val fields = fieldsForRequest(allFields)
             val pkg = structure.activityComponent?.packageName ?: ""
-            val webDomain = webDomains.firstOrNull { it.isNotBlank() }
-                ?.lowercase()?.removePrefix("www.")
+            val webDomain = fields.firstOrNull()?.webDomain
+            val origin = AutofillTrust.origin(applicationContext, pkg, webDomain)
+                ?: return callback.onFailure("Could not verify the requesting app")
 
             val passwordField = fields.firstOrNull { it.isPassword }
             val password = passwordField?.value?.takeIf { it.isNotEmpty() }
@@ -280,16 +297,14 @@ class FinManAutofillService : AutofillService() {
             // Same username for this site/app, different password: offer an
             // update of that entry instead of a duplicate.
             val updateId = entries.firstOrNull {
-                it.username == username && it.password != password && sameSite(it)
+                it.username == username && it.password != password && sameSite(it) &&
+                    AutofillTrust.approved(applicationContext, origin, "login:${it.id}:${it.createdAt}:${it.url}")
             }?.id ?: -1L
+            val token = AutofillSaveRequests.put(AutofillSaveRequests.Request(title, username, password, domain, updateId, origin))
             val intent = Intent(applicationContext, MainActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                putExtra(EXTRA_AUTOFILL_SAVE, true)
-                putExtra(EXTRA_AUTOFILL_SAVE_TITLE, title)
-                putExtra(EXTRA_AUTOFILL_SAVE_USERNAME, username)
-                putExtra(EXTRA_AUTOFILL_SAVE_PASSWORD, password)
-                putExtra(EXTRA_AUTOFILL_SAVE_DOMAIN, domain)
-                putExtra(EXTRA_AUTOFILL_SAVE_UPDATE_ID, updateId)
+                data = android.net.Uri.parse("finvault://autofill-save/$token")
+                putExtra(EXTRA_SAVE_TOKEN, token)
             }
             val sender = android.app.PendingIntent.getActivity(
                 applicationContext, 1, intent,
@@ -331,11 +346,14 @@ class FinManAutofillService : AutofillService() {
      * means inline didn't apply — no inline request, max count reached,
      * or the build failed — and the dataset is RemoteViews-only).
      */
-    private fun dataset(
+    internal fun buildCredentialDataset(
         context: android.content.Context,
         title: String,
         values: Map<AutofillId, AutofillValue>,
         inlinePresentation: InlinePresentation? = null,
+        origin: AutofillOrigin,
+        item: String,
+        contents: String,
     ): Dataset? {
         if (values.isEmpty()) return null
         val presentation = RemoteViews(context.packageName, R.layout.autofill_dataset).apply {
@@ -344,7 +362,15 @@ class FinManAutofillService : AutofillService() {
         val builder = Dataset.Builder(presentation)
         for ((id, value) in values) builder.setValue(id, value)
         builder.withInline(inlinePresentation)
-        return builder.build()
+        val unlocked = builder.build()
+        if (AutofillTrust.approved(context, origin, item)) return unlocked
+        val sender = AutofillApprovals.sender(context, AutofillApprovals.Request(
+            origin, item, title, contents, unlocked, android.os.SystemClock.elapsedRealtime() + 120_000L))
+        val gated = Dataset.Builder(presentation)
+        // No secret values leave FinVault until this pairing is confirmed.
+        for (id in values.keys) gated.setValue(id, null)
+        gated.setAuthentication(sender).withInline(inlinePresentation)
+        return gated.build()
     }
 
     /** Labelled "no match" state: opens the app so the login can be added. */
@@ -534,11 +560,13 @@ private fun Dataset.Builder.withInline(presentation: InlinePresentation?): Datas
     return this
 }
 
-private data class DetectedField(
+internal data class DetectedField(
     val id: AutofillId,
     val hints: List<String>,
     val inputType: Int,
     val value: String? = null,
+    val webDomain: String? = null,
+    val focused: Boolean = false,
 ) {
     val isPassword: Boolean
         get() = View.AUTOFILL_HINT_PASSWORD in hints ||
@@ -559,12 +587,23 @@ private data class DetectedField(
         View.AUTOFILL_HINT_NAME in hints
 }
 
+/** A frame may advertise a different origin. Never combine its fields with
+ * credentials selected for another frame just because it appeared first. */
+internal fun fieldsForRequest(all: List<DetectedField>): List<DetectedField> {
+    val target = all.firstOrNull { it.focused }
+        ?: all.firstOrNull { it.isPassword || it.isCardNumber } ?: return emptyList()
+    fun origin(field: DetectedField): String? = field.webDomain?.let { canonicalWebHost(it) ?: "invalid:$it" }
+    return all.filter { origin(it) == origin(target) }
+}
+
 private fun collectFields(
     node: AssistStructure.ViewNode,
     out: MutableList<DetectedField>,
     webDomains: MutableSet<String>,
+    inheritedDomain: String? = null,
 ) {
-    node.webDomain?.let { webDomains += it }
+    val domain = node.webDomain?.takeIf { it.isNotBlank() } ?: inheritedDomain
+    domain?.let { webDomains += it }
     val id = node.autofillId
     if (id != null && node.autofillType == View.AUTOFILL_TYPE_TEXT) {
         out += DetectedField(
@@ -572,9 +611,11 @@ private fun collectFields(
             node.autofillHints?.toList().orEmpty(),
             node.inputType,
             node.autofillValue?.textValue?.toString(),
+            domain,
+            node.isFocused,
         )
     }
-    for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out, webDomains)
+    for (i in 0 until node.childCount) collectFields(node.getChildAt(i), out, webDomains, domain)
 }
 
 /** Fail-closed web matching. Native app matching remains a separate policy. */

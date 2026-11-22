@@ -2,6 +2,8 @@ package app.finman
 
 import app.finman.backup.BackupCrypto
 import app.finman.backup.BackupFiles
+import app.finman.backup.LegacyRestore
+import java.io.File
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,8 +19,9 @@ import org.robolectric.annotation.Config
  * File-level backup/restore coverage (local JVM, Robolectric). The whole-file
  * backup encrypts the raw DB bytes with the backup passphrase, so the v11->v12
  * schema rides along automatically; restore must place the bytes back exactly
- * and clear stale WAL/SHM/journal sidecars so the reopened DB never mixes old
- * journal state into the restored file.
+ * and clear stale WAL/SHM/journal sidecars. Synthetic bytes use the file-swap
+ * seam with an explicit test validator. Native schema/key validation is covered
+ * by RestoreSchemaInstrumentedTest; production never accepts these fake bytes.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -50,7 +53,7 @@ class BackupRestoreFileTest {
         val journal = context.getDatabasePath("finman.db-journal").apply { writeBytes("journal".toByteArray()) }
 
         val plain = "restored-db-bytes".toByteArray()
-        BackupFiles.restoreDbFromPlainBytes(context, plain)
+        LegacyRestore.install(dbFile, File(context.filesDir, "vault_docs"), plain, validate = { emptyList() }, beforeSwap = {})
 
         assertArrayEquals(plain, dbFile.readBytes())
         assertFalse(wal.exists())
@@ -71,7 +74,8 @@ class BackupRestoreFileTest {
         val blob = BackupCrypto.encrypt(dbFile.readBytes(), "round-trip-passphrase")
         dbFile.writeBytes("mutated".toByteArray())
 
-        BackupFiles.restoreDbFromPlainBytes(context, BackupCrypto.decrypt(blob, "round-trip-passphrase"))
+        LegacyRestore.install(dbFile, File(context.filesDir, "vault_docs"), BackupCrypto.decrypt(blob, "round-trip-passphrase"),
+            validate = { emptyList() }, beforeSwap = {})
         assertEquals(snapshot.toList(), dbFile.readBytes().toList())
         assertTrue(context.getDatabasePath("finman.db.pre-restore").exists())
     }

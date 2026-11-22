@@ -606,6 +606,8 @@ fun AutofillScreenFresh(onBack: () -> Unit) {
     var savePromptEnabled by remember { mutableStateOf(AutofillSession.isSavePromptEnabled(context)) }
     var autofillWindow by remember { mutableStateOf(AutofillSession.windowMs(context)) }
     var windowSheetOpen by remember { mutableStateOf(false) }
+    var forgetApprovals by remember { mutableStateOf(false) }
+    var approvalMessage by remember { mutableStateOf<String?>(null) }
     OnResumeEffect {
         autofillOn = isAutofillEnabled(context)
         savePromptEnabled = AutofillSession.isSavePromptEnabled(context)
@@ -665,7 +667,24 @@ fun AutofillScreenFresh(onBack: () -> Unit) {
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2())
                 },
             )
+            RowDivider()
+            ItemRow(onClick = { forgetApprovals = true },
+                title = { RowTitle("Forget autofill approvals") },
+                subtitle = { RowSubtitle(approvalMessage ?: "Ask again before filling a saved app or website pairing") },
+                trailing = { Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = ink2()) })
         }
+    }
+
+    if (forgetApprovals) {
+        AlertDialog(onDismissRequest = { forgetApprovals = false },
+            title = { Text("Forget autofill approvals?") },
+            text = { Text("Saved logins and cards are kept. You will confirm their app and website pairing the next time you fill.") },
+            confirmButton = { TextButton(onClick = {
+                approvalMessage = runCatching { app.finman.autofill.AutofillTrust.clear(context); "Autofill approvals cleared." }
+                    .getOrElse { "Could not clear approvals. Try again." }
+                forgetApprovals = false
+            }) { Text("Forget approvals") } },
+            dismissButton = { TextButton(onClick = { forgetApprovals = false }) { Text("Cancel") } })
     }
 
     if (windowSheetOpen) {

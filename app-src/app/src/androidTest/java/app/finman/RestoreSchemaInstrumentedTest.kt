@@ -33,4 +33,16 @@ class RestoreSchemaInstrumentedTest {
         }
         probe.delete()
     }
+    @Test fun legacySameInstallationCandidateIsValidatedBeforeSwap() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val live = FinManDatabase.get(context)
+        live.openHelper.writableDatabase.query("PRAGMA user_version").use { assertTrue(it.moveToFirst()) }
+        FinManDatabase.close()
+        val bytes = context.getDatabasePath("finman.db").readBytes()
+        app.finman.backup.BackupFiles.restoreDbFromPlainBytes(context, bytes)
+        FinManDatabase.get(context).openHelper.writableDatabase.query("PRAGMA user_version").use {
+            assertTrue(it.moveToFirst()); assertEquals(14, it.getInt(0))
+        }
+    }
+
 }

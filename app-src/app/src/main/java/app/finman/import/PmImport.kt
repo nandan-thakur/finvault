@@ -555,27 +555,27 @@ suspend fun commitPmImport(context: Context, draft: PmImportDraft): Triple<Int, 
     val db = FinManDatabase.get(context)
     return db.withTransaction {
     val dao = db.vaultDao()
-    val existingLogins = dao.getAllPasswords().map { it.title to it.username }.toSet()
-    val existingCards = dao.getAllCards().map { it.number }.toSet()
-    val existingIds = dao.getAllIds().map { it.label to it.idNumber }.toSet()
+    val existingLogins = dao.getAllPasswords().map { it.title to it.username }.toMutableSet()
+    val existingCards = dao.getAllCards().map { it.number }.toMutableSet()
+    val existingIds = dao.getAllIds().map { it.label to it.idNumber }.toMutableSet()
 
     var li = 0
     var ci = 0
     var ii = 0
     for (e in draft.logins) {
-        if (e.title to e.username !in existingLogins) {
+        if (existingLogins.add(e.title to e.username)) {
             dao.insertPassword(e); li++
         }
     }
     for (e in draft.cards) {
-        if (e.number.isNotBlank() && e.number !in existingCards) {
+        if (e.number.isNotBlank() && existingCards.add(e.number)) {
             dao.insertCard(e); ci++
         } else if (e.number.isBlank()) {
             dao.insertCard(e); ci++
         }
     }
     for (e in draft.ids) {
-        if (e.label to e.idNumber !in existingIds) {
+        if (existingIds.add(e.label to e.idNumber)) {
             dao.insertId(e); ii++
         }
     }

@@ -36,7 +36,7 @@ object FileVault {
      * Encrypts [input] into the vault. Returns (storedName, sizeBytes).
      * The stored name is random and reveals nothing.
      */
-    fun encryptToVault(context: Context, input: InputStream): Pair<String, Long> {
+    fun encryptToVault(context: Context, input: InputStream): Pair<String, Long> = app.finman.backup.BackupOperations.exclusive {
         val storedName = UUID.randomUUID().toString() + ".enc"
         val out = File(docsDir(context), storedName)
         val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
@@ -60,7 +60,7 @@ object FileVault {
             out.delete()
             throw failure
         }
-        return storedName to total
+        storedName to total
     }
 
     /**
@@ -83,19 +83,24 @@ object FileVault {
             "_" + UUID.randomUUID().toString().take(8)
         val dir = File(context.cacheDir, dirName).apply { mkdirs() }
         val tmp = File(dir, safeDisplayName(displayName))
-        blob.inputStream().use { fis ->
-            val iv = ByteArray(IV_BYTES)
-            var read = 0
-            while (read < IV_BYTES) {
-                val n = fis.read(iv, read, IV_BYTES - read)
-                if (n < 0) throw IllegalStateException("Truncated vault blob")
-                read += n
+        try {
+            blob.inputStream().use { fis ->
+                val iv = ByteArray(IV_BYTES)
+                var read = 0
+                while (read < IV_BYTES) {
+                    val n = fis.read(iv, read, IV_BYTES - read)
+                    if (n < 0) throw IllegalStateException("Truncated vault blob")
+                    read += n
+                }
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.DECRYPT_MODE, key(context), GCMParameterSpec(GCM_TAG_BITS, iv))
+                CipherInputStream(fis, cipher).use { cis ->
+                    tmp.outputStream().use { out -> cis.copyTo(out) }
+                }
             }
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, key(context), GCMParameterSpec(GCM_TAG_BITS, iv))
-            CipherInputStream(fis, cipher).use { cis ->
-                tmp.outputStream().use { out -> cis.copyTo(out) }
-            }
+        } catch (failure: Throwable) {
+            dir.deleteRecursively()
+            throw failure
         }
         return tmp
     }
@@ -164,7 +169,7 @@ object FileVault {
         return total
     }
 
-    fun deleteBlob(context: Context, storedName: String) {
+    fun deleteBlob(context: Context, storedName: String) = app.finman.backup.BackupOperations.exclusive {
         runCatching { File(docsDir(context), storedName).delete() }
     }
 

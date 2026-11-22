@@ -73,11 +73,11 @@ object BackupFiles {
     }
 
     /** Streaming restore from a picked backup file. Handles FMB1 and FMB2. */
-    fun importFromUri(context: Context, uri: Uri, passphrase: String): RestoreOutcome {
+    fun importFromUri(context: Context, uri: Uri, passphrase: String): RestoreOutcome = BackupOperations.exclusive {
         val raw = context.contentResolver.openInputStream(uri)
             ?: throw IllegalStateException("Could not read the backup file.")
         val input = BufferedInputStream(raw)
-        return when (BackupCrypto.sniffMagic(input)) {
+        when (BackupCrypto.sniffMagic(input)) {
             "FMB1" -> {
                 val blob = input.use { it.readBytes() }
                 legacyRestore(context, blob, passphrase)
@@ -90,13 +90,14 @@ object BackupFiles {
     }
 
     /** Restore from bytes already in memory (Drive download). Handles FMB1 and FMB2. */
-    fun importFrom(context: Context, blob: ByteArray, passphrase: String): RestoreOutcome =
+    fun importFrom(context: Context, blob: ByteArray, passphrase: String): RestoreOutcome = BackupOperations.exclusive {
         when {
             BackupCrypto.isV1(blob) -> legacyRestore(context, blob, passphrase)
             blob.size >= 4 && blob.copyOfRange(0, 4).contentEquals(BackupCrypto.MAGIC_V2) ->
                 containerRestore(context, ByteArrayInputStream(blob), passphrase)
             else -> throw IllegalStateException("Not a FinVault backup file.")
         }
+    }
 
     /** FMB2: stage, verify, atomically swap. */
     private fun containerRestore(context: Context, input: InputStream, passphrase: String): RestoreOutcome {
@@ -143,21 +144,22 @@ object BackupFiles {
      * .pre-restore safety copies are deliberately kept.
      */
     fun cleanupStaleStaging(context: Context) {
+        // Rotation/startup can happen while the worker is exporting. Never
+        // remove its live staging or recover a journal another owner is writing.
+        BackupOperations.ifIdle {
         RestoreSwap.recover(context.getDatabasePath("finman.db"), File(context.filesDir, "vault_docs"))
         runCatching { File(context.cacheDir, "fmb2_export").deleteRecursively() }
         runCatching { File(context.filesDir, ".restore_stage").deleteRecursively() }
+        runCatching { File(context.getDatabasePath("finman.db").parentFile, ".legacy_restore").deleteRecursively() }
+        }
     }
 
     /** Replaces the local DB file with decrypted bytes, keeping a safety copy. */
-    fun restoreDbFromPlainBytes(context: Context, plain: ByteArray) {
-        FinManDatabase.close()
-        val dbFile = context.getDatabasePath("finman.db")
-        if (dbFile.exists()) {
-            dbFile.copyTo(context.getDatabasePath("finman.db.pre-restore"), overwrite = true)
-        }
-        dbFile.writeBytes(plain)
-        for (suffix in listOf("-wal", "-shm", "-journal")) {
-            context.getDatabasePath("finman.db$suffix").delete()
+    fun restoreDbFromPlainBytes(context: Context, plain: ByteArray) = BackupOperations.exclusive {
+        VaultRestoreGate.replacing(context) {
+            LegacyRestore.install(context.getDatabasePath("finman.db"), FileVault.vaultDocsDir(context), plain,
+                validate = { FinManDatabase.validateRestore(context, it) },
+                beforeSwap = { FinManDatabase.closeForRestore() })
         }
     }
 }

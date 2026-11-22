@@ -305,10 +305,13 @@ abstract class FinManDatabase : RoomDatabase() {
         @Volatile
         private var instance: FinManDatabase? = null
 
-        fun get(context: Context): FinManDatabase =
-            instance ?: synchronized(this) {
+        fun get(context: Context): FinManDatabase {
+            check(!app.finman.backup.VaultRestoreGate.replacing) { "Vault restore is finishing. Try again shortly." }
+            return instance ?: synchronized(this) {
+                check(!app.finman.backup.VaultRestoreGate.replacing) { "Vault restore is finishing. Try again shortly." }
                 instance ?: build(context).also { instance = it }
             }
+        }
 
         private fun build(context: Context, name: String = DB_NAME): FinManDatabase {
             // NOTE: do NOT wipe this array — SupportFactory keeps the reference (no copy).
@@ -316,11 +319,13 @@ abstract class FinManDatabase : RoomDatabase() {
             val factory = SupportFactory(passphrase)
             return Room.databaseBuilder(context.applicationContext, FinManDatabase::class.java, name)
                 .openHelperFactory(factory)
+                .setQueryExecutor(app.finman.backup.VaultQueryExecutor)
+                .setTransactionExecutor(app.finman.backup.VaultQueryExecutor)
                 .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14)
                 .build()
         }
 
-        fun validateRestore(context: Context, file: java.io.File) {
+        fun validateRestore(context: Context, file: java.io.File): List<String> {
             val candidate = build(context, file.absolutePath)
             try {
                 // Opening exercises migration availability, Room schema identity and
@@ -328,7 +333,12 @@ abstract class FinManDatabase : RoomDatabase() {
                 candidate.openHelper.writableDatabase.query("PRAGMA quick_check").use {
                     check(it.moveToFirst() && it.getString(0) == "ok") { "Backup database failed its integrity check." }
                 }
+                val documents = mutableListOf<String>()
+                candidate.openHelper.writableDatabase.query("SELECT storedName FROM documents").use { cursor ->
+                    while (cursor.moveToNext()) documents += cursor.getString(0)
+                }
                 candidate.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+                return documents
             } catch (e: Exception) {
                 throw IllegalStateException("This backup database is not compatible with this app. Your current vault has not changed.", e)
             } finally {
@@ -337,6 +347,11 @@ abstract class FinManDatabase : RoomDatabase() {
         }
 
         fun close() {
+            if (app.finman.backup.VaultRestoreGate.busy) return
+            closeForRestore()
+        }
+
+        internal fun closeForRestore() {
             synchronized(this) {
                 instance?.close()
                 instance = null

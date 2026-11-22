@@ -141,4 +141,24 @@ class WidgetRoutingInstrumentedTest {
         unlock()
         waitFor("Add note")
     }
+    @Test fun restoreQuiescesVisibleRoomUiAndReturnsToPinGate() {
+        scenario = ActivityScenario.launch(intent(QuickAction.CARDS))
+        waitFor("Enter your PIN"); unlock(); waitFor("No cards yet")
+        val done = java.util.concurrent.CountDownLatch(1)
+        val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>()
+        val original = app.finman.data.FinManDatabase.get(context)
+        Thread {
+            try {
+                val bytes = app.finman.backup.BackupFiles.exportBytes(context, "synthetic-backup-passphrase")
+                assertTrue("Snapshot export must not close active Room", original.isOpen)
+                app.finman.backup.BackupFiles.importFrom(context, bytes, "synthetic-backup-passphrase")
+            } catch (error: Throwable) { failure.set(error) }
+            finally { done.countDown() }
+        }.start()
+        assertTrue("Restore completes without UI/query deadlock", done.await(45, java.util.concurrent.TimeUnit.SECONDS))
+        failure.get()?.let { throw AssertionError("Visible-UI restore failed", it) }
+        waitFor("Enter your PIN")
+        absent("No cards yet")
+    }
+
 }

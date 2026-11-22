@@ -26,6 +26,10 @@ jobs:
       # untouched; this edit lives only in the CI checkout.
       - name: Raise memory limits for the CI runner
         run: sed -i 's|^org.gradle.jvmargs=.*|org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8|' gradle.properties
+      - name: Run release unit and screenshot validation
+        run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
+      - name: Verify shared validation contract
+        run: python3 ../scripts/ci-verify.py unit app/build/test-results/testReleaseUnitTest app/build/outputs/roborazzi
       - name: Build release APK (unsigned when no signing env is set)
         run: gradle :app:assembleRelease --no-daemon
       - uses: actions/upload-artifact@v4

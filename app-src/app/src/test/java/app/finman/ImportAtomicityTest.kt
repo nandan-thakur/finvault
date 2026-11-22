@@ -40,4 +40,11 @@ class ImportAtomicityTest {
         catch (_: android.database.SQLException) { }
         assertTrue(db.vaultDao().getAllPasswords().isEmpty()); assertTrue(db.vaultDao().getAllNotes().isEmpty())
     }
+    @Test fun passwordManagerSkipsRepeatedRowsWithinOneBatch() = runBlocking {
+        val row = login("same").copy(id = 0)
+        val counts = commitPmImport(context, PmImportDraft("synthetic", listOf(row, row), emptyList(), emptyList(), 0))
+        assertEquals(1, counts.first)
+        assertEquals(1, db.vaultDao().getAllPasswords().size)
+    }
+
 }

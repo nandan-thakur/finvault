@@ -14,3 +14,6 @@ app-src/local.properties
 *.keystore
 google-services.json
 app-src/.kotlin/
+
+# Python verification helpers
+__pycache__/

@@ -165,7 +165,7 @@ typealias GenericRow = Map<String, String>
  * or has no `type` column.
  */
 fun parseGenericCsv(text: String): List<GenericRow> {
-    val records = csvRecords(text)
+    val records = csvRecords(text.removePrefix("\uFEFF"))
     if (records.isEmpty()) throw IllegalArgumentException("The file is empty.")
     val header = records.first()
     if ("type" !in header) {

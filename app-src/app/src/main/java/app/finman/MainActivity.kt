@@ -116,16 +116,12 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(EXTRA_AUTOFILL_AUTH_REQUEST, false)) {
             autofillAuthState.value = true
         }
-        if (intent.getBooleanExtra(EXTRA_AUTOFILL_SAVE, false) &&
-            autofillSaveState.value == null
-        ) {
-            autofillSaveState.value = AutofillSaveRequest(
-                title = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_TITLE).orEmpty(),
-                username = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_USERNAME).orEmpty(),
-                password = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_PASSWORD).orEmpty(),
-                domain = intent.getStringExtra(EXTRA_AUTOFILL_SAVE_DOMAIN).orEmpty(),
-                updateEntryId = intent.getLongExtra(EXTRA_AUTOFILL_SAVE_UPDATE_ID, -1L),
-            )
+        val token = intent.getStringExtra(app.finman.autofill.EXTRA_SAVE_TOKEN)
+        val request = token?.let { app.finman.autofill.AutofillSaveRequests.take(this, it) }
+        if (request != null && autofillSaveState.value == null) {
+            autofillSaveState.value = AutofillSaveRequest(request.title, request.username, request.password,
+                request.domain, request.updateId, request)
+            intent.removeExtra(app.finman.autofill.EXTRA_SAVE_TOKEN)
         }
     }
 
@@ -224,6 +220,26 @@ class MainActivity : FragmentActivity() {
         })
 
         setContent {
+            val restorePhase by app.finman.backup.VaultRestoreGate.state.collectAsState()
+            if (restorePhase != app.finman.backup.VaultRestoreGate.State.Idle) {
+                FinManTheme {
+                    app.finman.backup.RestoreMaintenanceScreen(restorePhase, onAcknowledge = {
+                        lockedState.value = true
+                        app.finman.backup.VaultRestoreGate.acknowledge()
+                        if (restorePhase == app.finman.backup.VaultRestoreGate.State.Complete) recreate()
+                    })
+                }
+            } else {
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    app.finman.backup.VaultRestoreGate.attachUi()
+                    onDispose {
+                        // Release after this Compose disposal pass cancels child collectors.
+                        android.os.Handler(android.os.Looper.getMainLooper()).post {
+                            app.finman.backup.VaultRestoreGate.detachUi()
+                        }
+                    }
+                }
+
             val theme by ThemePrefs.flow(this@MainActivity).collectAsState()
             val systemDark = isSystemInDarkTheme()
             val darkTheme = theme.mode.isEffectivelyDark(systemDark)
@@ -620,6 +636,7 @@ class MainActivity : FragmentActivity() {
                                         req.title.ifBlank { req.domain },
                                         style = MaterialTheme.typography.titleMedium,
                                     )
+                                    Text("Requested by ${req.source.origin.packageName}", style = MaterialTheme.typography.bodySmall)
                                     if (req.username.isNotEmpty()) {
                                         Text(req.username)
                                     }
@@ -648,6 +665,11 @@ class MainActivity : FragmentActivity() {
                                 TextButton(onClick = {
                                     autofillSaveState.value = null
                                     lifecycleScope.launch {
+                                        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            app.finman.backup.BackupOperations.exclusive {
+                                                if (!app.finman.autofill.AutofillSaveRequests.valid(this@MainActivity, req.source) ||
+                                                    !AutofillSession.isActive(this@MainActivity)) false
+                                                else kotlinx.coroutines.runBlocking {
                                         val dao = FinManDatabase.get(this@MainActivity).vaultDao()
                                         if (isUpdate) {
                                             val existing = dao.getPassword(req.updateEntryId)
@@ -666,6 +688,12 @@ class MainActivity : FragmentActivity() {
                                         } else {
                                             insertSaveIfNew(dao, req)
                                         }
+                                                    true
+                                                }
+                                            }
+                                        }
+                                        if (!saved) android.widget.Toast.makeText(this@MainActivity,
+                                            "Autofill request expired or changed. Return to the form and try again.", android.widget.Toast.LENGTH_LONG).show()
                                         finish()
                                     }
                                 }) { Text(if (isUpdate) "Update" else "Save") }
@@ -679,6 +707,7 @@ class MainActivity : FragmentActivity() {
                         )
                     }
                 }
+            }
             }
         }
     }
@@ -740,4 +769,5 @@ private data class AutofillSaveRequest(
     val domain: String,
     /** Id of the entry to update, or -1 when this is a brand-new login. */
     val updateEntryId: Long = -1L,
+    val source: app.finman.autofill.AutofillSaveRequests.Request,
 )

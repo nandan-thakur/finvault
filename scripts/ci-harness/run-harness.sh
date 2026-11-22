@@ -10,6 +10,7 @@ PASS=0; FAIL=0
 
 mkdir -p "$W/scripts" "$H/pristine"
 cp "$H/../ci-instrument.sh" "$W/scripts/ci-instrument.sh"
+cp "$H/../ci-verify.py" "$H/../validation-contract.json" "$W/scripts/"
 
 reset_work() {
   rm -f "$W"/ci-test.keystore "$W"/instrument.out "$W"/logcat.txt "$W"/adb-calls.log
@@ -38,10 +39,10 @@ run_case() { # name expected_code expected_substring [env...]
 
 export ANDROID_HOME="$HOME/android-sdk"
 RESET_MODE=apk   run_case pass 0 "instrumentation gates passed" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out
-RESET_MODE=apk   run_case fail-status 1 "failing/errored instrumented test" MOCK_INSTRUMENT_OUT=$H/fixtures/fail-status.out
-RESET_MODE=apk   run_case missing-class 1 "PortableBackupInstrumentedTest did not execute" MOCK_INSTRUMENT_OUT=$H/fixtures/missing-class.out
+RESET_MODE=apk   run_case fail-status 1 "failing, skipped or errored instrumented test" MOCK_INSTRUMENT_OUT=$H/fixtures/fail-status.out
+RESET_MODE=apk   run_case missing-class 1 "instrumented names/count mismatch" MOCK_INSTRUMENT_OUT=$H/fixtures/missing-class.out
 RESET_MODE=apk   run_case crash 1 "no instrumentation success marker" MOCK_INSTRUMENT_OUT=$H/fixtures/crash.out
-RESET_MODE=apk   run_case zero-tests 1 "CoreRuntimeTest did not execute" MOCK_INSTRUMENT_OUT=$H/fixtures/zero-tests.out
+RESET_MODE=apk   run_case zero-tests 1 "instrumented names/count mismatch" MOCK_INSTRUMENT_OUT=$H/fixtures/zero-tests.out
 RESET_MODE=apk   run_case instrument-exit 1 "." MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out MOCK_INSTRUMENT_CODE=1
 RESET_MODE=noapk run_case missing-apks 1 "expected APKs not found" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out
 RESET_MODE=apk   run_case install-fail 1 "injected install failure" MOCK_INSTRUMENT_OUT=$H/fixtures/pass.out MOCK_ADB_INSTALL_FAIL=1

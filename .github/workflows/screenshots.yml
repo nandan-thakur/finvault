@@ -39,33 +39,9 @@ jobs:
       - name: Run screenshot tests (explicit record mode)
         run: gradle :app:testReleaseUnitTest -Pfinvault.recordScreenshots=true --no-daemon
 
-      # Strict gate: the exact 16 expected PNGs, the exact 3 test classes,
-      # the exact 16 test cases. Discovery prints first so any wrong-location
-      # write is visible in the log.
-      - name: Verify exact screenshots and test counts
-        run: |
-          echo '--- test result XMLs:'
-          find app/build/test-results/testReleaseUnitTest -name 'TEST-*.xml' -print | sort
-          echo '--- every PNG under the source tree from the last hour:'
-          find . -name '*.png' -mmin -60 -print || true
-          expected='settings_diagnostics_light settings_diagnostics_dark settings_diagnostics_empty home_overview_light home_overview_dark vault_categories_light vault_categories_dark vault_list_rows_light vault_list_rows_dark form_card_narrow_light form_card_narrow_dark detail_card_narrow_light detail_card_narrow_dark documents_narrow_light documents_narrow_dark documents_empty_light'
-          missing=0
-          for name in $expected; do
-            f="app/build/outputs/roborazzi/$name.png"
-            if [ ! -s "$f" ]; then echo "MISSING: $f"; missing=$((missing+1)); fi
-          done
-          for cls in app.finman.ui.settings.SettingsScreenshotTest app.finman.ui.home.HomeAndVaultScreenshotTest app.finman.ui.home.FormAndDetailScreenshotTest; do
-            if [ ! -f "app/build/test-results/testReleaseUnitTest/TEST-$cls.xml" ]; then
-              echo "MISSING TEST CLASS: $cls"; missing=$((missing+1))
-            fi
-          done
-          cases=$(grep -h '<testsuite ' app/build/test-results/testReleaseUnitTest/TEST-*.xml 2>/dev/null | grep -o 'tests="[0-9]*"' | grep -o '[0-9]*' | paste -sd+ | bc)
-          echo "test cases executed: $cases"
-          if [ "$cases" != "16" ]; then echo "::error::expected exactly 16 test cases, got $cases"; missing=$((missing+1)); fi
-          if [ "$missing" -gt 0 ]; then
-            echo "::error::screenshot verification failed ($missing problems)"
-            exit 1
-          fi
+      # Shared contract rejects missing classes, failures, errors and skipped tests.
+      - name: Verify screenshots and exact test completions
+        run: python3 ../scripts/ci-verify.py unit app/build/test-results/testReleaseUnitTest app/build/outputs/roborazzi
 
       - name: Upload screenshots
         if: success()
