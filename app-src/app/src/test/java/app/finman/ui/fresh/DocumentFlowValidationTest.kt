@@ -123,7 +123,17 @@ class DocumentFlowValidationTest {
         assertEquals(0,runBlocking { db.documentDao().observeAll().first().size })
         assertEquals(1,registry.launches)
     }
-    @Test fun standaloneDocumentPickerConfirmsMetadataAndCancelKeepsTheSource() {
+    // Robolectric #8460 loops on Dialog + text fields with width qualifiers above320dp.
+    // Keep routing at360dp; exercise the unchanged real dialog at a narrower320dp.
+    @Test @Config(qualifiers = "w320dp-h800dp") fun staticMetadataDialogRemainsUsable() {
+        ui.setContent { FinManTheme { DocumentMetaDialog(title = "Static metadata", onSave = {}, onCancel = {}) {
+            DocumentMetaFields(name = "Synthetic.pdf", onNameChange = {}, category = DocumentCategories.OTHER,
+                onCategoryChange = {}, customType = "", onCustomTypeChange = {}, person = "", onPersonChange = {}, knownPersons = emptyList())
+        } } }
+        ui.onNodeWithText("Static metadata").assertIsDisplayed()
+        ui.onNodeWithText("Save").assertIsDisplayed(); ui.onNodeWithText("Cancel").assertIsDisplayed()
+    }
+    @Test @Config(qualifiers = "w320dp-h800dp") fun standaloneDocumentPickerConfirmsMetadataAndCancelKeepsTheSource() {
         val file = java.io.File(ctx.cacheDir, "synthetic-document.pdf").apply { writeText("synthetic only") }
         val before = app.finman.security.FileVault.listBlobs(ctx)
         shell(); clickVault(); ui.onNodeWithText("Documents").performClick(); ui.onNodeWithText("Add Doc").performClick()
@@ -135,7 +145,7 @@ class DocumentFlowValidationTest {
         assertEquals(before, app.finman.security.FileVault.listBlobs(ctx)); assertTrue(file.exists())
         assertTrue(runBlocking { db.documentDao().getAll().isEmpty() }); file.delete()
     }
-    @Test fun attachmentPickerShowsTheOwnerBeforeSaveAndCancelKeepsItUnchanged() {
+    @Test @Config(qualifiers = "w320dp-h800dp") fun attachmentPickerShowsTheOwnerBeforeSaveAndCancelKeepsItUnchanged() {
         val file = java.io.File(ctx.cacheDir, "synthetic-attachment.pdf").apply { writeText("synthetic only") }
         val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
         ui.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {

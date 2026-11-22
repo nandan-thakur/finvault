@@ -1,69 +1,61 @@
-# Add-document journal work in progress
+# Journaled document saves
 
-Local work after owner-link checkpoint9b6f265. Not ready for a candidate, push,
-merge, publication or a new CI run. The delivered v0.3.9 remains frozen.
+The add-document/attachment path now shares the import file-ownership journal.
+This follows owner-link checkpoint9b6f265. The delivered v0.3.9 remains frozen;
+these local changes are not native-runtime accepted or released yet.
 
-## Implemented locally
+## Save lifecycle
 
-- New documents and attachments use DocumentOperations.add, with one synchronous
-  IO-thread file/Room commit under BackupOperations. No lock crosses a suspension.
-- The existing ownership journal reserves a new filename before encryption. Read,
-  cipher, DB or owner-check failure removes only the batch's new unreferenced
-  file. The original picked source and unrelated blobs are untouched.
-- Actual stream size is stored. The stream remains bounded-memory, without
-  lowering the existing add-document size support. Input closes on all paths.
-- Coroutine cancellation is checked during reads and before the Room commit.
-  A row/file already atomically committed is not silently undone afterwards.
-- Attachment metadata captures a current owner identity. Save checks that owner
-  again inside the same transaction, as well as the restore epoch. Missing,
-  partial, unsupported or changed owners cannot receive a dangling new file.
-- Picker metadata/provider work is on IO. Errors are shown through the existing
-  message callback or a Toast. Repeated picker requests while preparing/saving
-  are refused with a status message. Save snapshots the metadata before launch.
-- The attachment confirmation includes its owner's label. No new re-auth prompt.
+DocumentOperations.add runs a synchronous IO-thread file/Room commit under the
+existing BackupOperations guard. No lock crosses a suspension. The journal
+reserves a new filename before encryption. Source/open, cipher, DB or owner-check
+failure removes only the batch's new unreferenced file. The original picked
+source, existing rows and unrelated blobs are untouched.
 
-## Evidence
+Actual stream size is stored. The stream remains bounded-memory without lowering
+the existing add-document size support. Input closes on all paths. Cancellation
+is checked during reads and immediately before the Room transaction. A row/file
+already atomically committed is not silently undone afterwards.
 
-- DocumentOperationsTest:12/12 pass. Covers successful standalone/attached writes,
-  actual size/metadata, source/open/cipher/DB failure, closing the input, owner
-  change/deletion, invalid owner references, stale restore epoch, blank names
-  and cancellation during reads. Uses real Room and a file-encryption seam.
-- Existing four picker-routing cases pass before the new metadata-dialog cases.
-- Production/unit sources compile. Expanded25-case Android sources compile.
-  Two new native cases cover real FileVault/SQLCipher add and missing-owner
-  rollback. All nine follow-up native cases remain unexecuted.
+An attachment captures its current owner identity during preparation. Save checks
+that owner again inside the same transaction, as well as the restore epoch.
+Missing, partial, unsupported or changed owners cannot receive a dangling new
+attachment. The confirmation shows the owner's label. No new re-auth is added.
 
-## Unresolved local UI gate
+Picker metadata/provider work runs on IO. Errors use the existing message callback
+or a Toast. Repeated picker requests while preparing/saving are refused with a
+status message. Save snapshots the metadata before starting asynchronous work.
 
-Two new DocumentFlowValidationTest cases return an actual synthetic picked file,
-assert metadata/owner text and Cancel/Save controls, then cancel without writing.
-The first attachment confirmation currently enters an endless local Android
-ViewRoot layout/idle loop rather than completing. No pixels have been captured
-for these new dialogs, so no visual acceptance is claimed. Do not remove/skip
-these tests merely to make the gate green.
+## Validation
 
-The desired contract is currently246 JVM /48 PNG /25 native, but that full gate
-has NOT passed. The last fully green checkpoint is9b6f265,232 JVM /46 PNG, with
-seven native follow-up cases still unexecuted then.
+- Full local release JVM gate:247 cases, zero failures/errors/skips.
+- 48 required PNGs; nine verifier fixtures and ten shell-wrapper fixtures pass.
+- Twelve service cases cover successful standalone/attached writes, actual size/
+  metadata, source/open/cipher/DB failure, input closure, owner change/deletion,
+  invalid owner references, stale restore epoch, blank names and cancellation
+  during reads. They use real Room plus a file-encryption seam.
+- Seven picker/dialog cases include the original four360dp routing cases, a
+  static original metadata dialog and two real selected-file confirmations.
+  Cancellation leaves the original source, rows and live file storage unchanged.
+- Production, unit and25-case Android sources compile. Nine follow-up native
+  cases are still unexecuted, including two new real FileVault/SQLCipher save
+  and missing-owner rollback cases. Source compilation is not runtime acceptance.
+- Actual320x800 confirmation pixels inspected: owner label, name, every category,
+  custom type, person, Cancel and Save are readable and fully visible.
 
-Debugging evidence:
-- /tmp/doc-ops-unit1.log:12 service cases green.
-- /tmp/doc-ops-ui1.log through ui4.log: UI test reaches attachment confirmation
-  and stalls. Latest ui4 uses the original dialog shell, with owner text moved
-  into the existing metadata-fields Column.
-- /tmp/doc-ops-ui-threads.txt: live thread dump. Main thread is repeatedly laying
-  out the Compose AndroidDialog/ViewRoot, not waiting on the storage lock.
-- /tmp/doc-ops-compile4.log: latest production and25 native source compile green.
-- /tmp/finvault-local-tests.gradle: local single-fork480MiB test configuration,
-  with test-start/pass logging. Not committed, not a production change.
+## Local dialog-harness issue, resolved
 
-Tried and reverted: a scroll container/400dp cap and an initial focus requester
-around the dialog text. Neither fixed the loop. The original AlertDialog shell
-is restored. The next investigation should isolate a static metadata dialog to
-separate an existing Robolectric text-field/dialog limitation from picker state,
-and check native UI if needed before deciding what changed. Do not keep making
-unverified layout changes to satisfy a local harness.
+The new tests first stalled in Android ViewRoot layout. A static unchanged dialog
+reproduced it without any picker state or storage operations. Robolectric issue
+8460 documents the same text-field/Dialog loop with width qualifiers above320dp:
+https://github.com/robolectric/robolectric/issues/8460
+
+The original production dialog shell is unchanged. The four routing tests retain
+360dp; the three metadata-dialog cases use the narrower320dp, still SDK34. No
+case is skipped or removed, and every field/control is asserted and rendered.
+Ineffective scroll/focus experiments were reverted before this checkpoint.
+Native API34 validation and phone/OEM acceptance remain separate requirements.
 
 Separate work still open: missing-file/dangling-owner diagnosis and explicit
-repair/relink, historical orphan diagnosis, retention policy, broader native
-validation and phone/OEM acceptance. No deletion or FMB1-retirement policy chosen.
+repair/relink, historical orphan diagnosis, retention policy and broader native
+validation. No deletion or FMB1-retirement policy has been chosen.

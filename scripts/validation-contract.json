@@ -30,7 +30,7 @@
     "app.finman.ui.fresh.BackNavigationValidationTest": 5,
     "app.finman.ui.fresh.BankDateFormatTest": 4,
     "app.finman.ui.fresh.CompletionValidationTest": 15,
-    "app.finman.ui.fresh.DocumentFlowValidationTest": 6,
+    "app.finman.ui.fresh.DocumentFlowValidationTest": 7,
     "app.finman.ui.fresh.FreshScreenshotTest": 32,
     "app.finman.ui.fresh.VaultDataImportFlowTest": 2,
     "app.finman.widget.WidgetTest": 10
