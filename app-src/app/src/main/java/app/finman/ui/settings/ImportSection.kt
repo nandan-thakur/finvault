@@ -28,8 +28,7 @@ import app.finman.export.planGenericImport
 import app.finman.import.PmImportDraft
 import app.finman.import.PmImportException
 import app.finman.import.commitPmImport
-import app.finman.import.parsePmExport
-import app.finman.import.readExportBytes
+import app.finman.import.readPmExport
 import app.finman.ui.docs.queryFileMeta
 import app.finman.ui.fresh.FirstRunPrefs
 import kotlinx.coroutines.Dispatchers
@@ -89,8 +88,7 @@ fun ImportSection() {
         scope.launch(Dispatchers.IO) {
             try {
                 val (name, _, _) = queryFileMeta(context, uri)
-                val bytes = readExportBytes(context, uri)
-                val parsed = parsePmExport(name.ifBlank { "export" }, bytes)
+                val parsed = readPmExport(context, uri, name.ifBlank { "export" })
                 withContext(Dispatchers.Main) { draft = parsed }
             } catch (e: PmImportException) {
                 withContext(Dispatchers.Main) { error = e.message }

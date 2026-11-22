@@ -3,8 +3,7 @@ package app.finman.export
 import app.finman.data.DocumentEntry
 import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.FilterInputStream
+import app.finman.import.ExportReadLimits
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipEntry
@@ -93,14 +92,16 @@ object PlaintextZip {
                 val name = entry.name
                 when {
                     name == ENTRY_CSV -> {
-                        val bytes = readAllCapped(BoundedStream(zip, MAX_ENTRY_BYTES), MAX_CSV_BYTES)
+                        require(csvText == null) { "The archive contains duplicate vault.csv entries." }
+                        val bytes = readAllCapped(zip, minOf(MAX_CSV_BYTES, ExportReadLimits.textBudget(), MAX_TOTAL_BYTES - total))
                         total += bytes.size
                         csvText = String(bytes, Charsets.UTF_8)
                     }
                     name.startsWith(FILES_PREFIX) -> {
                         val storedName = name.removePrefix(FILES_PREFIX)
                         require(VALID_DOC_NAME.matches(storedName)) { "The archive contains an unexpected file." }
-                        val bytes = readAllCapped(BoundedStream(zip, MAX_ENTRY_BYTES), MAX_ENTRY_BYTES)
+                        require(!blobs.containsKey(storedName)) { "The archive contains duplicate document files." }
+                        val bytes = readAllCapped(zip, minOf(MAX_ENTRY_BYTES, MAX_TOTAL_BYTES - total))
                         total += bytes.size
                         blobs[storedName] = bytes
                     }
@@ -116,33 +117,6 @@ object PlaintextZip {
         return ReadResult(parseGenericCsv(text), blobs)
     }
 
-    private fun readAllCapped(input: InputStream, cap: Long): ByteArray {
-        val out = ByteArrayOutputStream()
-        val buf = ByteArray(16 * 1024)
-        var n: Int
-        while (input.read(buf).also { n = it } >= 0) {
-            out.write(buf, 0, n)
-            if (out.size() > cap) throw IllegalStateException("The archive is corrupt (oversized entry).")
-        }
-        return out.toByteArray()
-    }
-
-    /** Wraps a zip-entry stream: never reads past [cap] and never closes the zip. */
-    private class BoundedStream(zip: InputStream, private val cap: Long) : FilterInputStream(zip) {
-        private var seen = 0L
-        override fun read(): Int {
-            val b = super.read()
-            if (b >= 0 && ++seen > cap) throw IllegalStateException("The archive is corrupt (oversized entry).")
-            return b
-        }
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            val n = super.read(b, off, len)
-            if (n > 0) {
-                seen += n
-                if (seen > cap) throw IllegalStateException("The archive is corrupt (oversized entry).")
-            }
-            return n
-        }
-        override fun close() { /* entries must not close the zip */ }
-    }
+    private fun readAllCapped(input: InputStream, cap: Long): ByteArray =
+        ExportReadLimits.readBytes(input, cap, "The archive is too large or has an oversized entry.")
 }

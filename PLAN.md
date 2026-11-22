@@ -28,6 +28,13 @@ versionCode 12 hardening candidate is separate and not device-accepted.
 
 ## Follow-up hardening and product work
 
+Local follow-up branch `feat/import-safety-followup` is separate from the frozen
+v0.3.9 candidate. Streaming picked-file parsing, heap-aware CSV/JSON text budgets,
+password-manager ZIP scan/metadata/entry limits, nested BOM and duplicate ZIP
+rejection pass174 local JVM tests and44 required PNG checks. Android-test sources
+compile; no CI or signed follow-up candidate yet. Generic ZIP documents still
+need encrypted disk staging to avoid retaining large blobs in memory.
+
 - Add non-destructive missing-document diagnosis/relink/restore flow. Do not make
   an incomplete backup look complete by silently skipping files.
 - Bound picked import inputs before whole-file allocation, including password-manager

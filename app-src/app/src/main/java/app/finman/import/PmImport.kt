@@ -8,6 +8,9 @@ import app.finman.data.FinManDatabase
 import app.finman.data.IdEntry
 import app.finman.data.PasswordEntry
 import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.PushbackInputStream
+import java.util.Locale
 import java.util.zip.ZipInputStream
 import org.json.JSONArray
 import org.json.JSONObject
@@ -42,35 +45,91 @@ sealed class PmImportException(message: String) : Exception(message) {
         PmImportException("Couldn't read this export ($detail).")
 }
 
-fun parsePmExport(displayName: String, bytes: ByteArray): PmImportDraft {
-    if (bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()) {
-        return parseZipExport(displayName, bytes)
-    }
-    val text = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trimStart()
-    return when {
-        text.startsWith("{") -> parseBitwardenJson(displayName, text)
-        else -> parseCsvExport(displayName, text)
+internal data class PmReadLimits(
+    val compressed: Long = ExportReadLimits.PM_COMPRESSED_BYTES,
+    val metadata: Long = ExportReadLimits.textBudget(),
+    val expanded: Long = ExportReadLimits.PM_EXPANDED_BYTES,
+    val entries: Int = ExportReadLimits.PM_ENTRIES,
+)
+
+fun parsePmExport(displayName: String, bytes: ByteArray): PmImportDraft =
+    parsePmExport(displayName, ByteArrayInputStream(bytes))
+
+fun parsePmExport(displayName: String, input: InputStream): PmImportDraft =
+    parsePmExport(displayName, input, PmReadLimits())
+
+internal fun parsePmExport(displayName: String, input: InputStream, limits: PmReadLimits): PmImportDraft {
+    try {
+        val source = PushbackInputStream(CappedImportStream(input, limits.compressed), 4)
+        val prefix = ByteArray(4)
+        var count = 0
+        while (count < prefix.size) {
+            val next = source.read()
+            if (next < 0) break
+            prefix[count++] = next.toByte()
+        }
+        source.unread(prefix, 0, count)
+        if (count >= 4 && prefix[0] == 0x50.toByte() && prefix[1] == 0x4B.toByte()) {
+            return parseZipExport(displayName, source, limits)
+        }
+        val bytes = ExportReadLimits.readBytes(source, limits.metadata,
+            "This export has too much text to import safely. Try a smaller export.")
+        val text = bytes.toString(Charsets.UTF_8).trimStart('\uFEFF').trimStart()
+        return when {
+            text.startsWith("{") -> parseBitwardenJson(displayName, text)
+            else -> parseCsvExport(displayName, text)
+        }
+    } catch (e: ImportLimitException) {
+        throw PmImportException.ParseFailed(e.message ?: "export size limit exceeded")
     }
 }
 
 // ---------- ZIP (1PUX / Dashlane) ----------
 
-private fun readZipEntries(bytes: ByteArray): Map<String, ByteArray> {
+private fun readZipEntries(input: InputStream, limits: PmReadLimits): Map<String, ByteArray> {
     val out = mutableMapOf<String, ByteArray>()
-    ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
-        var e = zip.nextEntry
-        while (e != null) {
-            if (!e.isDirectory) out[e.name.lowercase()] = zip.readBytes()
+    val supported = setOf("export.data", "credentials.csv", "payments.csv", "securenotes.csv", "ids.csv")
+    var expanded = 0L
+    var metadata = 0L
+    var entries = 0
+    ZipInputStream(input).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (++entries > limits.entries) throw ImportLimitException("This export has too many ZIP entries.")
+            val name = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
+            run {
+                val keep = !entry.isDirectory && name in supported
+                if (keep && out.containsKey(name)) throw PmImportException.ParseFailed("duplicate export data in ZIP")
+                val buffer = ByteArray(16 * 1024)
+                val retained = if (keep) java.io.ByteArrayOutputStream() else null
+                while (true) {
+                    val remaining = minOf(limits.expanded - expanded,
+                        if (keep) limits.metadata - metadata else Long.MAX_VALUE)
+                    val count = zip.read(buffer, 0, minOf(buffer.size.toLong(), remaining + 1).toInt())
+                    if (count < 0) break
+                    if (count == 0) continue
+                    if (count > remaining) throw ImportLimitException("This ZIP expands beyond the safe import limit. Try a smaller export.")
+                    expanded += count
+                    if (keep) {
+                        metadata += count
+                        retained!!.write(buffer, 0, count)
+                    }
+                }
+                if (keep) out[name] = retained!!.toByteArray()
+            }
             zip.closeEntry()
-            e = zip.nextEntry
         }
     }
     return out
 }
 
-private fun parseZipExport(displayName: String, bytes: ByteArray): PmImportDraft {
+private fun parseZipExport(displayName: String, input: InputStream, limits: PmReadLimits): PmImportDraft {
     val entries = try {
-        readZipEntries(bytes)
+        readZipEntries(input, limits)
+    } catch (e: ImportLimitException) {
+        throw e
+    } catch (e: PmImportException) {
+        throw e
     } catch (e: Exception) {
         throw PmImportException.ParseFailed("not a readable zip")
     }
@@ -176,7 +235,7 @@ private fun JSONObject.optNested(vararg keys: String): JSONObject? {
 private fun parseOnePux(displayName: String, entries: Map<String, ByteArray>): PmImportDraft {
     val dataBytes = entries.entries.first { it.key.endsWith("export.data") }.value
     val root = try {
-        JSONObject(dataBytes.toString(Charsets.UTF_8))
+        JSONObject(dataBytes.toString(Charsets.UTF_8).trimStart('\uFEFF'))
     } catch (e: Exception) {
         throw PmImportException.ParseFailed("invalid export.data")
     }
@@ -303,7 +362,7 @@ private fun parseCsvRows(text: String): List<List<String>> {
     var row = mutableListOf<String>()
     val cur = StringBuilder()
     var inQuotes = false
-    var i = 0
+    var i = if (text.startsWith('\uFEFF')) 1 else 0
     while (i < text.length) {
         val c = text[i]
         when {
@@ -583,7 +642,14 @@ suspend fun commitPmImport(context: Context, draft: PmImportDraft): Triple<Int, 
     }
 }
 
-/** Reads the picked file fully (exports are small plaintext files). */
-fun readExportBytes(context: Context, uri: Uri): ByteArray =
-    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+/** Streams the picked export through the same bounded parser used by tests. */
+fun readPmExport(context: Context, uri: Uri, displayName: String): PmImportDraft =
+    context.contentResolver.openInputStream(uri)?.use { parsePmExport(displayName, it) }
         ?: throw PmImportException.ParseFailed("couldn't read the file")
+
+/** Compatibility helper for callers needing bytes; never allocates an unbounded picked file. */
+fun readExportBytes(context: Context, uri: Uri): ByteArray =
+    context.contentResolver.openInputStream(uri)?.use {
+        ExportReadLimits.readBytes(it, ExportReadLimits.PM_COMPRESSED_BYTES,
+            "This export is too large to import safely. Try a smaller export.")
+    } ?: throw PmImportException.ParseFailed("couldn't read the file")

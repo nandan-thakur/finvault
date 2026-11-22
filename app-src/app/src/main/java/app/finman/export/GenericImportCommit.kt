@@ -7,6 +7,8 @@ import app.finman.data.FinManDatabase
 import app.finman.security.FileVault
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.PushbackInputStream
+import app.finman.import.ExportReadLimits
 
 /**
  * Device side of the generic plaintext import (user scope 21 Nov 2026):
@@ -18,14 +20,28 @@ object GenericImportCommit {
 
     /** Sniffs and parses a picked file: ZIP archive or bare generic CSV. */
     fun parse(context: Context, uri: android.net.Uri): Pair<List<GenericRow>, Map<String, ByteArray>> {
-        val bytes = context.contentResolver.openInputStream(uri)?.use(InputStream::readBytes)
+        return context.contentResolver.openInputStream(uri)?.use { parse(it) }
             ?: throw IllegalStateException("Couldn't read the chosen file.")
-        return when {
-            bytes.size >= 4 && bytes[0] == 'P'.code.toByte() && bytes[1] == 'K'.code.toByte() -> {
-                val result = PlaintextZip.readZip(ByteArrayInputStream(bytes))
-                result.rows to result.blobs
-            }
-            else -> parseGenericCsv(String(bytes, Charsets.UTF_8)) to emptyMap()
+    }
+
+    /** ZIP documents stream into the archive reader without copying the compressed file. */
+    internal fun parse(input: InputStream): Pair<List<GenericRow>, Map<String, ByteArray>> {
+        val source = PushbackInputStream(input, 4)
+        val prefix = ByteArray(4)
+        var count = 0
+        while (count < prefix.size) {
+            val next = source.read()
+            if (next < 0) break
+            prefix[count++] = next.toByte()
+        }
+        source.unread(prefix, 0, count)
+        return if (count >= 4 && prefix[0] == 'P'.code.toByte() && prefix[1] == 'K'.code.toByte()) {
+            val result = PlaintextZip.readZip(source)
+            result.rows to result.blobs
+        } else {
+            val bytes = ExportReadLimits.readBytes(source, ExportReadLimits.textBudget(),
+                "This CSV is too large to import safely. Try a smaller export.")
+            parseGenericCsv(String(bytes, Charsets.UTF_8)) to emptyMap()
         }
     }
 
