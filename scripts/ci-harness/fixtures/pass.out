@@ -65,8 +65,14 @@ INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
 INSTRUMENTATION_STATUS: test=nativeChangedOwnerRollsBackRowsAndOnlyNewEncryptedFiles
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeDocumentPickerCommitEncryptsAndLinksAtomically
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
+INSTRUMENTATION_STATUS: test=nativeChangedPickerOwnerRollsBackTheNewEncryptedFile
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_STATUS: class=app.finman.GenericImportInstrumentedTest
 INSTRUMENTATION_STATUS: test=restoreEpochExpiresAnImportPreviewBeforeAnyCommit
 INSTRUMENTATION_STATUS_CODE: 0
 INSTRUMENTATION_RESULT: stream=
-OK (23 tests)
+OK (25 tests)
 INSTRUMENTATION_CODE: -1

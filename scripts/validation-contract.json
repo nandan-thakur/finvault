@@ -20,6 +20,7 @@
     "app.finman.backup.RestoreSwapTest": 4,
     "app.finman.backup.VaultRestoreGateTest": 2,
     "app.finman.data.NoteBlocksTest": 4,
+    "app.finman.documents.DocumentOperationsTest": 12,
     "app.finman.export.EncryptedImportStageTest": 10,
     "app.finman.export.ImportOwnerCommitTest": 12,
     "app.finman.export.ImportOwnerLinksTest": 20,
@@ -29,7 +30,7 @@
     "app.finman.ui.fresh.BackNavigationValidationTest": 5,
     "app.finman.ui.fresh.BankDateFormatTest": 4,
     "app.finman.ui.fresh.CompletionValidationTest": 15,
-    "app.finman.ui.fresh.DocumentFlowValidationTest": 4,
+    "app.finman.ui.fresh.DocumentFlowValidationTest": 6,
     "app.finman.ui.fresh.FreshScreenshotTest": 32,
     "app.finman.ui.fresh.VaultDataImportFlowTest": 2,
     "app.finman.widget.WidgetTest": 10
@@ -37,6 +38,8 @@
   "screenshots": [
     "autofill_approval",
     "autofill_approval_fontscale",
+    "document_add_confirm",
+    "document_attachment_confirm",
     "fresh_add_card",
     "fresh_autobackup_configured",
     "fresh_autobackup_key_dialog",
@@ -105,6 +108,8 @@
     "app.finman.GenericImportInstrumentedTest#nativeZipRoundtripRemapsAllOwnerTypesWithNumericCollisions",
     "app.finman.GenericImportInstrumentedTest#nativeExistingOwnerMappingKeepsLocalIdsAndSecrets",
     "app.finman.GenericImportInstrumentedTest#nativeChangedOwnerRollsBackRowsAndOnlyNewEncryptedFiles",
+    "app.finman.GenericImportInstrumentedTest#nativeDocumentPickerCommitEncryptsAndLinksAtomically",
+    "app.finman.GenericImportInstrumentedTest#nativeChangedPickerOwnerRollsBackTheNewEncryptedFile",
     "app.finman.GenericImportInstrumentedTest#restoreEpochExpiresAnImportPreviewBeforeAnyCommit"
   ]
 }

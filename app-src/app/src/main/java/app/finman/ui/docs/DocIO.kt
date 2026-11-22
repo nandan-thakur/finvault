@@ -30,8 +30,9 @@ object PickTriggerRegistry {
     private val triggers = ArrayDeque<() -> Unit>()
 
     /** Registers a host; returns an unregister callback for onDispose. */
-    fun register(launcher: ActivityResultLauncher<String>): () -> Unit {
-        val trigger = { launcher.launch("*/*") }
+    fun register(launcher: ActivityResultLauncher<String>): () -> Unit = register { launcher.launch("*/*") }
+
+    fun register(trigger: () -> Unit): () -> Unit {
         triggers.addLast(trigger)
         return { triggers.remove(trigger) }
     }

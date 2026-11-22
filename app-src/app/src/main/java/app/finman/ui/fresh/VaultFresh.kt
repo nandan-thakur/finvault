@@ -829,8 +829,10 @@ internal fun DocumentMetaFields(
     person: String,
     onPersonChange: (String) -> Unit,
     knownPersons: List<String>,
+    ownerLabel: String? = null,
 ) {
     Column {
+        ownerLabel?.let { Text("Linked to: $it", style = MaterialTheme.typography.bodySmall); Spacer(Modifier.height(8.dp)) }
         FieldLabel("Name")
         Spacer(Modifier.height(6.dp))
         FreshField(value = name, onValueChange = onNameChange, placeholder = "Document name")
@@ -1160,7 +1162,7 @@ fun formatDocDate(epochMillis: Long): String =
 fun DocumentPickerHostFresh(
     ownerType: String? = null,
     ownerId: Long? = null,
-    onMessage: (String) -> Unit = {},
+    onMessage: ((String) -> Unit)? = null,
     autoPick: Boolean = false,
     onPickConsumed: () -> Unit = {},
     onSaved: () -> Unit = {},
@@ -1171,17 +1173,35 @@ fun DocumentPickerHostFresh(
     var pendingName by remember { mutableStateOf("") }
     var pendingMime by remember { mutableStateOf("*/*") }
     var showMeta by remember { mutableStateOf(false) }
+    var working by remember { mutableStateOf(false) }
+    var pendingOwner by remember { mutableStateOf<app.finman.documents.DocumentOwner?>(null) }
+    val epoch = remember(ownerType, ownerId) { app.finman.backup.VaultRestoreGate.epoch }
+    val report: (String) -> Unit = { message ->
+        if (onMessage != null) onMessage(message)
+        else android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_LONG).show()
+    }
 
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val (name, _, mime) = queryFileMeta(context, uri)
-        pendingUri = uri
-        pendingName = name
-        pendingMime = mime.ifEmpty { "*/*" }
-        showMeta = true
+        working = true
+        scope.launch(Dispatchers.IO) {
+            try {
+                val (name, _, mime) = queryFileMeta(context, uri)
+                val owner = app.finman.documents.DocumentOperations.readOwner(context, ownerType, ownerId, epoch)
+                withContext(Dispatchers.Main) {
+                    pendingUri = uri; pendingName = name; pendingMime = mime.ifEmpty { "*/*" }
+                    pendingOwner = owner; showMeta = true
+                }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                withContext(Dispatchers.Main) { report("Couldn't read this document: ${failure.message ?: "try choosing it again"}") }
+            } finally { withContext(Dispatchers.Main) { working = false } }
+        }
     }
     DisposableEffect(launcher) {
-        val unregister = PickTriggerRegistry.register(launcher)
+        val unregister = PickTriggerRegistry.register {
+            if (!working) launcher.launch("*/*") else report("A document is still being prepared or saved.")
+        }
         onDispose { unregister() }
     }
 
@@ -1190,7 +1210,7 @@ fun DocumentPickerHostFresh(
     androidx.compose.runtime.LaunchedEffect(autoPick) {
         if (autoPick) {
             onPickConsumed()
-            launcher.launch("*/*")
+            if (!working) launcher.launch("*/*") else report("A document is still being prepared or saved.")
         }
     }
 
@@ -1211,26 +1231,22 @@ fun DocumentPickerHostFresh(
             title = "Add document",
             onSave = {
                     val uri = pendingUri ?: return@DocumentMetaDialog
-                    val finalCategory = docFinalCategory(category, customType)
+                    val finalName = name.trim()
+                    if (finalName.isEmpty()) { report("Give this document a name."); return@DocumentMetaDialog }
+                    val draft = app.finman.documents.NewDocument(finalName, docFinalCategory(category, customType), person.trim(), pendingMime, pendingOwner)
                     showMeta = false
                     pendingUri = null
+                    working = true
                     scope.launch(Dispatchers.IO) {
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            val (storedName, sizeBytes) = app.finman.security.FileVault.encryptToVault(context, input)
-                            FinManDatabase.get(context).documentDao().insert(
-                                DocumentEntry(
-                                    name = name, category = finalCategory,
-                                    personName = person.trim(), mimeType = pendingMime,
-                                    sizeBytes = sizeBytes, storedName = storedName,
-                                    ownerType = ownerType, ownerId = ownerId,
-                                    createdAt = System.currentTimeMillis(),
-                                ),
-                            )
-                            withContext(Dispatchers.Main) {
-                                onSaved()
-                                onMessage("Added “$name”.")
-                            }
-                        }
+                        try {
+                            app.finman.documents.DocumentOperations.add(context, draft, epoch, open = {
+                                context.contentResolver.openInputStream(uri) ?: error("Couldn't read the chosen file.")
+                            })
+                            withContext(Dispatchers.Main) { onSaved(); report("Added $finalName.") }
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (failure: Exception) {
+                            withContext(Dispatchers.Main) { report("Couldn't add this document: ${failure.message ?: "check storage and try again"}") }
+                        } finally { withContext(Dispatchers.Main) { working = false } }
                     }
             },
             onCancel = { showMeta = false; pendingUri = null },
@@ -1241,6 +1257,7 @@ fun DocumentPickerHostFresh(
                 customType = customType, onCustomTypeChange = { customType = it },
                 person = person, onPersonChange = { person = it },
                 knownPersons = knownPersons,
+                ownerLabel = pendingOwner?.label,
             )
         }
     }

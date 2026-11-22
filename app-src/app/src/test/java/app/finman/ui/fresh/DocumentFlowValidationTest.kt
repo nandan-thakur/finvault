@@ -123,6 +123,33 @@ class DocumentFlowValidationTest {
         assertEquals(0,runBlocking { db.documentDao().observeAll().first().size })
         assertEquals(1,registry.launches)
     }
+    @Test fun standaloneDocumentPickerConfirmsMetadataAndCancelKeepsTheSource() {
+        val file = java.io.File(ctx.cacheDir, "synthetic-document.pdf").apply { writeText("synthetic only") }
+        val before = app.finman.security.FileVault.listBlobs(ctx)
+        shell(); clickVault(); ui.onNodeWithText("Documents").performClick(); ui.onNodeWithText("Add Doc").performClick()
+        ui.runOnIdle { registry.dispatchResult<Uri?>(registry.lastCode, Uri.fromFile(file)) }
+        ui.waitUntil(15_000) { ui.onAllNodesWithText("Add document").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Save").assertIsDisplayed(); ui.onNodeWithText("Cancel").assertIsDisplayed()
+        capture("add_confirm", dialog = true)
+        ui.onNodeWithText("Cancel").performClick(); ui.waitForIdle()
+        assertEquals(before, app.finman.security.FileVault.listBlobs(ctx)); assertTrue(file.exists())
+        assertTrue(runBlocking { db.documentDao().getAll().isEmpty() }); file.delete()
+    }
+    @Test fun attachmentPickerShowsTheOwnerBeforeSaveAndCancelKeepsItUnchanged() {
+        val file = java.io.File(ctx.cacheDir, "synthetic-attachment.pdf").apply { writeText("synthetic only") }
+        val owner = object : ActivityResultRegistryOwner { override val activityResultRegistry = registry }
+        ui.setContent { CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+            FinManTheme { Surface(Modifier.fillMaxSize()) { Column { if (mounted) AttachmentSectionFresh("CARD", 1) } } }
+        } }
+        ui.onNodeWithText("Attach a file").performClick()
+        ui.runOnIdle { registry.dispatchResult<Uri?>(registry.lastCode, Uri.fromFile(file)) }
+        ui.waitUntil(15_000) { ui.onAllNodesWithText("Linked to: Sample card").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Linked to: Sample card").assertIsDisplayed(); ui.onNodeWithText("Save").assertIsDisplayed()
+        capture("attachment_confirm", dialog = true)
+        ui.onNodeWithText("Cancel").performClick(); ui.waitForIdle()
+        assertTrue(runBlocking { db.documentDao().getAll().isEmpty() }); assertEquals("Sample card", runBlocking { db.vaultDao().getCard(1)!!.label })
+        assertTrue(file.exists()); file.delete()
+    }
     @Test fun contextualPlusUsesEveryCategoryAndRootKeepsMenu() {
         shell()
         for ((title,kind) in listOf("Cards" to VaultKind.CARD,"Logins" to VaultKind.LOGIN,"IDs" to VaultKind.ID,"Notes" to VaultKind.NOTE)) {

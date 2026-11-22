@@ -172,6 +172,35 @@ class GenericImportInstrumentedTest {
         assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
     }
 
+    @Test fun nativeDocumentPickerCommitEncryptsAndLinksAtomically() = runBlocking {
+        existingNativeOwners()
+        val epoch = VaultRestoreGate.epoch
+        val owner = app.finman.documents.DocumentOperations.readOwner(context, "CARD", 7, epoch)
+        val bytes = "Synthetic picked document ₹".toByteArray()
+        val draft = app.finman.documents.NewDocument("Synthetic.pdf", "Other", "Me", "application/pdf", owner)
+        val result = app.finman.documents.DocumentOperations.add(context, draft, epoch, { ByteArrayInputStream(bytes) })
+        assertEquals(result, FinManDatabase.get(context).documentDao().getById(result.id))
+        assertEquals("CARD", result.ownerType); assertEquals(7L, result.ownerId); assertEquals(bytes.size.toLong(), result.sizeBytes)
+        assertArrayEquals(bytes, FileVault.openDecryptedStream(context, result.storedName).use { it.readBytes() })
+        assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test fun nativeChangedPickerOwnerRollsBackTheNewEncryptedFile() = runBlocking {
+        existingNativeOwners()
+        val epoch = VaultRestoreGate.epoch
+        val owner = app.finman.documents.DocumentOperations.readOwner(context, "CARD", 7, epoch)
+        FinManDatabase.get(context).vaultDao().deleteCard(7)
+        val before = FileVault.listBlobs(context)
+        try {
+            app.finman.documents.DocumentOperations.add(context,
+                app.finman.documents.NewDocument("Synthetic.pdf", "Other", "", "application/pdf", owner), epoch,
+                { ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)) })
+            fail("expected missing owner")
+        } catch (e: IllegalStateException) { assertTrue(e.message.orEmpty().contains("linked item changed")) }
+        assertEquals(before, FileVault.listBlobs(context)); assertTrue(FinManDatabase.get(context).documentDao().getAll().isEmpty())
+        assertTrue(File(context.filesDir, "import_pending").listFiles().orEmpty().isEmpty())
+    }
+
     @Test fun restoreEpochExpiresAnImportPreviewBeforeAnyCommit() = runBlocking {
         val owner = stage()
         val preview = PreparedGenericImport(ImportPlan(), VaultRestoreGate.epoch, owner)
