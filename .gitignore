@@ -14,3 +14,7 @@ app-src/local.properties
 *.keystore
 google-services.json
 app-src/.kotlin/
+keystore/
+*.p12
+keystore.properties
+local.properties
