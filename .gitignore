@@ -21,3 +21,7 @@ __pycache__/
 # Local emulator-wrapper fixtures and scratch artifacts
 scripts/ci-harness/work/
 scripts/ci-harness/pristine/
+keystore/
+*.p12
+keystore.properties
+local.properties
